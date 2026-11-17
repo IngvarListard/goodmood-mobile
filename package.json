@@ -1,0 +1,16 @@
+{
+  "name": "goodmood-mobile-tooling",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Project-local OpenSpec tooling for the Flutter app; not an application runtime.",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "openspec": "openspec",
+    "spec:validate": "openspec validate --all --strict --no-interactive"
+  },
+  "devDependencies": {
+    "@fission-ai/openspec": "2.0.0"
+  }
+}
