@@ -1,121 +1,600 @@
-import 'package:material_ui/material_ui.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-void main() {
-  runApp(const MyApp());
-}
+import 'entries/entry.dart';
+import 'entries/entry_repository.dart';
+import 'l10n/app_localizations.dart';
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+void main() => runApp(const GoodMoodApp());
 
-  // This widget is the root of your application.
+class GoodMoodApp extends StatelessWidget {
+  const GoodMoodApp({super.key, this.openStore});
+
+  final Future<EntryStore> Function()? openStore;
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
+      onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      localeResolutionCallback: (locale, supported) =>
+          locale?.languageCode == 'ru'
+          ? const Locale('ru')
+          : const Locale('en'),
       theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
+        colorSchemeSeed: const Color(0xff315c39),
+        useMaterial3: true,
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+      darkTheme: ThemeData(
+        colorSchemeSeed: const Color(0xff315c39),
+        brightness: Brightness.dark,
+        useMaterial3: true,
+      ),
+      home: HistoryScreen(openStore: openStore ?? EntryRepository.open),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+class HistoryScreen extends StatefulWidget {
+  const HistoryScreen({
+    super.key,
+    required this.openStore,
+    this.readOnly = false,
+  });
+  final Future<EntryStore> Function() openStore;
+  final bool readOnly;
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  State<HistoryScreen> createState() => _HistoryScreenState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+class _HistoryScreenState extends State<HistoryScreen> {
+  EntryStore? store;
+  final entries = <SavedEntry>[];
+  bool loading = true;
+  bool error = false;
+  bool hasMore = true;
 
-  void _incrementCounter() {
+  @override
+  void initState() {
+    super.initState();
+    _open();
+  }
+
+  Future<void> _open() async {
     setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
+      loading = true;
+      error = false;
     });
+    try {
+      store ??= await widget.openStore();
+      entries.clear();
+      final page = await store!.readPage();
+      entries.addAll(page);
+      hasMore = page.isNotEmpty;
+    } catch (_) {
+      error = true;
+    }
+    if (mounted) setState(() => loading = false);
+  }
+
+  Future<void> _loadMore() async {
+    setState(() {
+      loading = true;
+      error = false;
+    });
+    try {
+      final page = await store!.readPage(before: entries.last.entry.date);
+      entries.addAll(page);
+      hasMore = page.isNotEmpty;
+    } catch (_) {
+      error = true;
+    }
+    if (mounted) setState(() => loading = false);
+  }
+
+  @override
+  void dispose() {
+    if (!widget.readOnly) store?.close();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
+    final l = AppLocalizations.of(context)!;
+    final material = MaterialLocalizations.of(context);
     return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+      appBar: AppBar(title: Text(l.history)),
+      floatingActionButton: widget.readOnly || error || store == null
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () async {
+                final saved = await Navigator.of(context).push<bool>(
+                  MaterialPageRoute(builder: (_) => EntryForm(store: store!)),
+                );
+                if (saved == true && mounted) await _open();
+              },
+              icon: const Icon(Icons.add),
+              label: Text(l.newEntry),
             ),
+      body: loading && entries.isEmpty
+          ? const Center(child: CircularProgressIndicator())
+          : error && entries.isEmpty
+          ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(l.historyError),
+                  ),
+                  FilledButton(onPressed: _open, child: Text(l.retry)),
+                ],
+              ),
+            )
+          : entries.isEmpty
+          ? Center(child: Text(l.empty))
+          : ListView.builder(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+              itemCount: entries.length + 1,
+              itemBuilder: (context, index) {
+                if (index == entries.length) {
+                  if (error) {
+                    return Column(
+                      children: [
+                        Text(l.historyError),
+                        TextButton(onPressed: _loadMore, child: Text(l.retry)),
+                      ],
+                    );
+                  }
+                  if (loading) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  return hasMore
+                      ? Center(
+                          child: TextButton(
+                            onPressed: _loadMore,
+                            child: Text(l.loadMore),
+                          ),
+                        )
+                      : const SizedBox.shrink();
+                }
+                final saved = entries[index];
+                final date = saved.entry.date;
+                final first =
+                    index == 0 || entries[index - 1].entry.date != date;
+                final today = DateUtils.dateOnly(DateTime.now());
+                final title = date == today
+                    ? l.today
+                    : date == DateTime(today.year, today.month, today.day - 1)
+                    ? l.yesterday
+                    : material.formatFullDate(date);
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (first)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 16, bottom: 8),
+                        child: Text(
+                          title,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                    Card(
+                      child: ListTile(
+                        title: Text(
+                          '${l.mood}: ${saved.entry.mood} · ${l.energy}: ${saved.entry.energy} · ${l.anxiety}: ${saved.entry.anxiety}',
+                        ),
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${l.added}: ${material.formatShortDate(saved.createdAt.toLocal())} ${material.formatTimeOfDay(TimeOfDay.fromDateTime(saved.createdAt.toLocal()))}',
+                            ),
+                            if (saved.entry.note != null)
+                              Text(
+                                saved.entry.note!,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                          ],
+                        ),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => EntryDetail(saved: saved),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+    );
+  }
+}
+
+class EntryForm extends StatefulWidget {
+  const EntryForm({super.key, required this.store});
+  final EntryStore store;
+  @override
+  State<EntryForm> createState() => _EntryFormState();
+}
+
+class _EntryFormState extends State<EntryForm> {
+  final formKey = GlobalKey<FormState>();
+  final mood = TextEditingController();
+  final energy = TextEditingController();
+  final anxiety = TextEditingController();
+  final focus = TextEditingController();
+  final aggression = TextEditingController();
+  final hours = TextEditingController();
+  final minutes = TextEditingController();
+  final note = TextEditingController();
+  DateTime date = DateUtils.dateOnly(DateTime.now());
+  bool dirty = false;
+  bool saving = false;
+  bool saveError = false;
+  bool saveUnknown = false;
+  bool leaving = false;
+
+  @override
+  void dispose() {
+    for (final controller in [
+      mood,
+      energy,
+      anxiety,
+      focus,
+      aggression,
+      hours,
+      minutes,
+      note,
+    ]) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _exit() async {
+    if (saving) return;
+    if (!dirty) {
+      setState(() => leaving = true);
+      Navigator.of(context).pop(saveUnknown);
+      return;
+    }
+    final l = AppLocalizations.of(context)!;
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l.discardTitle),
+        content: Text(l.discardMessage),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(l.keepEditing),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(l.discard),
+          ),
+        ],
+      ),
+    );
+    if (discard == true && mounted) {
+      setState(() => leaving = true);
+      Navigator.of(context).pop(saveUnknown);
+    }
+  }
+
+  Future<void> _save() async {
+    if (saving || saveUnknown || !formKey.currentState!.validate()) return;
+    if (date.isAfter(DateUtils.dateOnly(DateTime.now()))) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppLocalizations.of(context)!.futureDate)),
+      );
+      return;
+    }
+    setState(() {
+      saving = true;
+      saveError = false;
+    });
+    final hasSleep = hours.text.isNotEmpty || minutes.text.isNotEmpty;
+    try {
+      await widget.store.create(
+        Entry(
+          date: date,
+          mood: int.parse(mood.text),
+          energy: int.parse(energy.text),
+          anxiety: int.parse(anxiety.text),
+          focus: int.tryParse(focus.text),
+          aggression: int.tryParse(aggression.text),
+          sleepMinutes: hasSleep
+              ? (int.tryParse(hours.text) ?? 0) * 60 +
+                    (int.tryParse(minutes.text) ?? 0)
+              : null,
+          note: note.text.isEmpty ? null : note.text,
+        ),
+      );
+    } on EntryCreateRolledBack catch (_) {
+      if (mounted) {
+        setState(() {
+          saving = false;
+          saveError = true;
+        });
+      }
+      return;
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          saving = false;
+          saveUnknown = true;
+        });
+      }
+      return;
+    }
+    if (!mounted) return;
+    setState(() => leaving = true);
+    Navigator.of(context).pop(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final material = MaterialLocalizations.of(context);
+    Widget score(
+      String label,
+      TextEditingController controller, {
+      bool required = false,
+    }) {
+      final number = int.tryParse(controller.text);
+      final selected = number != null && number >= 0 && number <= 10;
+      void select(double value) {
+        setState(() {
+          controller.text = value.round().toString();
+          dirty = true;
+        });
+      }
+
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextFormField(
+              controller: controller,
+              enabled: !saving,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: InputDecoration(
+                labelText: '$label (0–10)',
+                border: const OutlineInputBorder(),
+                suffixIcon: !required && controller.text.isNotEmpty
+                    ? IconButton(
+                        tooltip: material.clearButtonTooltip,
+                        onPressed: saving
+                            ? null
+                            : () => setState(() {
+                                controller.clear();
+                                dirty = true;
+                              }),
+                        icon: const Icon(Icons.clear),
+                      )
+                    : null,
+              ),
+              onChanged: (_) => setState(() => dirty = true),
+              validator: (value) {
+                if (value == null || value.isEmpty) {
+                  return required ? l.requiredScore : null;
+                }
+                final number = int.tryParse(value);
+                return number == null || number > 10
+                    ? (required ? l.requiredScore : l.optionalScore)
+                    : null;
+              },
+            ),
+            Semantics(
+              label: label,
+              child: Slider(
+                value: selected ? number.toDouble() : 5,
+                min: 0,
+                max: 10,
+                divisions: 10,
+                label: selected ? controller.text : l.scoreUnset,
+                semanticFormatterCallback: (value) =>
+                    selected ? value.round().toString() : l.scoreUnset,
+                onChangeStart: saving ? null : select,
+                onChanged: saving ? null : select,
+              ),
+            ),
+            if (!selected) Text(l.scoreUnset),
           ],
         ),
+      );
+    }
+
+    String? validateSleep(String? _) {
+      final h = hours.text.isEmpty ? 0 : int.tryParse(hours.text);
+      final m = minutes.text.isEmpty ? 0 : int.tryParse(minutes.text);
+      if (h == null || m == null || h > 24 || m > 59 || h * 60 + m > 1440) {
+        return l.invalidSleep;
+      }
+      return null;
+    }
+
+    return PopScope(
+      canPop: leaving,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _exit();
+      },
+      child: Scaffold(
+        appBar: AppBar(title: Text(l.newEntry)),
+        body: Form(
+          key: formKey,
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              OutlinedButton.icon(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        final today = DateUtils.dateOnly(DateTime.now());
+                        final selected = await showDatePicker(
+                          context: context,
+                          initialDate: date.isAfter(today) ? today : date,
+                          firstDate: DateTime(1),
+                          lastDate: today,
+                        );
+                        if (selected != null && mounted) {
+                          setState(() {
+                            date = selected;
+                            dirty = true;
+                          });
+                        }
+                      },
+                icon: const Icon(Icons.calendar_today),
+                label: Text('${l.date}: ${material.formatFullDate(date)}'),
+              ),
+              const SizedBox(height: 16),
+              score(l.mood, mood, required: true),
+              score(l.energy, energy, required: true),
+              score(l.anxiety, anxiety, required: true),
+              score(l.focus, focus),
+              score(l.aggression, aggression),
+              Text(l.sleep, style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 8),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: hours,
+                      enabled: !saving,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      onChanged: (_) => dirty = true,
+                      decoration: InputDecoration(
+                        labelText: l.hours,
+                        border: const OutlineInputBorder(),
+                      ),
+                      validator: validateSleep,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextFormField(
+                      controller: minutes,
+                      enabled: !saving,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      onChanged: (_) => dirty = true,
+                      decoration: InputDecoration(
+                        labelText: l.minutes,
+                        border: const OutlineInputBorder(),
+                      ),
+                      validator: validateSleep,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: note,
+                enabled: !saving,
+                minLines: 3,
+                maxLines: null,
+                keyboardType: TextInputType.multiline,
+                onChanged: (_) => dirty = true,
+                decoration: InputDecoration(
+                  labelText: l.note,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              if (saveError)
+                Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Text(
+                    l.saveError,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+              if (saveUnknown) ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Text(
+                    l.saveUnknown,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+                OutlinedButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => HistoryScreen(
+                        openStore: () async => widget.store,
+                        readOnly: true,
+                      ),
+                    ),
+                  ),
+                  child: Text(l.checkHistory),
+                ),
+              ],
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: saving || saveUnknown ? null : _save,
+                child: Text(l.save),
+              ),
+              const SizedBox(height: 16),
+            ],
+          ),
+        ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+    );
+  }
+}
+
+class EntryDetail extends StatelessWidget {
+  const EntryDetail({super.key, required this.saved});
+  final SavedEntry saved;
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final material = MaterialLocalizations.of(context);
+    final entry = saved.entry;
+    final created = saved.createdAt.toLocal();
+    Widget line(String label, String value) => Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Text('$label: $value'),
+    );
+    return Scaffold(
+      appBar: AppBar(title: Text(l.detail)),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          line(l.date, material.formatFullDate(entry.date)),
+          line(
+            l.added,
+            '${material.formatFullDate(created)} ${material.formatTimeOfDay(TimeOfDay.fromDateTime(created))}',
+          ),
+          line(l.mood, '${entry.mood}'),
+          line(l.energy, '${entry.energy}'),
+          line(l.anxiety, '${entry.anxiety}'),
+          line(l.focus, entry.focus?.toString() ?? '—'),
+          line(l.aggression, entry.aggression?.toString() ?? '—'),
+          line(
+            l.sleep,
+            entry.sleepMinutes == null
+                ? '—'
+                : '${entry.sleepMinutes! ~/ 60} ${l.hours}, ${entry.sleepMinutes! % 60} ${l.minutes}',
+          ),
+          Text(l.note, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Text(entry.note ?? '—', softWrap: true),
+        ],
       ),
     );
   }
