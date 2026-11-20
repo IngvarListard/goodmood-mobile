@@ -104,7 +104,7 @@ abstract class AppLocalizations {
   /// No description provided for @history.
   ///
   /// In en, this message translates to:
-  /// **'History'**
+  /// **'Diary'**
   String get history;
 
   /// No description provided for @newEntry.
@@ -161,6 +161,12 @@ abstract class AppLocalizations {
   /// **'Sleep'**
   String get sleep;
 
+  /// No description provided for @sleepDuration.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours} h {minutes} min'**
+  String sleepDuration(int hours, int minutes);
+
   /// No description provided for @hours.
   ///
   /// In en, this message translates to:
@@ -182,7 +188,7 @@ abstract class AppLocalizations {
   /// No description provided for @save.
   ///
   /// In en, this message translates to:
-  /// **'Save'**
+  /// **'Save entry'**
   String get save;
 
   /// No description provided for @requiredScore.
@@ -298,6 +304,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Check history'**
   String get checkHistory;
+
+  /// No description provided for @historySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your entries, at your own pace'**
+  String get historySubtitle;
+
+  /// No description provided for @formTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How are you right now?'**
+  String get formTitle;
+
+  /// No description provided for @formSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Mood, energy, and anxiety are required. The rest is optional.'**
+  String get formSubtitle;
+
+  /// No description provided for @noteHint.
+  ///
+  /// In en, this message translates to:
+  /// **'What would you like to remember?'**
+  String get noteHint;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -33,26 +33,40 @@ void main() {
         ('Energy (0–10)', '10'),
         ('Anxiety (0–10)', '5'),
       ]) {
-        final field = find.widgetWithText(TextFormField, pair.$1);
+        final field = find.byKey(ValueKey(pair.$1));
         await tester.scrollUntilVisible(field, 150, scrollable: scroll);
         await tester.enterText(field, pair.$2);
       }
       await tester.scrollUntilVisible(
-        find.widgetWithText(TextFormField, 'Note'),
+        find.byKey(ValueKey('Note')),
         250,
         scrollable: scroll,
       );
       const note = '<synthetic> offline literal text';
-      await tester.enterText(find.widgetWithText(TextFormField, 'Note'), note);
+      final noteField = find.byKey(const ValueKey('Note'));
+      await tester.enterText(noteField, note);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      final save = find.widgetWithText(FilledButton, 'Save entry');
+      await tester.scrollUntilVisible(save, 250, scrollable: scroll);
+      await tester.pumpAndSettle();
+      expect(save.hitTestable(), findsOneWidget);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(find.byType(HistoryScreen), findsOneWidget);
+      final historyNote = find.text(note);
       await tester.scrollUntilVisible(
-        find.text('Save'),
+        historyNote,
         250,
-        scrollable: scroll,
+        scrollable: find.descendant(
+          of: find.byType(HistoryScreen),
+          matching: find.byType(Scrollable),
+        ),
       );
-      await tester.tap(find.text('Save'));
+      expect(historyNote.hitTestable(), findsOneWidget);
+      await tester.tap(historyNote);
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('Mood: 0'));
-      await tester.pumpAndSettle();
+      expect(find.byType(EntryDetail), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text(note),
         250,

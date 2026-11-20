@@ -12,7 +12,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get appTitle => 'GoodMood';
 
   @override
-  String get history => 'История';
+  String get history => 'Дневник';
 
   @override
   String get newEntry => 'Новая запись';
@@ -42,6 +42,11 @@ class AppLocalizationsRu extends AppLocalizations {
   String get sleep => 'Сон';
 
   @override
+  String sleepDuration(int hours, int minutes) {
+    return '$hours ч $minutes мин';
+  }
+
+  @override
   String get hours => 'Часы';
 
   @override
@@ -51,7 +56,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get note => 'Заметка';
 
   @override
-  String get save => 'Сохранить';
+  String get save => 'Сохранить запись';
 
   @override
   String get requiredScore => 'Выберите число от 0 до 10';
@@ -109,4 +114,16 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get checkHistory => 'Проверить историю';
+
+  @override
+  String get historySubtitle => 'Твои записи — в твоём ритме';
+
+  @override
+  String get formTitle => 'Как ты сейчас?';
+
+  @override
+  String get formSubtitle => 'Настроение, энергия и тревога обязательны. Остальное — по желанию.';
+
+  @override
+  String get noteHint => 'Что хочется запомнить?';
 }

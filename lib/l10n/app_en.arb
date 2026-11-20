@@ -1,7 +1,7 @@
 {
   "@@locale": "en",
   "appTitle": "GoodMood",
-  "history": "History",
+  "history": "Diary",
   "newEntry": "New entry",
   "empty": "No entries yet.",
   "date": "Date",
@@ -11,10 +11,12 @@
   "focus": "Focus",
   "aggression": "Aggression",
   "sleep": "Sleep",
+  "sleepDuration": "{hours} h {minutes} min",
+  "@sleepDuration": {"placeholders": {"hours": {"type": "int"}, "minutes": {"type": "int"}}},
   "hours": "Hours",
   "minutes": "Minutes",
   "note": "Note",
-  "save": "Save",
+  "save": "Save entry",
   "requiredScore": "Choose a number from 0 to 10",
   "optionalScore": "Enter a number from 0 to 10 or leave empty",
   "invalidSleep": "Enter 0–24 hours and 0–59 minutes, up to 24 hours total",
@@ -33,5 +35,9 @@
   "futureDate": "Choose today or a past date.",
   "saveUnknown": "Could not confirm whether the entry was saved. Check history before leaving this form. Saving again is disabled.",
   "scoreUnset": "Not selected",
-  "checkHistory": "Check history"
+  "checkHistory": "Check history",
+  "historySubtitle": "Your entries, at your own pace",
+  "formTitle": "How are you right now?",
+  "formSubtitle": "Mood, energy, and anxiety are required. The rest is optional.",
+  "noteHint": "What would you like to remember?"
 }
