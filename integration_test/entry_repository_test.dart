@@ -3,9 +3,57 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:goodmood_mobile/entries/entry.dart';
 import 'package:goodmood_mobile/entries/entry_repository.dart';
+import 'package:goodmood_mobile/entries/state_period.dart';
+import 'package:goodmood_mobile/entries/history_summary.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
+
+const legacyEntriesSchema = '''
+          CREATE TABLE entries (
+            id INTEGER PRIMARY KEY,
+            date TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            mood INTEGER NOT NULL,
+            energy INTEGER NOT NULL,
+            anxiety INTEGER NOT NULL,
+            focus INTEGER,
+            aggression INTEGER,
+            sleep_minutes INTEGER,
+            note TEXT
+          )
+        ''';
+
+const legacyEntry = {
+  'id': 42,
+  'date': '2020-01-02',
+  'created_at': 123456,
+  'mood': 1,
+  'energy': 2,
+  'anxiety': 3,
+  'focus': 4,
+  'aggression': 5,
+  'sleep_minutes': 432,
+  'note': 'synthetic legacy',
+};
+
+Future<void> useV6InsightsSchema(Database db) async {
+  await db.execute('DROP TABLE insights');
+  await db.execute('''
+          CREATE TABLE insights (
+            id INTEGER PRIMARY KEY,
+            context TEXT NOT NULL,
+            category TEXT NOT NULL,
+            advice TEXT NOT NULL,
+            identity TEXT,
+            entry_id INTEGER,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            deleted_at INTEGER
+          )
+        ''');
+  await db.execute('ALTER TABLE insights ADD COLUMN state_label TEXT');
+}
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -19,6 +67,182 @@ void main() {
     await deleteDatabase(testPath);
   });
   tearDown(() async => deleteDatabase(testPath));
+
+  testWidgets('v5 overlapping periods survive migration without new overlaps', (_) async {
+    var repository = await EntryRepository.open(databasePath: testPath);
+    final entryId = await repository.create(Entry(
+      date: DateTime(2020, 1, 2), mood: 3, energy: 4, anxiety: 5,
+      stateLabel: StateLabel.steady,
+    ));
+    await repository.close();
+    var db = await openDatabase(testPath);
+    await useV6InsightsSchema(db);
+    await db.execute('DROP TABLE state_periods');
+    await db.execute('''
+          CREATE TABLE state_periods (
+            id INTEGER PRIMARY KEY,
+            start_date TEXT NOT NULL,
+            end_date TEXT NOT NULL,
+            state_label TEXT NOT NULL,
+            CHECK (start_date <= end_date)
+          )
+        ''');
+    await db.insert('state_periods', {
+      'id': 10, 'start_date': '2020-01-01', 'end_date': '2020-01-03', 'state_label': 'low',
+    });
+    await db.insert('state_periods', {
+      'id': 11, 'start_date': '2020-01-02', 'end_date': '2020-01-02', 'state_label': 'anxiety',
+    });
+    await db.setVersion(5);
+    await db.close();
+    repository = await EntryRepository.open(databasePath: testPath);
+    var periods = await repository.readPeriods();
+    expect(periods.map((p) => p.id), [11, 10]);
+    expect(periods.last.start, DateTime(2020, 1, 1));
+    expect(periods.last.end, DateTime(2020, 1, 3));
+    await repository.updatePeriod(10, DateTime(2020, 1, 1), DateTime(2020, 1, 3), StateLabel.uplift);
+    await expectLater(
+      repository.updatePeriod(10, DateTime(2019, 12, 31), DateTime(2020, 1, 3), StateLabel.low),
+      throwsA(isA<PeriodConflict>()),
+    );
+    await expectLater(
+      repository.createPeriod(DateTime(2020, 1, 3), DateTime(2020, 1, 4), StateLabel.low),
+      throwsA(isA<PeriodConflict>()),
+    );
+    await repository.close();
+    repository = await EntryRepository.open(databasePath: testPath);
+    periods = await repository.readPeriods();
+    expect(periods.singleWhere((p) => p.id == 10).label, StateLabel.uplift);
+    expect(periods.singleWhere((p) => p.id == 11).label, StateLabel.anxiety);
+    expect((await repository.readById(entryId))!.entry.stateLabel, StateLabel.steady);
+    expect((await repository.readSummary(days: 3, through: DateTime(2020, 1, 2))).average(SummaryAxis.mood), 3);
+    await repository.deletePeriod(10);
+    await repository.moveToTrash(entryId);
+    expect((await repository.readPeriods()).single.id, 11);
+    await repository.close();
+  });
+
+  testWidgets('quick periods enforce conflicts, rollback and durable undo', (_) async {
+    var repository = await EntryRepository.open(databasePath: testPath, now: () => DateTime(2024, 3, 10));
+    await repository.startPeriod(DateTime(2024, 3, 1), StateLabel.low);
+    final original = (await repository.readCurrentPeriod())!;
+    await repository.switchPeriod(original.id, DateTime(2024, 3, 1, 23), StateLabel.steady);
+    expect((await repository.readCurrentPeriod())!.id, original.id);
+    expect((await repository.readCurrentPeriod())!.label, StateLabel.steady);
+    await repository.switchPeriod(original.id, original.start, original.label);
+    await expectLater(repository.startPeriod(DateTime(2024, 3, 11), StateLabel.low), throwsA(isA<PeriodConflict>()));
+    await expectLater(repository.finishPeriod(original.id, DateTime(2024, 2, 29)), throwsA(isA<PeriodConflict>()));
+    await expectLater(repository.startPeriod(DateTime(2024, 3, 2), StateLabel.low), throwsA(isA<PeriodConflict>()));
+    await expectLater(repository.switchPeriod(original.id, DateTime(2024, 2, 29), StateLabel.low), throwsA(isA<PeriodConflict>()));
+    await expectLater(repository.switchPeriod(original.id, DateTime(2024, 3, 11), StateLabel.low), throwsA(isA<PeriodConflict>()));
+    await expectLater(repository.finishPeriod(original.id, DateTime(2024, 3, 11)), throwsA(isA<PeriodConflict>()));
+    await repository.close();
+    var db = await openDatabase(testPath);
+    await db.execute('''
+      CREATE TRIGGER fail_period_insert BEFORE INSERT ON state_periods
+      BEGIN SELECT RAISE(ABORT, 'synthetic'); END
+    ''');
+    await db.close();
+    repository = await EntryRepository.open(databasePath: testPath, now: () => DateTime(2024, 3, 10));
+    await expectLater(repository.switchPeriod(original.id, DateTime(2024, 3, 5), StateLabel.anxiety), throwsA(isA<DatabaseException>()));
+    expect((await repository.readCurrentPeriod())!.id, original.id);
+    await repository.close();
+    db = await openDatabase(testPath);
+    await db.execute('DROP TRIGGER fail_period_insert');
+    await db.close();
+    repository = await EntryRepository.open(databasePath: testPath, now: () => DateTime(2024, 3, 10));
+    await repository.switchPeriod(original.id, DateTime(2024, 3, 5), StateLabel.anxiety);
+    expect((await repository.readPeriods()).singleWhere((p) => p.id == original.id).end, DateTime(2024, 3, 4));
+    final current = (await repository.readCurrentPeriod())!;
+    await repository.finishPeriod(current.id, DateTime(2024, 3, 8));
+    await repository.deletePeriod(current.id);
+    await repository.restorePeriod(StatePeriod(id: current.id, start: current.start, end: DateTime(2024, 3, 8), label: current.label));
+    await expectLater(repository.restorePeriod(current), throwsA(isA<PeriodConflict>()));
+    await repository.deletePeriod(current.id);
+    await repository.startPeriod(DateTime(2024, 3, 9), StateLabel.steady);
+    expect((await repository.readCurrentPeriod())!.id, greaterThan(current.id));
+    await expectLater(repository.restorePeriod(current), throwsA(isA<PeriodConflict>()));
+    await repository.close();
+    repository = await EntryRepository.open(databasePath: testPath, now: () => DateTime(2024, 3, 10));
+    expect((await repository.readCurrentPeriod())!.start, DateTime(2024, 3, 9));
+    await repository.close();
+  });
+
+  testWidgets('v5 incompatible periods schema rolls back unchanged', (_) async {
+    var repository = await EntryRepository.open(databasePath: testPath);
+    await repository.close();
+    var db = await openDatabase(testPath);
+    await useV6InsightsSchema(db);
+    await db.execute('DROP TABLE state_periods');
+    await db.execute('CREATE TABLE state_periods (synthetic_value INTEGER)');
+    await db.insert('state_periods', {'synthetic_value': 7});
+    await db.setVersion(5);
+    await db.close();
+    await expectLater(EntryRepository.open(databasePath: testPath), throwsStateError);
+    db = await openDatabase(testPath);
+    expect(await db.getVersion(), 5);
+    expect(await db.query('state_periods'), [{'synthetic_value': 7}]);
+    await db.close();
+  });
+
+  testWidgets('v4 upgrade preserves entries and insights', (_) async {
+    var repository = await EntryRepository.open(databasePath: testPath);
+    await repository.close();
+    var db = await openDatabase(testPath);
+    await useV6InsightsSchema(db);
+    await db.execute('DROP TABLE state_periods');
+    await db.insert('entries', {
+      ...legacyEntry,
+      'deleted_at': null,
+      'state_label': 'steady',
+    });
+    await db.insert('insights', {
+      'id': 7,
+      'context': 'synthetic',
+      'category': 'coping',
+      'advice': '["synthetic"]',
+      'entry_id': 42,
+      'created_at': 1,
+      'updated_at': 2,
+      'state_label': 'steady',
+    });
+    await db.setVersion(4);
+    await db.close();
+    repository = await EntryRepository.open(databasePath: testPath);
+    expect((await repository.readById(42))!.entry.note, legacyEntry['note']);
+    expect((await repository.readById(42))!.entry.stateLabel, StateLabel.steady);
+    expect((await repository.readInsights()).single.draft.entryId, 42);
+    expect(await repository.readPeriods(), isEmpty);
+    await repository.createPeriod(DateTime(2020, 1, 2), DateTime(2020, 1, 2), StateLabel.steady);
+    await repository.close();
+    db = await openDatabase(testPath);
+    expect(await db.getVersion(), 7);
+    expect((await db.query('entries')).single['note'], legacyEntry['note']);
+    expect((await db.query('insights')).single['entry_id'], 42);
+    await db.close();
+  });
+
+  testWidgets('failed v4 period migration leaves existing data intact', (_) async {
+    var repository = await EntryRepository.open(databasePath: testPath);
+    await repository.close();
+    var db = await openDatabase(testPath);
+    await useV6InsightsSchema(db);
+    await db.execute('DROP TABLE state_periods');
+    await db.execute('CREATE TABLE state_periods (synthetic_value INTEGER)');
+    await db.insert('state_periods', {'synthetic_value': 7});
+    await db.insert('entries', legacyEntry);
+    await db.setVersion(4);
+    await db.close();
+    await expectLater(
+      EntryRepository.open(databasePath: testPath),
+      throwsA(isA<DatabaseException>()),
+    );
+    db = await openDatabase(testPath);
+    expect(await db.getVersion(), 4);
+    expect((await db.query('entries')).single['note'], legacyEntry['note']);
+    expect(await db.query('state_periods'), [{'synthetic_value': 7}]);
+    await db.close();
+  });
 
   testWidgets('initial database, complete values and reopen', (tester) async {
     var repository = await EntryRepository.open(databasePath: testPath);
@@ -122,6 +346,72 @@ void main() {
     expect(second, hasLength(1));
     expect(second.single.entry.date, DateTime(2020, 1, 1));
     expect(await repository.readPage(before: second.last.entry.date), isEmpty);
+    await repository.close();
+  });
+
+  testWidgets('summary uses calendar bounds and active daily averages', (
+    tester,
+  ) async {
+    final repository = await EntryRepository.open(databasePath: testPath);
+    Future<int> add(int month, int day, int mood, {int? focus}) =>
+        repository.create(
+          Entry(
+            date: DateTime(2024, month, day),
+            mood: mood,
+            energy: mood,
+            anxiety: mood,
+            focus: focus,
+            note: 'synthetic private note',
+          ),
+        );
+
+    await add(2, 27, 10);
+    await add(2, 28, 2, focus: 0);
+    final changed = await add(2, 28, 4);
+    await add(2, 28, 6);
+    final last = await add(3, 1, 8);
+    await add(3, 2, 10);
+
+    Future<HistorySummary> summary(int days) =>
+        repository.readSummary(days: days, through: DateTime(2024, 3, 1, 23));
+    var result = await summary(3);
+    expect(result.days.map((day) => day.date), [
+      DateTime(2024, 2, 28),
+      DateTime(2024, 2, 29),
+      DateTime(2024, 3, 1),
+    ]);
+    expect(result.days[0].values[SummaryAxis.mood], 4);
+    expect(result.days[0].values[SummaryAxis.focus], 0);
+    expect(result.days[0].values.containsKey(SummaryAxis.aggression), isFalse);
+    expect(result.days[1].values, isEmpty);
+    expect(result.average(SummaryAxis.mood), 6);
+    expect(result.average(SummaryAxis.focus), 0);
+    expect((await summary(7)).average(SummaryAxis.mood), 22 / 3);
+    expect((await summary(30)).days.first.date, DateTime(2024, 2, 1));
+    final dstWindow = await repository.readSummary(
+      days: 7,
+      through: DateTime(2024, 3, 12),
+    );
+    expect(dstWindow.days.map((day) => day.date), [
+      for (var day = 6; day <= 12; day++) DateTime(2024, 3, day),
+    ]);
+    await expectLater(summary(4), throwsArgumentError);
+
+    final saved = (await repository.readById(changed))!;
+    await repository.update(
+      saved,
+      Entry(date: DateTime(2024, 2, 29), mood: 10, energy: 0, anxiety: 0),
+    );
+    result = await summary(3);
+    expect(result.days[0].values[SummaryAxis.mood], 4);
+    expect(result.days[1].values[SummaryAxis.mood], 10);
+    expect(result.average(SummaryAxis.mood), 22 / 3);
+    await repository.moveToTrash(last);
+    result = await summary(3);
+    expect(result.days.last.values, isEmpty);
+    expect(result.average(SummaryAxis.mood), 7);
+    await repository.restoreFromTrash(last);
+    expect((await summary(3)).average(SummaryAxis.mood), 22 / 3);
     await repository.close();
   });
 
@@ -320,7 +610,7 @@ void main() {
         ),
       ),
       throwsA(
-        isA<EntryCreateRolledBack>().having(
+        isA<EntryWriteRolledBack>().having(
           (error) => error.cause.toString(),
           'cause',
           contains('synthetic write failure'),
@@ -362,5 +652,336 @@ void main() {
     expect(retried, hasLength(2));
     expect(retried.where((row) => row.entry.note == 'attempted'), hasLength(1));
     await repository.close();
+  });
+
+  testWidgets('update keeps id and creation time, moves the day, rolls back', (
+    tester,
+  ) async {
+    var repository = await EntryRepository.open(databasePath: testPath);
+    await repository.create(
+      Entry(
+        date: DateTime(2020, 1, 2),
+        mood: 1,
+        energy: 2,
+        anxiety: 3,
+        note: 'kept',
+      ),
+    );
+    await repository.create(
+      Entry(date: DateTime(2020, 1, 3), mood: 4, energy: 5, anxiety: 6),
+    );
+    final before = await repository.readAll();
+    final target = before.last;
+    final updated = await repository.update(
+      target,
+      Entry(
+        date: DateTime(2020, 1, 5),
+        mood: 7,
+        energy: 8,
+        anxiety: 9,
+        focus: 0,
+        sleepMinutes: 437,
+        note: 'edited',
+      ),
+    );
+    expect(updated.id, target.id);
+    expect(updated.createdAt, target.createdAt);
+    expect((await repository.readAll()).map((row) => row.id), [
+      target.id,
+      before.first.id,
+    ]);
+    final fresh = await repository.readById(target.id);
+    expect(fresh!.entry.date, DateTime(2020, 1, 5));
+    expect(fresh.entry.note, 'edited');
+    expect(
+      [fresh.entry.focus, fresh.entry.aggression, fresh.entry.sleepMinutes],
+      [0, null, 437],
+    );
+    expect(fresh.createdAt, target.createdAt);
+
+    await repository.close();
+    repository = await EntryRepository.open(databasePath: testPath);
+    final edited = (await repository.readById(target.id))!;
+    expect(edited.entry.date, DateTime(2020, 1, 5));
+    expect(edited.entry.note, 'edited');
+    expect(edited.createdAt, target.createdAt);
+
+    final control = await openDatabase(testPath);
+    await control.execute('''
+      CREATE TRIGGER fail_synthetic_update BEFORE UPDATE ON entries
+      WHEN NEW.note = 'blocked'
+      BEGIN SELECT RAISE(ABORT, 'synthetic'); END
+    ''');
+    await expectLater(
+      repository.update(
+        edited,
+        Entry(
+          date: DateTime(2020, 1, 6),
+          mood: 1,
+          energy: 1,
+          anxiety: 1,
+          note: 'blocked',
+        ),
+      ),
+      throwsA(isA<EntryWriteRolledBack>()),
+    );
+    await expectLater(
+      repository.update(
+        SavedEntry(
+          id: 999,
+          createdAt: DateTime.utc(2020),
+          entry: Entry(date: DateTime(2020), mood: 1, energy: 2, anxiety: 3),
+        ),
+        Entry(date: DateTime(2020), mood: 4, energy: 5, anxiety: 6),
+      ),
+      throwsA(isA<EntryWriteRolledBack>()),
+    );
+    final afterFailure = await repository.readById(target.id);
+    expect(afterFailure!.entry.date, DateTime(2020, 1, 5));
+    expect(afterFailure.entry.note, 'edited');
+    expect(await repository.readAll(), hasLength(2));
+    await repository.close();
+  });
+  testWidgets('v1 migration preserves records and initializes trash', (
+    tester,
+  ) async {
+    var db = await openDatabase(testPath);
+    await db.execute(legacyEntriesSchema);
+    await db.insert('entries', legacyEntry);
+    await db.setVersion(1);
+    await db.close();
+
+    final repository = await EntryRepository.open(databasePath: testPath);
+    expect((await repository.readAll()).single.id, 42);
+    expect(await repository.readTrash(), isEmpty);
+    await repository.close();
+    db = await openDatabase(testPath);
+    expect(await db.getVersion(), 7);
+    expect(await db.query('entries'), [
+      {...legacyEntry, 'deleted_at': null, 'state_label': null},
+    ]);
+    expect(await db.query('entry_tombstones'), isEmpty);
+    await db.close();
+  });
+
+  testWidgets('failed v1 migration rolls back schema, data and version', (
+    tester,
+  ) async {
+    var db = await openDatabase(testPath);
+    await db.execute(legacyEntriesSchema);
+    await db.insert('entries', legacyEntry);
+    await db.execute(
+      'CREATE VIEW entry_tombstones AS SELECT 7 AS synthetic_value',
+    );
+    await db.setVersion(1);
+    await db.close();
+
+    await expectLater(
+      EntryRepository.open(databasePath: testPath),
+      throwsA(isA<DatabaseException>()),
+    );
+
+    db = await openDatabase(testPath);
+    expect(await db.getVersion(), 1);
+    expect(await db.query('entries'), [legacyEntry]);
+    expect(
+      await db.rawQuery(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'entries'",
+      ),
+      [
+        {'sql': legacyEntriesSchema.trim()},
+      ],
+    );
+    expect(await db.query('entry_tombstones'), [
+      {'synthetic_value': 7},
+    ]);
+    await db.close();
+  });
+
+  testWidgets('trash restores complete records and filters both page stages', (
+    tester,
+  ) async {
+    var now = DateTime.utc(2024);
+    final repository = await EntryRepository.open(
+      databasePath: testPath,
+      now: () => now,
+    );
+    for (var day = 1; day <= 8; day++) {
+      await repository.create(
+        Entry(
+          date: DateTime(2020, 1, day),
+          mood: 1,
+          energy: 2,
+          anxiety: 3,
+          focus: 4,
+          aggression: 5,
+          sleepMinutes: 432,
+          note: 'day $day',
+        ),
+      );
+    }
+    final original = (await repository.readAll()).first;
+    await repository.moveToTrash(original.id);
+    expect(await repository.readById(original.id), isNull);
+    expect(await repository.readPage(), hasLength(7));
+    expect(
+      (await repository.readPage()).first.entry.date,
+      DateTime(2020, 1, 7),
+    );
+    await expectLater(
+      repository.update(original, original.entry),
+      throwsA(isA<EntryWriteRolledBack>()),
+    );
+    now = now.add(const Duration(hours: 720) - const Duration(microseconds: 1));
+    expect((await repository.readTrash()).single.id, original.id);
+    await repository.restoreFromTrash(original.id);
+    await expectLater(
+      repository.restoreFromTrash(original.id),
+      throwsStateError,
+    );
+    final restored = (await repository.readAll()).first;
+    expect(restored.id, original.id);
+    expect(restored.createdAt, original.createdAt);
+    expect(restored.entry.date, original.entry.date);
+    expect(
+      [
+        restored.entry.mood,
+        restored.entry.energy,
+        restored.entry.anxiety,
+        restored.entry.focus,
+        restored.entry.aggression,
+        restored.entry.sleepMinutes,
+        restored.entry.note,
+      ],
+      [1, 2, 3, 4, 5, 432, 'day 8'],
+    );
+    expect(await repository.readTrash(), isEmpty);
+    await repository.close();
+  });
+
+  testWidgets('deadline purge keeps only marker and never reuses id', (
+    tester,
+  ) async {
+    var now = DateTime.utc(2024);
+    var repository = await EntryRepository.open(
+      databasePath: testPath,
+      now: () => now,
+    );
+    final keep = await repository.create(
+      Entry(date: DateTime(2019), mood: 4, energy: 5, anxiety: 6),
+    );
+    final id = await repository.create(
+      Entry(
+        date: DateTime(2020),
+        mood: 1,
+        energy: 2,
+        anxiety: 3,
+        note: 'private',
+      ),
+    );
+    await repository.moveToTrash(id);
+    await repository.close();
+    var db = await openDatabase(testPath);
+    await db.execute('CREATE TABLE archive (entry_id INTEGER, content TEXT)');
+    await db.insert('archive', {'entry_id': id, 'content': 'independent'});
+    await db.close();
+    repository = await EntryRepository.open(
+      databasePath: testPath,
+      now: () => now,
+    );
+    now = now.add(const Duration(hours: 720) - const Duration(microseconds: 1));
+    await repository.purgeExpiredTrash();
+    expect((await repository.readTrash()).single.id, id);
+    now = now.add(const Duration(microseconds: 1));
+    expect(await repository.readTrash(), isEmpty);
+    await expectLater(repository.restoreFromTrash(id), throwsStateError);
+    await repository.purgeExpiredTrash();
+    expect((await repository.readAll()).single.id, keep);
+    await repository.close();
+    db = await openDatabase(testPath);
+    expect(await db.query('entry_tombstones'), [
+      {'id': id},
+    ]);
+    expect(await db.query('archive'), [
+      {'entry_id': id, 'content': 'independent'},
+    ]);
+    expect(
+      await db.query('entries', where: 'id = ?', whereArgs: [id]),
+      isEmpty,
+    );
+    await db.close();
+    now = DateTime.utc(2023);
+    repository = await EntryRepository.open(
+      databasePath: testPath,
+      now: () => now,
+    );
+    expect(await repository.readTrash(), isEmpty);
+    final next = await repository.create(
+      Entry(date: DateTime(2020), mood: 1, energy: 2, anxiety: 3),
+    );
+    expect(next, greaterThan(id));
+    await repository.close();
+  });
+
+  testWidgets('failed purge and trash mutation preserve durable state', (
+    tester,
+  ) async {
+    var now = DateTime.utc(2024);
+    var repository = await EntryRepository.open(
+      databasePath: testPath,
+      now: () => now,
+    );
+    final id = await repository.create(
+      Entry(
+        date: DateTime(2020),
+        mood: 1,
+        energy: 2,
+        anxiety: 3,
+        note: 'retained',
+      ),
+    );
+    await repository.close();
+    var db = await openDatabase(testPath);
+    await db.execute('''
+      CREATE TRIGGER fail_marker BEFORE INSERT ON entry_tombstones
+      BEGIN SELECT RAISE(ABORT, 'synthetic marker failure'); END
+    ''');
+    await db.close();
+    repository = await EntryRepository.open(
+      databasePath: testPath,
+      now: () => now,
+    );
+    await expectLater(repository.moveToTrash(id), throwsA(anything));
+    expect((await repository.readById(id))!.entry.note, 'retained');
+    await repository.close();
+    db = await openDatabase(testPath);
+    expect(await db.query('entry_tombstones'), isEmpty);
+    await db.execute('DROP TRIGGER fail_marker');
+    await db.close();
+    repository = await EntryRepository.open(
+      databasePath: testPath,
+      now: () => now,
+    );
+    await repository.moveToTrash(id);
+    await repository.close();
+    db = await openDatabase(testPath);
+    await db.execute('''
+      CREATE TRIGGER fail_purge BEFORE DELETE ON entries
+      BEGIN SELECT RAISE(ABORT, 'synthetic purge failure'); END
+    ''');
+    await db.close();
+    now = now.add(const Duration(hours: 720));
+    repository = await EntryRepository.open(
+      databasePath: testPath,
+      now: () => now,
+    );
+    await expectLater(repository.purgeExpiredTrash(), throwsA(anything));
+    await repository.close();
+    db = await openDatabase(testPath);
+    expect((await db.query('entries')).single['note'], 'retained');
+    expect(await db.query('entry_tombstones'), [
+      {'id': id},
+    ]);
+    await db.close();
   });
 }

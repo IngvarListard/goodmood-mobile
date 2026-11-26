@@ -18,6 +18,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get newEntry => 'New entry';
 
   @override
+  String get editEntry => 'Edit entry';
+
+  @override
   String get empty => 'No entries yet.';
 
   @override
@@ -57,6 +60,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get save => 'Save entry';
+
+  @override
+  String get saveChanges => 'Save changes';
 
   @override
   String get requiredScore => 'Choose a number from 0 to 10';
@@ -104,6 +110,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get detail => 'Entry';
 
   @override
+  String get edit => 'Edit';
+
+  @override
   String get futureDate => 'Choose today or a past date.';
 
   @override
@@ -126,4 +135,315 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noteHint => 'What would you like to remember?';
+
+  @override
+  String get trash => 'Trash';
+
+  @override
+  String get trashEmpty => 'Trash is empty.';
+
+  @override
+  String get trashError => 'Could not read trash. Please try again.';
+
+  @override
+  String get cleanupError => 'Could not clean expired trash. Please try again later.';
+
+  @override
+  String get deleteTitle => 'Move entry to trash?';
+
+  @override
+  String get deleteMessage => 'You can restore this entry for 30 days (720 hours). After that it is permanently deleted. Existing external copies are not deleted.';
+
+  @override
+  String get cancel => 'Cancel';
+
+  @override
+  String get moveToTrash => 'Move to trash';
+
+  @override
+  String get restore => 'Restore';
+
+  @override
+  String get mutationError => 'Could not confirm the change. Please check the diary and trash.';
+
+  @override
+  String get settings => 'Settings';
+
+  @override
+  String get language => 'Language';
+
+  @override
+  String get theme => 'Theme';
+
+  @override
+  String get system => 'System';
+
+  @override
+  String get russian => 'Russian';
+
+  @override
+  String get english => 'English';
+
+  @override
+  String get light => 'Light';
+
+  @override
+  String get dark => 'Dark';
+
+  @override
+  String get preferencesReadError => 'Could not read settings.';
+
+  @override
+  String get preferencesWriteError => 'Could not save settings. The previous selection is still active.';
+
+  @override
+  String get summary => 'Summary';
+
+  @override
+  String get summaryPreview => 'Mood · 7 days';
+
+  @override
+  String get summaryEmpty => 'No data for the selected measures.';
+
+  @override
+  String get summarySelect => 'Select a measure to see your summary.';
+
+  @override
+  String get summaryError => 'Could not read the summary.';
+
+  @override
+  String get summaryAverage => 'Averages';
+
+  @override
+  String get summaryDays => 'By day';
+
+  @override
+  String get summaryNoData => 'No data';
+
+  @override
+  String summaryWindow(int count) {
+    return '$count days';
+  }
+
+  @override
+  String get insightsTitle => 'Insights';
+
+  @override
+  String get feedTitle => 'Feed';
+
+  @override
+  String get insightsSubtitle => 'Your advice to yourself';
+
+  @override
+  String get insightFromYours => 'From your insights';
+
+  @override
+  String get insightOpen => 'Open insight';
+
+  @override
+  String get insightHideToday => 'Hide for today';
+
+  @override
+  String get insightHidden => 'Insight hidden for today';
+
+  @override
+  String get insightDismissalError => 'Could not update insight visibility. Please try again.';
+
+  @override
+  String get insightNew => 'New insight';
+
+  @override
+  String get insightSave => 'Save';
+
+  @override
+  String get insightEdit => 'Edit insight';
+
+  @override
+  String get insightAll => 'All';
+
+  @override
+  String get insightProductivity => 'Productivity';
+
+  @override
+  String get insightCoping => 'Coping';
+
+  @override
+  String get insightIdentityCategory => 'About me';
+
+  @override
+  String get insightGeneral => 'General';
+
+  @override
+  String get insightEmpty => 'No insights yet. Create your first insight.';
+
+  @override
+  String get insightFilterEmpty => 'No insights in this category.';
+
+  @override
+  String get insightReadError => 'Could not read insights. Please try again.';
+
+  @override
+  String get insightContext => 'Context';
+
+  @override
+  String get insightCategory => 'Category';
+
+  @override
+  String get insightAdvice => 'Advice to myself';
+
+  @override
+  String get insightAddAdvice => 'Add advice';
+
+  @override
+  String get insightRemoveAdvice => 'Remove advice';
+
+  @override
+  String get insightIdentity => 'What I understood about myself (optional)';
+
+  @override
+  String get insightEntry => 'Linked entry (optional)';
+
+  @override
+  String get insightChooseEntry => 'Choose an entry';
+
+  @override
+  String get insightRemoveEntry => 'Remove link';
+
+  @override
+  String get insightEntryUnavailable => 'Linked entry is unavailable.';
+
+  @override
+  String get insightEntryError => 'Could not read the linked entry.';
+
+  @override
+  String get insightEntriesEmpty => 'No more entries.';
+
+  @override
+  String get insightRequired => 'Please enter some text.';
+
+  @override
+  String get insightDiscardTitle => 'Discard changes?';
+
+  @override
+  String get insightDeleteTitle => 'Move insight to trash?';
+
+  @override
+  String get insightDeleteMessage => 'You can restore it later. The linked entry will not be deleted.';
+
+  @override
+  String get insightMutationError => 'Could not change the insight. Please try again.';
+
+  @override
+  String get insightEntryStateLabel => 'Entry state label (optional)';
+
+  @override
+  String get insightPeriodLabel => 'Period label (optional)';
+
+  @override
+  String get stateLabel => 'State label (optional)';
+
+  @override
+  String get stateNone => 'No label';
+
+  @override
+  String get stateMixed => 'Mixed';
+
+  @override
+  String get stateAnxiety => 'Anxiety';
+
+  @override
+  String get stateUplift => 'Uplift';
+
+  @override
+  String get stateLow => 'Low';
+
+  @override
+  String get stateNeutral => 'Neutral';
+
+  @override
+  String get stateSteady => 'Steady';
+
+  @override
+  String get periods => 'Periods';
+
+  @override
+  String get periodAdd => 'Add period';
+
+  @override
+  String get periodEdit => 'Edit period';
+
+  @override
+  String get periodsEmpty => 'No periods yet. Add a period.';
+
+  @override
+  String get periodsReadError => 'Could not read periods.';
+
+  @override
+  String get periodWriteError => 'Could not change the period. Please try again.';
+
+  @override
+  String get periodStart => 'Start date';
+
+  @override
+  String get periodEnd => 'End date';
+
+  @override
+  String get periodLabel => 'State label';
+
+  @override
+  String get periodInvalid => 'Start date must not be after end date.';
+
+  @override
+  String get periodDelete => 'Delete period';
+
+  @override
+  String get periodDeleteTitle => 'Delete period?';
+
+  @override
+  String get periodDeleteMessage => 'This deletes only the period, not your entries.';
+
+  @override
+  String get periodOngoing => 'Ongoing';
+
+  @override
+  String get periodConflict => 'This period overlaps existing history. Edit the history to resolve it.';
+
+  @override
+  String get periodCurrent => 'Current period';
+
+  @override
+  String get periodStartQuick => 'Start period';
+
+  @override
+  String get periodSwitch => 'Switch period';
+
+  @override
+  String get periodFinish => 'Finish today';
+
+  @override
+  String get periodRemove => 'Remove period';
+
+  @override
+  String get periodUndo => 'Undo';
+
+  @override
+  String get periodChooseLabel => 'Choose a state label';
+
+  @override
+  String get periodOtherDate => 'Choose another date';
+
+  @override
+  String get periodReplaceTitle => 'Replace the current label?';
+
+  @override
+  String get periodReplaceMessage => 'The start date is the same. Replace the label instead?';
+
+  @override
+  String get periodReplace => 'Replace label';
+
+  @override
+  String get periodChanged => 'Period changed';
+
+  @override
+  String get periodRemoved => 'Period removed';
 }

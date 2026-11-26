@@ -79,12 +79,54 @@ void main() {
       );
       expect(find.text(note), findsOneWidget);
       expect(find.textContaining('Added:'), findsOneWidget);
+      final addedBefore = tester
+          .widget<Text>(find.textContaining('Added:'))
+          .data;
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit entry'), findsOneWidget);
+      final editScroll = find
+          .descendant(of: find.byType(Form), matching: find.byType(Scrollable))
+          .first;
+      final moodField = find.byKey(const ValueKey('Mood (0–10)'));
+      await tester.scrollUntilVisible(moodField, -250, scrollable: editScroll);
+      await tester.enterText(moodField, '9');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      final saveChanges = find.widgetWithText(FilledButton, 'Save changes');
+      await tester.scrollUntilVisible(saveChanges, 250, scrollable: editScroll);
+      await tester.pumpAndSettle();
+      await tester.tap(saveChanges);
+      await tester.pumpAndSettle();
+      expect(find.byType(EntryDetail), findsOneWidget);
+      expect(find.text('Mood: 9'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.textContaining('Added:')).data,
+        addedBefore,
+        reason: 'editing must keep the creation time',
+      );
+      expect(find.text(note), findsOneWidget);
+      await tester.tap(find.byTooltip('Move to trash'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Move to trash'));
+      await tester.pumpAndSettle();
+      expect(find.text('No entries yet.'), findsOneWidget);
+      await tester.tap(find.text('Trash'));
+      await tester.pumpAndSettle();
+      expect(find.text(note), findsOneWidget);
+      await tester.tap(find.text('Restore'));
+      await tester.pumpAndSettle();
+      expect(find.text('Trash is empty.'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text(note), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
       final repository = await EntryRepository.open(databasePath: dbPath);
       final rows = await repository.readAll();
       expect(rows, hasLength(1));
       expect(rows.single.entry.note, note);
+      expect(rows.single.entry.mood, 9);
       await repository.close();
       await deleteDatabase(dbPath);
     },

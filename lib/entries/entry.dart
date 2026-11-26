@@ -1,3 +1,5 @@
+enum StateLabel { mixed, anxiety, uplift, low, neutral, steady }
+
 class Entry {
   Entry({
     required DateTime date,
@@ -8,6 +10,7 @@ class Entry {
     this.aggression,
     this.sleepMinutes,
     this.note,
+    this.stateLabel,
   }) : date = DateTime(date.year, date.month, date.day) {
     for (final value in [mood, energy, anxiety, focus, aggression]) {
       if (value != null && (value < 0 || value > 10)) {
@@ -31,6 +34,7 @@ class Entry {
   final int? aggression;
   final int? sleepMinutes;
   final String? note;
+  final StateLabel? stateLabel;
 
   void validateForCreation() {
     final today = DateTime.now();

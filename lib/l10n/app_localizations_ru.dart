@@ -18,6 +18,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get newEntry => 'Новая запись';
 
   @override
+  String get editEntry => 'Изменить запись';
+
+  @override
   String get empty => 'Записей пока нет.';
 
   @override
@@ -57,6 +60,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get save => 'Сохранить запись';
+
+  @override
+  String get saveChanges => 'Сохранить изменения';
 
   @override
   String get requiredScore => 'Выберите число от 0 до 10';
@@ -104,6 +110,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get detail => 'Запись';
 
   @override
+  String get edit => 'Изменить';
+
+  @override
   String get futureDate => 'Выберите сегодняшнюю или прошедшую дату.';
 
   @override
@@ -126,4 +135,315 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get noteHint => 'Что хочется запомнить?';
+
+  @override
+  String get trash => 'Корзина';
+
+  @override
+  String get trashEmpty => 'Корзина пуста.';
+
+  @override
+  String get trashError => 'Не удалось прочитать корзину. Попробуйте снова.';
+
+  @override
+  String get cleanupError => 'Не удалось очистить корзину. Попробуйте позже.';
+
+  @override
+  String get deleteTitle => 'Переместить запись в корзину?';
+
+  @override
+  String get deleteMessage => 'Запись можно восстановить в течение 30 дней (720 часов). После этого она будет удалена безвозвратно. Существующие внешние копии не удаляются.';
+
+  @override
+  String get cancel => 'Отмена';
+
+  @override
+  String get moveToTrash => 'В корзину';
+
+  @override
+  String get restore => 'Восстановить';
+
+  @override
+  String get mutationError => 'Не удалось подтвердить изменение. Проверьте дневник и корзину.';
+
+  @override
+  String get settings => 'Настройки';
+
+  @override
+  String get language => 'Язык';
+
+  @override
+  String get theme => 'Тема';
+
+  @override
+  String get system => 'Системная';
+
+  @override
+  String get russian => 'Русский';
+
+  @override
+  String get english => 'Английский';
+
+  @override
+  String get light => 'Светлая';
+
+  @override
+  String get dark => 'Тёмная';
+
+  @override
+  String get preferencesReadError => 'Не удалось прочитать настройки.';
+
+  @override
+  String get preferencesWriteError => 'Не удалось сохранить настройки. Прежний выбор остаётся активным.';
+
+  @override
+  String get summary => 'Сводка';
+
+  @override
+  String get summaryPreview => 'Настроение · 7 дней';
+
+  @override
+  String get summaryEmpty => 'Нет данных для выбранных показателей.';
+
+  @override
+  String get summarySelect => 'Выберите показатель для сводки.';
+
+  @override
+  String get summaryError => 'Не удалось прочитать сводку.';
+
+  @override
+  String get summaryAverage => 'Средние';
+
+  @override
+  String get summaryDays => 'По дням';
+
+  @override
+  String get summaryNoData => 'Нет данных';
+
+  @override
+  String summaryWindow(int count) {
+    return '$count дней';
+  }
+
+  @override
+  String get insightsTitle => 'Инсайты';
+
+  @override
+  String get feedTitle => 'Лента';
+
+  @override
+  String get insightsSubtitle => 'Твои советы себе';
+
+  @override
+  String get insightFromYours => 'Из твоих инсайтов';
+
+  @override
+  String get insightOpen => 'Открыть инсайт';
+
+  @override
+  String get insightHideToday => 'Скрыть на сегодня';
+
+  @override
+  String get insightHidden => 'Инсайт скрыт на сегодня';
+
+  @override
+  String get insightDismissalError => 'Не удалось изменить видимость инсайта. Попробуйте снова.';
+
+  @override
+  String get insightNew => 'Новый инсайт';
+
+  @override
+  String get insightSave => 'Сохранить';
+
+  @override
+  String get insightEdit => 'Изменить инсайт';
+
+  @override
+  String get insightAll => 'Все';
+
+  @override
+  String get insightProductivity => 'Продуктивность';
+
+  @override
+  String get insightCoping => 'Как справляться';
+
+  @override
+  String get insightIdentityCategory => 'О себе';
+
+  @override
+  String get insightGeneral => 'Общее';
+
+  @override
+  String get insightEmpty => 'Инсайтов пока нет. Создай первый инсайт.';
+
+  @override
+  String get insightFilterEmpty => 'В этой категории инсайтов нет.';
+
+  @override
+  String get insightReadError => 'Не удалось прочитать инсайты. Попробуйте снова.';
+
+  @override
+  String get insightContext => 'Контекст';
+
+  @override
+  String get insightCategory => 'Категория';
+
+  @override
+  String get insightAdvice => 'Совет себе';
+
+  @override
+  String get insightAddAdvice => 'Добавить совет';
+
+  @override
+  String get insightRemoveAdvice => 'Удалить совет';
+
+  @override
+  String get insightIdentity => 'Что я понял о себе (необязательно)';
+
+  @override
+  String get insightEntry => 'Связанная запись (необязательно)';
+
+  @override
+  String get insightChooseEntry => 'Выбрать запись';
+
+  @override
+  String get insightRemoveEntry => 'Убрать связь';
+
+  @override
+  String get insightEntryUnavailable => 'Связанная запись недоступна.';
+
+  @override
+  String get insightEntryError => 'Не удалось прочитать связанную запись.';
+
+  @override
+  String get insightEntriesEmpty => 'Больше записей нет.';
+
+  @override
+  String get insightRequired => 'Введите текст.';
+
+  @override
+  String get insightDiscardTitle => 'Отбросить изменения?';
+
+  @override
+  String get insightDeleteTitle => 'Переместить инсайт в корзину?';
+
+  @override
+  String get insightDeleteMessage => 'Его можно восстановить позже. Связанная запись не будет удалена.';
+
+  @override
+  String get insightMutationError => 'Не удалось изменить инсайт. Попробуйте снова.';
+
+  @override
+  String get insightEntryStateLabel => 'Метка состояния записи (необязательно)';
+
+  @override
+  String get insightPeriodLabel => 'Метка периода (необязательно)';
+
+  @override
+  String get stateLabel => 'Метка состояния (необязательно)';
+
+  @override
+  String get stateNone => 'Без метки';
+
+  @override
+  String get stateMixed => 'Смешанное';
+
+  @override
+  String get stateAnxiety => 'Тревога';
+
+  @override
+  String get stateUplift => 'Подъём';
+
+  @override
+  String get stateLow => 'Спад';
+
+  @override
+  String get stateNeutral => 'Нейтрально';
+
+  @override
+  String get stateSteady => 'Ровно';
+
+  @override
+  String get periods => 'Периоды';
+
+  @override
+  String get periodAdd => 'Добавить период';
+
+  @override
+  String get periodEdit => 'Изменить период';
+
+  @override
+  String get periodsEmpty => 'Периодов пока нет. Добавьте период.';
+
+  @override
+  String get periodsReadError => 'Не удалось прочитать периоды.';
+
+  @override
+  String get periodWriteError => 'Не удалось изменить период. Попробуйте снова.';
+
+  @override
+  String get periodStart => 'Дата начала';
+
+  @override
+  String get periodEnd => 'Дата окончания';
+
+  @override
+  String get periodLabel => 'Метка состояния';
+
+  @override
+  String get periodInvalid => 'Дата начала не может быть позже даты окончания.';
+
+  @override
+  String get periodDelete => 'Удалить период';
+
+  @override
+  String get periodDeleteTitle => 'Удалить период?';
+
+  @override
+  String get periodDeleteMessage => 'Будет удалён только период, записи останутся.';
+
+  @override
+  String get periodOngoing => 'Продолжается';
+
+  @override
+  String get periodConflict => 'Период пересекается с историей. Исправьте историю, чтобы устранить конфликт.';
+
+  @override
+  String get periodCurrent => 'Текущий период';
+
+  @override
+  String get periodStartQuick => 'Начать период';
+
+  @override
+  String get periodSwitch => 'Сменить период';
+
+  @override
+  String get periodFinish => 'Завершить сегодня';
+
+  @override
+  String get periodRemove => 'Убрать период';
+
+  @override
+  String get periodUndo => 'Отменить';
+
+  @override
+  String get periodChooseLabel => 'Выберите метку состояния';
+
+  @override
+  String get periodOtherDate => 'Выбрать другую дату';
+
+  @override
+  String get periodReplaceTitle => 'Заменить текущую метку?';
+
+  @override
+  String get periodReplaceMessage => 'Дата начала совпадает. Заменить метку?';
+
+  @override
+  String get periodReplace => 'Заменить метку';
+
+  @override
+  String get periodChanged => 'Период изменён';
+
+  @override
+  String get periodRemoved => 'Период убран';
 }

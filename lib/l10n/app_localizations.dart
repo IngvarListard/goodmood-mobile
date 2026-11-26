@@ -113,6 +113,12 @@ abstract class AppLocalizations {
   /// **'New entry'**
   String get newEntry;
 
+  /// No description provided for @editEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit entry'**
+  String get editEntry;
+
   /// No description provided for @empty.
   ///
   /// In en, this message translates to:
@@ -190,6 +196,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Save entry'**
   String get save;
+
+  /// No description provided for @saveChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Save changes'**
+  String get saveChanges;
 
   /// No description provided for @requiredScore.
   ///
@@ -281,6 +293,12 @@ abstract class AppLocalizations {
   /// **'Entry'**
   String get detail;
 
+  /// No description provided for @edit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get edit;
+
   /// No description provided for @futureDate.
   ///
   /// In en, this message translates to:
@@ -328,6 +346,624 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'What would you like to remember?'**
   String get noteHint;
+
+  /// No description provided for @trash.
+  ///
+  /// In en, this message translates to:
+  /// **'Trash'**
+  String get trash;
+
+  /// No description provided for @trashEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Trash is empty.'**
+  String get trashEmpty;
+
+  /// No description provided for @trashError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read trash. Please try again.'**
+  String get trashError;
+
+  /// No description provided for @cleanupError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not clean expired trash. Please try again later.'**
+  String get cleanupError;
+
+  /// No description provided for @deleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Move entry to trash?'**
+  String get deleteTitle;
+
+  /// No description provided for @deleteMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'You can restore this entry for 30 days (720 hours). After that it is permanently deleted. Existing external copies are not deleted.'**
+  String get deleteMessage;
+
+  /// No description provided for @cancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get cancel;
+
+  /// No description provided for @moveToTrash.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to trash'**
+  String get moveToTrash;
+
+  /// No description provided for @restore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore'**
+  String get restore;
+
+  /// No description provided for @mutationError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not confirm the change. Please check the diary and trash.'**
+  String get mutationError;
+
+  /// No description provided for @settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get settings;
+
+  /// No description provided for @language.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get language;
+
+  /// No description provided for @theme.
+  ///
+  /// In en, this message translates to:
+  /// **'Theme'**
+  String get theme;
+
+  /// No description provided for @system.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get system;
+
+  /// No description provided for @russian.
+  ///
+  /// In en, this message translates to:
+  /// **'Russian'**
+  String get russian;
+
+  /// No description provided for @english.
+  ///
+  /// In en, this message translates to:
+  /// **'English'**
+  String get english;
+
+  /// No description provided for @light.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get light;
+
+  /// No description provided for @dark.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get dark;
+
+  /// No description provided for @preferencesReadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read settings.'**
+  String get preferencesReadError;
+
+  /// No description provided for @preferencesWriteError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save settings. The previous selection is still active.'**
+  String get preferencesWriteError;
+
+  /// No description provided for @summary.
+  ///
+  /// In en, this message translates to:
+  /// **'Summary'**
+  String get summary;
+
+  /// No description provided for @summaryPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Mood · 7 days'**
+  String get summaryPreview;
+
+  /// No description provided for @summaryEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No data for the selected measures.'**
+  String get summaryEmpty;
+
+  /// No description provided for @summarySelect.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a measure to see your summary.'**
+  String get summarySelect;
+
+  /// No description provided for @summaryError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the summary.'**
+  String get summaryError;
+
+  /// No description provided for @summaryAverage.
+  ///
+  /// In en, this message translates to:
+  /// **'Averages'**
+  String get summaryAverage;
+
+  /// No description provided for @summaryDays.
+  ///
+  /// In en, this message translates to:
+  /// **'By day'**
+  String get summaryDays;
+
+  /// No description provided for @summaryNoData.
+  ///
+  /// In en, this message translates to:
+  /// **'No data'**
+  String get summaryNoData;
+
+  /// No description provided for @summaryWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} days'**
+  String summaryWindow(int count);
+
+  /// No description provided for @insightsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Insights'**
+  String get insightsTitle;
+
+  /// No description provided for @feedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Feed'**
+  String get feedTitle;
+
+  /// No description provided for @insightsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your advice to yourself'**
+  String get insightsSubtitle;
+
+  /// No description provided for @insightFromYours.
+  ///
+  /// In en, this message translates to:
+  /// **'From your insights'**
+  String get insightFromYours;
+
+  /// No description provided for @insightOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open insight'**
+  String get insightOpen;
+
+  /// No description provided for @insightHideToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide for today'**
+  String get insightHideToday;
+
+  /// No description provided for @insightHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Insight hidden for today'**
+  String get insightHidden;
+
+  /// No description provided for @insightDismissalError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not update insight visibility. Please try again.'**
+  String get insightDismissalError;
+
+  /// No description provided for @insightNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New insight'**
+  String get insightNew;
+
+  /// No description provided for @insightSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get insightSave;
+
+  /// No description provided for @insightEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit insight'**
+  String get insightEdit;
+
+  /// No description provided for @insightAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get insightAll;
+
+  /// No description provided for @insightProductivity.
+  ///
+  /// In en, this message translates to:
+  /// **'Productivity'**
+  String get insightProductivity;
+
+  /// No description provided for @insightCoping.
+  ///
+  /// In en, this message translates to:
+  /// **'Coping'**
+  String get insightCoping;
+
+  /// No description provided for @insightIdentityCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'About me'**
+  String get insightIdentityCategory;
+
+  /// No description provided for @insightGeneral.
+  ///
+  /// In en, this message translates to:
+  /// **'General'**
+  String get insightGeneral;
+
+  /// No description provided for @insightEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No insights yet. Create your first insight.'**
+  String get insightEmpty;
+
+  /// No description provided for @insightFilterEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No insights in this category.'**
+  String get insightFilterEmpty;
+
+  /// No description provided for @insightReadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read insights. Please try again.'**
+  String get insightReadError;
+
+  /// No description provided for @insightContext.
+  ///
+  /// In en, this message translates to:
+  /// **'Context'**
+  String get insightContext;
+
+  /// No description provided for @insightCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Category'**
+  String get insightCategory;
+
+  /// No description provided for @insightAdvice.
+  ///
+  /// In en, this message translates to:
+  /// **'Advice to myself'**
+  String get insightAdvice;
+
+  /// No description provided for @insightAddAdvice.
+  ///
+  /// In en, this message translates to:
+  /// **'Add advice'**
+  String get insightAddAdvice;
+
+  /// No description provided for @insightRemoveAdvice.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove advice'**
+  String get insightRemoveAdvice;
+
+  /// No description provided for @insightIdentity.
+  ///
+  /// In en, this message translates to:
+  /// **'What I understood about myself (optional)'**
+  String get insightIdentity;
+
+  /// No description provided for @insightEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Linked entry (optional)'**
+  String get insightEntry;
+
+  /// No description provided for @insightChooseEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an entry'**
+  String get insightChooseEntry;
+
+  /// No description provided for @insightRemoveEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove link'**
+  String get insightRemoveEntry;
+
+  /// No description provided for @insightEntryUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Linked entry is unavailable.'**
+  String get insightEntryUnavailable;
+
+  /// No description provided for @insightEntryError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the linked entry.'**
+  String get insightEntryError;
+
+  /// No description provided for @insightEntriesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No more entries.'**
+  String get insightEntriesEmpty;
+
+  /// No description provided for @insightRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter some text.'**
+  String get insightRequired;
+
+  /// No description provided for @insightDiscardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard changes?'**
+  String get insightDiscardTitle;
+
+  /// No description provided for @insightDeleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Move insight to trash?'**
+  String get insightDeleteTitle;
+
+  /// No description provided for @insightDeleteMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'You can restore it later. The linked entry will not be deleted.'**
+  String get insightDeleteMessage;
+
+  /// No description provided for @insightMutationError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not change the insight. Please try again.'**
+  String get insightMutationError;
+
+  /// No description provided for @insightEntryStateLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Entry state label (optional)'**
+  String get insightEntryStateLabel;
+
+  /// No description provided for @insightPeriodLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Period label (optional)'**
+  String get insightPeriodLabel;
+
+  /// No description provided for @stateLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'State label (optional)'**
+  String get stateLabel;
+
+  /// No description provided for @stateNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No label'**
+  String get stateNone;
+
+  /// No description provided for @stateMixed.
+  ///
+  /// In en, this message translates to:
+  /// **'Mixed'**
+  String get stateMixed;
+
+  /// No description provided for @stateAnxiety.
+  ///
+  /// In en, this message translates to:
+  /// **'Anxiety'**
+  String get stateAnxiety;
+
+  /// No description provided for @stateUplift.
+  ///
+  /// In en, this message translates to:
+  /// **'Uplift'**
+  String get stateUplift;
+
+  /// No description provided for @stateLow.
+  ///
+  /// In en, this message translates to:
+  /// **'Low'**
+  String get stateLow;
+
+  /// No description provided for @stateNeutral.
+  ///
+  /// In en, this message translates to:
+  /// **'Neutral'**
+  String get stateNeutral;
+
+  /// No description provided for @stateSteady.
+  ///
+  /// In en, this message translates to:
+  /// **'Steady'**
+  String get stateSteady;
+
+  /// No description provided for @periods.
+  ///
+  /// In en, this message translates to:
+  /// **'Periods'**
+  String get periods;
+
+  /// No description provided for @periodAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add period'**
+  String get periodAdd;
+
+  /// No description provided for @periodEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit period'**
+  String get periodEdit;
+
+  /// No description provided for @periodsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No periods yet. Add a period.'**
+  String get periodsEmpty;
+
+  /// No description provided for @periodsReadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read periods.'**
+  String get periodsReadError;
+
+  /// No description provided for @periodWriteError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not change the period. Please try again.'**
+  String get periodWriteError;
+
+  /// No description provided for @periodStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start date'**
+  String get periodStart;
+
+  /// No description provided for @periodEnd.
+  ///
+  /// In en, this message translates to:
+  /// **'End date'**
+  String get periodEnd;
+
+  /// No description provided for @periodLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'State label'**
+  String get periodLabel;
+
+  /// No description provided for @periodInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Start date must not be after end date.'**
+  String get periodInvalid;
+
+  /// No description provided for @periodDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete period'**
+  String get periodDelete;
+
+  /// No description provided for @periodDeleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete period?'**
+  String get periodDeleteTitle;
+
+  /// No description provided for @periodDeleteMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This deletes only the period, not your entries.'**
+  String get periodDeleteMessage;
+
+  /// No description provided for @periodOngoing.
+  ///
+  /// In en, this message translates to:
+  /// **'Ongoing'**
+  String get periodOngoing;
+
+  /// No description provided for @periodConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'This period overlaps existing history. Edit the history to resolve it.'**
+  String get periodConflict;
+
+  /// No description provided for @periodCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Current period'**
+  String get periodCurrent;
+
+  /// No description provided for @periodStartQuick.
+  ///
+  /// In en, this message translates to:
+  /// **'Start period'**
+  String get periodStartQuick;
+
+  /// No description provided for @periodSwitch.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch period'**
+  String get periodSwitch;
+
+  /// No description provided for @periodFinish.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish today'**
+  String get periodFinish;
+
+  /// No description provided for @periodRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove period'**
+  String get periodRemove;
+
+  /// No description provided for @periodUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get periodUndo;
+
+  /// No description provided for @periodChooseLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a state label'**
+  String get periodChooseLabel;
+
+  /// No description provided for @periodOtherDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose another date'**
+  String get periodOtherDate;
+
+  /// No description provided for @periodReplaceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace the current label?'**
+  String get periodReplaceTitle;
+
+  /// No description provided for @periodReplaceMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'The start date is the same. Replace the label instead?'**
+  String get periodReplaceMessage;
+
+  /// No description provided for @periodReplace.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace label'**
+  String get periodReplace;
+
+  /// No description provided for @periodChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Period changed'**
+  String get periodChanged;
+
+  /// No description provided for @periodRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Period removed'**
+  String get periodRemoved;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
