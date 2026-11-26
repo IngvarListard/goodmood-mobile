@@ -433,6 +433,14 @@ class AppLocalizationsRu extends AppLocalizations {
   String get periodOtherDate => 'Выбрать другую дату';
 
   @override
+  String periodFromEntries(String date) {
+    return 'По записям: $date';
+  }
+
+  @override
+  String get periodSuggestionReadError => 'Не удалось прочитать подсказку даты.';
+
+  @override
   String get periodReplaceTitle => 'Заменить текущую метку?';
 
   @override

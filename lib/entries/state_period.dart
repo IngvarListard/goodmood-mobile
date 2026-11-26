@@ -23,6 +23,7 @@ abstract interface class PeriodStore {
   Future<void> createPeriod(DateTime start, DateTime end, StateLabel label);
   Future<void> updatePeriod(int id, DateTime start, DateTime end, StateLabel label);
   Future<StatePeriod?> readCurrentPeriod();
+  Future<DateTime?> readSuggestedPeriodStart(StateLabel label, DateTime today);
   Future<void> startPeriod(DateTime start, StateLabel label);
   Future<void> switchPeriod(int currentId, DateTime start, StateLabel label);
   Future<void> finishPeriod(int currentId, DateTime end);

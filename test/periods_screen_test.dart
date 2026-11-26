@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,10 +8,17 @@ import 'package:goodmood_mobile/entries/periods_screen.dart';
 import 'package:goodmood_mobile/entries/state_period.dart';
 import 'package:goodmood_mobile/entries/current_period.dart';
 import 'package:goodmood_mobile/l10n/app_localizations.dart';
+import 'package:intl/intl.dart';
 
 class _Periods implements PeriodStore {
   final items = <StatePeriod>[];
   bool failWrite = false;
+  Future<DateTime?> Function(StateLabel, DateTime)? suggestion;
+  @override
+  Future<DateTime?> readSuggestedPeriodStart(StateLabel label, DateTime today) async {
+    final read = suggestion;
+    return read == null ? null : await read(label, today);
+  }
   @override
   Future<List<StatePeriod>> readPeriods() async => List.of(items);
   @override
@@ -46,8 +55,8 @@ class _Periods implements PeriodStore {
   Future<void> restorePeriod(StatePeriod period) async { items.add(period); }
 }
 
-Widget _app(Widget child) => MaterialApp(
-  locale: const Locale('en'),
+Widget _app(Widget child, {Locale locale = const Locale('en')}) => MaterialApp(
+  locale: locale,
   localizationsDelegates: AppLocalizations.localizationsDelegates,
   supportedLocales: AppLocalizations.supportedLocales,
   home: child,
@@ -189,5 +198,146 @@ void main() {
     await tester.tap(find.text('Finish today'));
     await tester.pumpAndSettle();
     expect(store.items.single.end, DateUtils.dateOnly(DateTime.now()));
+  });
+
+  testWidgets('suggestion changes only the form until saved or cancelled', (tester) async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final suggested = DateTime(today.year, today.month, today.day - 2);
+    final date = DateFormat.yMd('en').format(suggested);
+    final store = _Periods()..suggestion = (_, _) async => suggested;
+    final refresh = ValueNotifier(0);
+    addTearDown(refresh.dispose);
+    await tester.pumpWidget(_app(Scaffold(body: CurrentPeriod(store: store, refresh: refresh, onChanged: () {}))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start period'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('From entries:'), findsNothing);
+    await tester.tap(find.byType(DropdownButtonFormField<StateLabel>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Low').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Start date: ${DateFormat.yMd('en').format(today)}'), findsOneWidget);
+    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Today')).selected, isTrue);
+    expect(store.items, isEmpty);
+    await tester.tap(find.text('From entries: $date'));
+    await tester.pumpAndSettle();
+    expect(find.text('Start date: $date'), findsOneWidget);
+    expect(store.items, isEmpty);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(store.items, isEmpty);
+    await tester.tap(find.text('Start period'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<StateLabel>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Low').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('From entries: $date'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save changes'));
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(store.items.single.start, suggested);
+  });
+
+  testWidgets('switch discards stale responses and keeps manual dates available', (tester) async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final oldResult = Completer<DateTime?>();
+    final newResult = Completer<DateTime?>();
+    final store = _Periods()
+      ..items.add(StatePeriod(id: 1, start: DateTime(today.year, today.month, today.day - 10), end: null, label: StateLabel.low))
+      ..suggestion = (label, _) => label == StateLabel.low ? oldResult.future : newResult.future;
+    final refresh = ValueNotifier(0);
+    addTearDown(refresh.dispose);
+    await tester.pumpWidget(_app(Scaffold(body: CurrentPeriod(store: store, refresh: refresh, onChanged: () {}))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Current period'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<StateLabel>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Low').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<StateLabel>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Steady').last);
+    await tester.pumpAndSettle();
+    final suggested = DateTime(today.year, today.month, today.day - 2);
+    newResult.complete(suggested);
+    await tester.pumpAndSettle();
+    final suggestionText = 'From entries: ${DateFormat.yMd('en').format(suggested)}';
+    expect(find.text(suggestionText), findsOneWidget);
+    oldResult.complete(DateTime(today.year, today.month, today.day - 3));
+    await tester.pumpAndSettle();
+    expect(find.text(suggestionText), findsOneWidget);
+    expect(find.textContaining('From entries:'), findsOneWidget);
+    await tester.tap(find.text('Yesterday'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Yesterday')).selected, isTrue);
+    expect(tester.widget<TextButton>(find.widgetWithText(TextButton, 'Choose another date')).onPressed, isNotNull);
+    await tester.ensureVisible(find.text('Save changes'));
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(store.items.single.start, DateTime(today.year, today.month, today.day - 1));
+    expect(store.items.single.label, StateLabel.steady);
+  });
+
+  testWidgets('missing or failed suggestion leaves manual save available', (tester) async {
+    final store = _Periods()..suggestion = (label, _) async {
+      if (label == StateLabel.steady) throw StateError('synthetic read failure');
+      return null;
+    };
+    final refresh = ValueNotifier(0);
+    addTearDown(refresh.dispose);
+    await tester.pumpWidget(_app(Scaffold(body: CurrentPeriod(store: store, refresh: refresh, onChanged: () {}))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start period'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<StateLabel>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Low').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('From entries:'), findsNothing);
+    await tester.tap(find.byType(DropdownButtonFormField<StateLabel>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Steady').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Could not read the suggested date.'), findsOneWidget);
+    await tester.tap(find.text('Yesterday'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save changes'));
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    final today = DateUtils.dateOnly(DateTime.now());
+    expect(store.items.single.start, DateTime(today.year, today.month, today.day - 1));
+  });
+
+  testWidgets('suggestion is localized and ignores completion after cancellation', (tester) async {
+    final pending = Completer<DateTime?>();
+    final today = DateUtils.dateOnly(DateTime.now());
+    final suggested = DateTime(today.year, today.month, today.day - 1);
+    final store = _Periods()..suggestion = (_, _) async => suggested;
+    final refresh = ValueNotifier(0);
+    addTearDown(refresh.dispose);
+    await tester.pumpWidget(_app(Scaffold(body: CurrentPeriod(store: store, refresh: refresh, onChanged: () {})), locale: const Locale('ru')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Начать период'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<StateLabel>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Спад').last);
+    await tester.pumpAndSettle();
+    expect(find.text('По записям: ${DateFormat.yMd('ru').format(suggested)}'), findsOneWidget);
+    store.suggestion = (_, _) => pending.future;
+    await tester.tap(find.byType(DropdownButtonFormField<StateLabel>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ровно').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('По записям:'), findsNothing);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    pending.complete(suggested);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(store.items, isEmpty);
   });
 }

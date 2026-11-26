@@ -433,6 +433,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get periodOtherDate => 'Choose another date';
 
   @override
+  String periodFromEntries(String date) {
+    return 'From entries: $date';
+  }
+
+  @override
+  String get periodSuggestionReadError => 'Could not read the suggested date.';
+
+  @override
   String get periodReplaceTitle => 'Replace the current label?';
 
   @override

@@ -132,6 +132,8 @@ class FakePeriodStore extends FakeStore implements PeriodStore {
   @override
   Future<StatePeriod?> readCurrentPeriod() async => period;
   @override
+  Future<DateTime?> readSuggestedPeriodStart(StateLabel label, DateTime today) async => null;
+  @override
   Future<void> startPeriod(DateTime start, StateLabel label) async {
     if (failPeriodWrite) throw StateError('write failed');
     period = StatePeriod(id: 1, start: start, end: null, label: label);

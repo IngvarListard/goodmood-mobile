@@ -68,6 +68,89 @@ void main() {
   });
   tearDown(() async => deleteDatabase(testPath));
 
+  testWidgets('period suggestion scans seven calendar days and tolerates one gap', (_) async {
+    var repository = await EntryRepository.open(databasePath: testPath);
+    Future<void> add(int day) async {
+      await repository.create(Entry(
+        date: DateTime(2024, 3, day), mood: 1, energy: 1, anxiety: 1,
+        stateLabel: StateLabel.steady,
+      ));
+    }
+    await add(1);
+    await add(4);
+    await add(6);
+    await add(8);
+    await add(10);
+    expect(await repository.readSuggestedPeriodStart(StateLabel.steady, DateTime(2024, 3, 10, 23)), DateTime(2024, 3, 4));
+    expect(await repository.readSuggestedPeriodStart(StateLabel.steady, DateTime(2024, 3, 11)), DateTime(2024, 3, 6));
+    expect(await repository.readSuggestedPeriodStart(StateLabel.steady, DateTime(2024, 3, 12)), isNull);
+    expect(await repository.readSuggestedPeriodStart(StateLabel.steady, DateTime(2024, 3, 4)), isNull);
+    await repository.close();
+  });
+
+  testWidgets('period suggestion uses the latest active manual label only', (_) async {
+    var repository = await EntryRepository.open(databasePath: testPath);
+    await repository.close();
+    final db = await openDatabase(testPath);
+    Future<void> add(int id, String date, int created, String? label, {bool trashed = false}) async {
+      await db.insert('entries', {
+        'id': id, 'date': date, 'created_at': created, 'mood': 1,
+        'energy': 1, 'anxiety': 1, 'state_label': label,
+        'deleted_at': trashed ? 1 : null,
+      });
+    }
+    await add(1, '2024-03-10', 1, 'steady');
+    await add(2, '2024-03-09', 1, 'steady');
+    await add(3, '2024-03-09', 1, 'low');
+    await add(4, '2024-03-09', 2, 'steady', trashed: true);
+    await add(5, '2024-03-08', 1, 'steady');
+    await db.execute('CREATE TABLE archive (date TEXT, state_label TEXT)');
+    await db.insert('archive', {'date': '2024-03-09', 'state_label': 'steady'});
+    await db.close();
+    repository = await EntryRepository.open(databasePath: testPath);
+    expect(await repository.readSuggestedPeriodStart(StateLabel.steady, DateTime(2024, 3, 10)), isNull);
+    await repository.close();
+    final update = await openDatabase(testPath);
+    await update.update('entries', {'state_label': null}, where: 'id = ?', whereArgs: [3]);
+    await update.close();
+    repository = await EntryRepository.open(databasePath: testPath);
+    expect(await repository.readSuggestedPeriodStart(StateLabel.steady, DateTime(2024, 3, 10)), DateTime(2024, 3, 8));
+    await repository.close();
+  });
+
+  testWidgets('period suggestion respects overlapping closed and open floors', (_) async {
+    var repository = await EntryRepository.open(databasePath: testPath);
+    for (var day = 5; day <= 10; day++) {
+      await repository.create(Entry(
+        date: DateTime(2024, 3, day), mood: 1, energy: 1, anxiety: 1,
+        stateLabel: StateLabel.steady,
+      ));
+    }
+    await repository.close();
+    var db = await openDatabase(testPath);
+    for (final period in [
+      ['2024-03-01', '2024-03-08'],
+      ['2024-03-02', '2024-03-06'],
+      ['2024-03-11', '2024-03-12'],
+    ]) {
+      await db.insert('state_periods', {
+        'start_date': period[0], 'end_date': period[1], 'state_label': 'low',
+      });
+    }
+    await db.close();
+    repository = await EntryRepository.open(databasePath: testPath);
+    expect(await repository.readSuggestedPeriodStart(StateLabel.steady, DateTime(2024, 3, 10)), DateTime(2024, 3, 9));
+    await repository.close();
+    db = await openDatabase(testPath);
+    await db.insert('state_periods', {
+      'start_date': '2024-03-09', 'end_date': null, 'state_label': 'low',
+    });
+    await db.close();
+    repository = await EntryRepository.open(databasePath: testPath);
+    expect(await repository.readSuggestedPeriodStart(StateLabel.steady, DateTime(2024, 3, 10)), isNull);
+    await repository.close();
+  });
+
   testWidgets('v5 overlapping periods survive migration without new overlaps', (_) async {
     var repository = await EntryRepository.open(databasePath: testPath);
     final entryId = await repository.create(Entry(

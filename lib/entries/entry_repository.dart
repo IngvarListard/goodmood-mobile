@@ -278,6 +278,51 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
   }
 
   @override
+  Future<DateTime?> readSuggestedPeriodStart(StateLabel label, DateTime today) async {
+    final end = DateTime(today.year, today.month, today.day);
+    final rows = await _database.rawQuery('''
+      SELECT days.date,
+        (SELECT state_label FROM entries
+         WHERE entries.date = days.date AND deleted_at IS NULL
+         ORDER BY created_at DESC, id DESC LIMIT 1) AS state_label
+      FROM (
+        SELECT ? AS date UNION ALL SELECT ? UNION ALL SELECT ?
+        UNION ALL SELECT ? UNION ALL SELECT ? UNION ALL SELECT ?
+        UNION ALL SELECT ?
+      ) AS days, (
+        SELECT MAX(boundary) AS date FROM (
+          SELECT end_date AS boundary FROM state_periods
+          WHERE end_date IS NOT NULL AND start_date <= ?
+          UNION ALL
+          SELECT start_date AS boundary FROM state_periods WHERE end_date IS NULL
+        )
+      ) AS floor
+      WHERE floor.date IS NULL OR days.date > floor.date
+      ORDER BY days.date DESC
+    ''', [
+      for (var i = 0; i < 7; i++)
+        _calendarDate(DateTime(end.year, end.month, end.day - i)),
+      _calendarDate(end),
+    ]);
+    var gaps = 0;
+    var matches = 0;
+    DateTime? earliest;
+    for (final row in rows) {
+      final state = row['state_label'] as String?;
+      if (state == null) {
+        if (++gaps == 2) break;
+      } else if (state != label.name) {
+        break;
+      } else {
+        gaps = 0;
+        matches++;
+        earliest = DateTime.parse(row['date'] as String);
+      }
+    }
+    return matches >= 2 ? earliest : null;
+  }
+
+  @override
   Future<void> createPeriod(DateTime start, DateTime end, StateLabel label) async {
     final values = _periodValues(start, end, label);
     await _database.transaction((txn) async {

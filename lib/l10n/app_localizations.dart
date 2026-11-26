@@ -935,6 +935,18 @@ abstract class AppLocalizations {
   /// **'Choose another date'**
   String get periodOtherDate;
 
+  /// No description provided for @periodFromEntries.
+  ///
+  /// In en, this message translates to:
+  /// **'From entries: {date}'**
+  String periodFromEntries(String date);
+
+  /// No description provided for @periodSuggestionReadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the suggested date.'**
+  String get periodSuggestionReadError;
+
   /// No description provided for @periodReplaceTitle.
   ///
   /// In en, this message translates to:

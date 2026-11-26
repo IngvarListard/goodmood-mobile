@@ -140,6 +140,21 @@ class _QuickPeriodFormState extends State<_QuickPeriodForm> {
   bool invalid = false;
   bool conflict = false;
   bool failed = false;
+  DateTime? suggestedStart;
+  bool suggestionFailed = false;
+  int suggestionRequest = 0;
+
+  Future<void> selectLabel(StateLabel? value) async {
+    final request = ++suggestionRequest;
+    setState(() { label = value; invalid = false; suggestedStart = null; suggestionFailed = false; });
+    if (value == null) return;
+    try {
+      final result = await widget.store.readSuggestedPeriodStart(value, DateUtils.dateOnly(DateTime.now()));
+      if (mounted && request == suggestionRequest) setState(() => suggestedStart = result);
+    } catch (_) {
+      if (mounted && request == suggestionRequest) setState(() => suggestionFailed = true);
+    }
+  }
 
   Future<void> save() async {
     if (label == null) { setState(() => invalid = true); return; }
@@ -181,7 +196,12 @@ class _QuickPeriodFormState extends State<_QuickPeriodForm> {
             if (picked != null && mounted) setState(() => start = picked);
           }, icon: const Icon(Icons.calendar_today), label: Text(l.periodOtherDate)),
         ]),
-        DropdownButtonFormField<StateLabel>(initialValue: label, decoration: InputDecoration(labelText: l.periodLabel, errorText: invalid ? l.periodChooseLabel : null), items: [for (final value in StateLabel.values) DropdownMenuItem(value: value, child: Text(stateLabelText(l, value)))], onChanged: pending ? null : (value) => setState(() { label = value; invalid = false; })),
+        DropdownButtonFormField<StateLabel>(initialValue: label, decoration: InputDecoration(labelText: l.periodLabel, errorText: invalid ? l.periodChooseLabel : null), items: [for (final value in StateLabel.values) DropdownMenuItem(value: value, child: Text(stateLabelText(l, value)))], onChanged: pending ? null : selectLabel),
+        if (suggestedStart != null) Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(onPressed: pending ? null : () => setState(() => start = suggestedStart!), child: Text(l.periodFromEntries(DateFormat.yMd(l.localeName).format(suggestedStart!)))),
+        ),
+        if (suggestionFailed) Text(l.periodSuggestionReadError, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         if (failed) Text(l.periodWriteError, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         if (conflict) ...[
           Text(l.periodConflict, style: TextStyle(color: Theme.of(context).colorScheme.error)),
