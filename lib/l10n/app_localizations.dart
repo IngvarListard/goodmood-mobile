@@ -976,6 +976,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Period removed'**
   String get periodRemoved;
+
+  /// No description provided for @reminderInsight.
+  ///
+  /// In en, this message translates to:
+  /// **'Insight'**
+  String get reminderInsight;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

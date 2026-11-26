@@ -454,4 +454,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get periodRemoved => 'Period removed';
+
+  @override
+  String get reminderInsight => 'Insight';
 }

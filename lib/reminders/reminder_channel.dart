@@ -20,7 +20,7 @@ class ReminderSnapshot {
       throw const FormatException('Invalid reminder snapshot');
     }
     final items = value['slots'] as List;
-    if (items.length != 3) throw const FormatException('Invalid reminder slots');
+    if (items.length != 4) throw const FormatException('Invalid reminder slots');
     final slots = <ReminderSlot>[];
     for (final item in items) {
       if (item is! Map || item['enabled'] is! bool ||
@@ -44,5 +44,8 @@ Future<ReminderSnapshot> writeReminder(int slot, bool enabled, int? minute) asyn
       'minute': minute,
     }));
 
-Future<bool> takeReminderLaunch() async =>
-    await reminderChannel.invokeMethod<bool>('takeLaunch') ?? false;
+Future<String?> takeReminderLaunch() async {
+  final value = await reminderChannel.invokeMethod<Object?>('takeLaunch');
+  if (value == null || value == 'diary' || value == 'insight') return value as String?;
+  throw const FormatException('Invalid reminder launch');
+}

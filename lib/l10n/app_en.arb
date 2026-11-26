@@ -149,5 +149,6 @@
   "periodReplaceMessage": "The start date is the same. Replace the label instead?",
   "periodReplace": "Replace label",
   "periodChanged": "Period changed",
-  "periodRemoved": "Period removed"
+  "periodRemoved": "Period removed",
+  "reminderInsight": "Insight"
 }

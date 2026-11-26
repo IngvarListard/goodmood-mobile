@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
 
@@ -700,27 +701,11 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
     }
   }
   Future<SavedInsight?> readMatchingInsight(DateTime date) async {
-    final rows = await _database.rawQuery('''
-      WITH labels AS (
-        SELECT
-          (SELECT state_label FROM entries
-           WHERE deleted_at IS NULL AND date = ?
-           ORDER BY created_at DESC, id DESC LIMIT 1) AS entry_label,
-          (SELECT state_label FROM state_periods
-           WHERE end_date IS NULL AND start_date <= ? LIMIT 1) AS period_label
-      )
-      SELECT insights.* FROM insights, labels
-      WHERE deleted_at IS NULL AND (
-        (insights.period_label = labels.period_label AND insights.state_label = labels.entry_label)
-        OR (insights.period_label = labels.period_label AND insights.state_label IS NULL)
-        OR (insights.period_label IS NULL AND insights.state_label = labels.entry_label)
-      )
-      ORDER BY CASE
-        WHEN insights.period_label IS NOT NULL AND insights.state_label IS NOT NULL THEN 0
-        WHEN insights.period_label IS NOT NULL THEN 1
-        ELSE 2
-      END, updated_at DESC, id DESC LIMIT 1
-    ''', [_calendarDate(date), _calendarDate(date)]);
+    final query = await rootBundle.loadString('assets/insight_match.sql');
+    final rows = await _database.rawQuery(
+      '$query SELECT insights.* FROM insights JOIN matched_insight ON insights.id = matched_insight.id',
+      [_calendarDate(date), _calendarDate(date)],
+    );
     return rows.isEmpty ? null : _insightFromRow(rows.single);
   }
 

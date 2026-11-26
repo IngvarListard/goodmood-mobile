@@ -32,9 +32,12 @@ internal object Reminders {
 
     private fun load(context: Context): JSONObject {
         val file = file(context)
-        return if (file.baseFile.exists() || File(file.baseFile.path + ".bak").exists()) JSONObject(String(file.readFully(), Charsets.UTF_8))
+        val state = if (file.baseFile.exists() || File(file.baseFile.path + ".bak").exists()) JSONObject(String(file.readFully(), Charsets.UTF_8))
         else JSONObject().put("slots", org.json.JSONArray().put(JSONObject()).put(JSONObject()).put(JSONObject()))
             .put("shown", JSONObject()).put("openToken", UUID.randomUUID().toString())
+        val slots = state.getJSONArray("slots")
+        if (slots.length() == 3) slots.put(JSONObject())
+        return state
     }
 
     private fun save(context: Context, state: JSONObject) {
@@ -72,15 +75,17 @@ internal object Reminders {
             (manager.getNotificationChannel(CHANNEL)?.importance?.let { it != NotificationManager.IMPORTANCE_NONE } ?: false)
     }
 
+    @Synchronized
     fun snapshot(context: Context): Map<String, Any> {
         val state = load(context)
-        return mapOf("available" to available(context), "slots" to (0..2).map { index ->
+        return mapOf("available" to available(context), "slots" to (0..3).map { index ->
             val item = slot(state, index)
             val minute = item.optInt("minute", -1)
             mapOf("enabled" to item.optBoolean("enabled", false), "minute" to if (validMinute(minute)) minute else null)
         })
     }
 
+    @Synchronized
     fun write(context: Context, index: Int, enabled: Boolean, minute: Int?) {
         val state = load(context)
         val item = slot(state, index)
@@ -91,6 +96,7 @@ internal object Reminders {
         plan(context, index)
     }
 
+    @Synchronized
     fun setLanguage(context: Context, language: String) {
         val state = load(context)
         state.put("language", language)
@@ -103,14 +109,16 @@ internal object Reminders {
         return PendingIntent.getBroadcast(context, index, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
+    @Synchronized
     fun replan(context: Context) {
-        for (index in 0..2) plan(context, index)
+        for (index in 0..3) plan(context, index)
     }
 
+    @Synchronized
     fun ensurePlans(context: Context) {
         val state = load(context)
         val now = System.currentTimeMillis()
-        for (index in 0..2) {
+        for (index in 0..3) {
             val item = slot(state, index)
             val intent = Intent(context, ReminderReceiver::class.java).setAction(ALARM_ACTION)
             val pending = PendingIntent.getBroadcast(
@@ -157,11 +165,12 @@ internal object Reminders {
         }
     }
 
+    @Synchronized
     fun receive(context: Context, intent: Intent) {
         if (intent.action != ALARM_ACTION) return
         val index = intent.getIntExtra("slot", -1)
         val token = intent.getStringExtra("token") ?: return
-        if (index !in 0..2 || token.isEmpty()) return
+        if (index !in 0..3 || token.isEmpty()) return
         val state = load(context)
         val item = slot(state, index)
         val time = item.optLong("alarmTime", -1)
@@ -169,21 +178,29 @@ internal object Reminders {
             token != item.optString("alarmToken", "") || time < 0) return
         val now = System.currentTimeMillis()
         val today = date(now)
-        if (time <= now && date(time) == today && !shown(state, index, today) && available(context)) {
-            state.getJSONObject("shown").put("$index:$today", true)
-            save(context, state)
-            try {
-                show(context, state, index)
-            } catch (_: SecurityException) {
-                // Permission can be revoked between the availability check and notify.
+        try {
+            if (time <= now && date(time) == today && !shown(state, index, today)) {
+                if (index == 3 || available(context)) {
+                    state.getJSONObject("shown").put("$index:$today", true)
+                    save(context, state)
+                    if (available(context) && (index != 3 || InsightReminderEligibility.hasMatch(context, today))) {
+                        try {
+                            show(context, state, index)
+                        } catch (_: SecurityException) {
+                            // Permission can be revoked between the availability check and notify.
+                        }
+                    }
+                }
             }
+        } finally {
+            plan(context, index)
         }
-        plan(context, index)
     }
 
     private fun show(context: Context, state: JSONObject, index: Int) {
         val intent = Intent(context, MainActivity::class.java).setAction(OPEN_ACTION)
             .putExtra(OPEN_TOKEN, state.getString("openToken"))
+            .putExtra("slot", index)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val tap = PendingIntent.getActivity(context, index, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val selected = state.optString("language", "system")
@@ -193,35 +210,51 @@ internal object Reminders {
         })
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(context, CHANNEL) else Notification.Builder(context)
         val notification = builder.setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("GoodMood").setContentText(localized.getString(R.string.reminder_message))
+            .setContentTitle("GoodMood").setContentText(localized.getString(if (index == 3) R.string.insight_reminder_message else R.string.reminder_message))
             .setContentIntent(tap).setAutoCancel(true).build()
         manager(context).notify(index, notification)
     }
 
+    @Synchronized
     fun acceptOpen(context: Context, intent: Intent?): Boolean {
         if (intent?.action != OPEN_ACTION) return false
         val state = load(context)
-        val valid = try {
+        val route = try {
             val token = intent.getStringExtra(OPEN_TOKEN)
+            val index = if (intent.hasExtra("slot")) intent.getIntExtra("slot", -1) else 0
             intent.removeExtra(OPEN_TOKEN)
-            token == state.getString("openToken")
+            intent.removeExtra("slot")
+            if (token != state.getString("openToken")) null
+            else when (index) {
+                in 0..2 -> "diary"
+                3 -> "insight"
+                else -> null
+            }
         } catch (_: RuntimeException) {
-            false
+            null
         }
         intent.action = null
-        if (valid) {
-            state.put("pendingOpen", true)
+        if (route != null) {
+            state.put("pendingOpen", route)
             save(context, state)
         }
-        return valid
+        return route != null
     }
 
-    fun takeLaunch(context: Context): Boolean {
+    @Synchronized
+    fun takeLaunch(context: Context): String? {
         val state = load(context)
-        if (!state.optBoolean("pendingOpen", false)) return false
-        state.remove("pendingOpen")
-        save(context, state)
-        return true
+        val pending = state.opt("pendingOpen")
+        val route = when (pending) {
+            true -> "diary"
+            "diary", "insight" -> pending as String
+            else -> null
+        }
+        if (pending != null) {
+            state.remove("pendingOpen")
+            save(context, state)
+        }
+        return route
     }
 
     fun isSystemAction(action: String?) = action != null && action in systemActions
@@ -229,10 +262,23 @@ internal object Reminders {
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        try {
-            Reminders.receive(context, intent)
-        } catch (_: Exception) {
-            // Leave private state intact; channel calls can report reminder errors.
+        if (intent.getIntExtra("slot", -1) == 3) {
+            val pending = goAsync()
+            Thread {
+                try {
+                    Reminders.receive(context.applicationContext, intent)
+                } catch (_: Exception) {
+                    // Leave private state intact; channel calls can report reminder errors.
+                } finally {
+                    pending.finish()
+                }
+            }.start()
+        } else {
+            try {
+                Reminders.receive(context, intent)
+            } catch (_: Exception) {
+                // Leave private state intact; channel calls can report reminder errors.
+            }
         }
     }
 }

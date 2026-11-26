@@ -19,7 +19,7 @@ void main() {
     available = true;
     failRead = false;
     failWrite = false;
-    slots = List.generate(3, (_) => {'enabled': false, 'minute': null});
+    slots = List.generate(4, (_) => {'enabled': false, 'minute': null});
     writes = [];
     messenger.setMockMethodCallHandler(reminderChannel, (call) async {
       if (call.method == 'read' && failRead) throw PlatformException(code: 'read');
@@ -64,7 +64,7 @@ void main() {
 
   testWidgets('first enable chooses time; cancellation changes nothing', (tester) async {
     await pumpSettings(tester);
-    expect(find.byType(Switch), findsNWidgets(3));
+    expect(find.byType(Switch), findsNWidgets(4));
     expect(tester.widget<Switch>(find.byType(Switch).first).value, isFalse);
     expect(writes, isEmpty);
     await tester.tap(find.byType(Switch).first);
@@ -106,7 +106,7 @@ void main() {
     failRead = false;
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
-    expect(find.byType(Switch), findsNWidgets(3));
+    expect(find.byType(Switch), findsNWidgets(4));
     failWrite = true;
     await tester.tap(find.byType(Switch).first);
     await tester.pumpAndSettle();
@@ -120,11 +120,36 @@ void main() {
     await pumpSettings(tester, locale: const Locale('ru'));
     expect(find.text('Напоминания'), findsOneWidget);
     expect(find.text('Утро'), findsOneWidget);
+    expect(find.text('Инсайт'), findsOneWidget);
     await tester.tap(find.text('Выбрать время').at(2));
     await tester.pumpAndSettle();
     await tester.tap(pickerButton(tester, cancel: false));
     await tester.pumpAndSettle();
     expect(writes.single, {'slot': 2, 'enabled': false, 'minute': 1140});
+  });
+
+  testWidgets('insight slot is independent of diary slots', (tester) async {
+    slots[0] = {'enabled': true, 'minute': 540};
+    await pumpSettings(tester);
+    expect(find.text('Insight'), findsOneWidget);
+    await tester.ensureVisible(find.byType(Switch).last);
+    await tester.tap(find.byType(Switch).last);
+    await tester.pumpAndSettle();
+    await tester.tap(pickerButton(tester, cancel: true));
+    await tester.pumpAndSettle();
+    expect(writes, isEmpty);
+    expect(slots[0], {'enabled': true, 'minute': 540});
+    await tester.tap(find.byType(Switch).last);
+    await tester.pumpAndSettle();
+    await tester.tap(pickerButton(tester, cancel: false));
+    await tester.pumpAndSettle();
+    expect(writes.single, {'slot': 3, 'enabled': true, 'minute': 1140});
+    expect(slots[0], {'enabled': true, 'minute': 540});
+    expect(tester.widget<Switch>(find.byType(Switch).last).value, isTrue);
+    await tester.tap(find.byType(Switch).last);
+    await tester.pumpAndSettle();
+    expect(writes.last, {'slot': 3, 'enabled': false, 'minute': 1140});
+    expect(slots[0], {'enabled': true, 'minute': 540});
   });
 
   testWidgets('Russian picker accepts 24-hour input when system uses 12 hours', (tester) async {
@@ -146,9 +171,28 @@ void main() {
   test('invalid platform snapshots are rejected', () {
     expect(() => ReminderSnapshot.fromPlatform({'available': true, 'slots': []}), throwsFormatException);
     expect(() => ReminderSnapshot.fromPlatform({'available': true, 'slots': [
+      {'enabled': false, 'minute': null},
+      {'enabled': false, 'minute': null},
+      {'enabled': false, 'minute': null},
+    ]}), throwsFormatException);
+    expect(() => ReminderSnapshot.fromPlatform({'available': true, 'slots': [
       {'enabled': true, 'minute': null},
+      {'enabled': false, 'minute': null},
       {'enabled': false, 'minute': null},
       {'enabled': false, 'minute': 1440},
     ]}), throwsFormatException);
+  });
+
+  test('launch accepts only the two known actions or null', () async {
+    Object? launch;
+    messenger.setMockMethodCallHandler(reminderChannel, (call) async => launch);
+    for (final value in [null, 'diary', 'insight']) {
+      launch = value;
+      expect(await takeReminderLaunch(), value);
+    }
+    for (final value in [true, 'other', 3]) {
+      launch = value;
+      await expectLater(takeReminderLaunch(), throwsFormatException);
+    }
   });
 }

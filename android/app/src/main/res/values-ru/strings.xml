@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="reminder_message">Хочешь сделать запись в дневнике?</string>
+    <string name="insight_reminder_message">Хочешь открыть GoodMood?</string>
 </resources>

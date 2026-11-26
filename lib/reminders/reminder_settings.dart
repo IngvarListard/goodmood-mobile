@@ -72,7 +72,7 @@ class _ReminderSettingsState extends State<ReminderSettings> with WidgetsBinding
   }
 
   Future<int?> _chooseTime(int index) async {
-    final minute = snapshot!.slots[index].minute ?? [9 * 60, 13 * 60, 19 * 60][index];
+    final minute = snapshot!.slots[index].minute ?? [9 * 60, 13 * 60, 19 * 60, 19 * 60][index];
     final selected = await showTimePicker(
       context: context,
       initialTime: TimeOfDay(hour: minute ~/ 60, minute: minute % 60),
@@ -98,7 +98,7 @@ class _ReminderSettingsState extends State<ReminderSettings> with WidgetsBinding
   Widget build(BuildContext context) {
     final russian = Localizations.localeOf(context).languageCode == 'ru';
     final l = AppLocalizations.of(context)!;
-    final names = russian ? ['Утро', 'День', 'Вечер'] : ['Morning', 'Day', 'Evening'];
+    final names = [russian ? 'Утро' : 'Morning', russian ? 'День' : 'Day', russian ? 'Вечер' : 'Evening', l.reminderInsight];
     final current = snapshot;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -112,7 +112,7 @@ class _ReminderSettingsState extends State<ReminderSettings> with WidgetsBinding
         ],
         if (current == null && !error) const CircularProgressIndicator(),
         if (current != null)
-          for (var index = 0; index < 3; index++)
+          for (var index = 0; index < 4; index++)
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(names[index]),

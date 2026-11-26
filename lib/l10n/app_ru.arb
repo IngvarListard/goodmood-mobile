@@ -149,5 +149,6 @@
   "periodReplaceMessage": "Дата начала совпадает. Заменить метку?",
   "periodReplace": "Заменить метку",
   "periodChanged": "Период изменён",
-  "periodRemoved": "Период убран"
+  "periodRemoved": "Период убран",
+  "reminderInsight": "Инсайт"
 }

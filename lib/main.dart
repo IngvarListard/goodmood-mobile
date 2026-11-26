@@ -53,7 +53,8 @@ class _GoodMoodAppState extends State<GoodMoodApp> {
   final historyKey = GlobalKey<_HistoryScreenState>();
   final navigatorKey = GlobalKey<NavigatorState>();
   late final routeObserver = _RootRouteObserver(_openReminder);
-  bool pendingReminder = false;
+  String? pendingReminder;
+  int reminderGeneration = 0;
   bool get remindersEnabled => !kIsWeb && widget.openStore == null && defaultTargetPlatform == TargetPlatform.android;
 
   Future<void> _syncLanguage() async {
@@ -67,24 +68,40 @@ class _GoodMoodAppState extends State<GoodMoodApp> {
 
   Future<void> _takeReminder() async {
     try {
-      if (await takeReminderLaunch()) {
-        pendingReminder = true;
+      final launch = await takeReminderLaunch();
+      if (launch != null && mounted) {
+        reminderGeneration++;
+        pendingReminder = launch;
         _openReminder();
       }
     } catch (_) {}
   }
 
   void _openReminder() {
-    if (!pendingReminder || !mounted) return;
-    if (routeObserver.current?.settings.name == '/new-entry') {
-      pendingReminder = false;
+    final launch = pendingReminder;
+    if (launch == null || !mounted) return;
+    if (launch == 'diary' && routeObserver.current?.settings.name == '/new-entry') {
+      pendingReminder = null;
       return;
     }
-    if (navigatorKey.currentState?.canPop() != false) return;
+    if (navigatorKey.currentState == null) return;
+    if (navigatorKey.currentState?.canPop() != false) {
+      if (launch == 'insight') pendingReminder = null;
+      return;
+    }
     final history = historyKey.currentState;
-    if (history == null || history.store == null || history.loading) return;
-    pendingReminder = false;
-    history._newEntry();
+    if (history == null || history.loading) return;
+    pendingReminder = null;
+    if (history.store == null) return;
+    if (launch == 'diary') {
+      history._newEntry();
+    } else if (history.selectedTab == 0) {
+      final generation = reminderGeneration;
+      final routeVersion = routeObserver.version;
+      history._openReminderInsight(() => mounted &&
+          generation == reminderGeneration && routeVersion == routeObserver.version &&
+          navigatorKey.currentState?.canPop() == false);
+    }
   }
 
   @override
@@ -180,24 +197,29 @@ class _RootRouteObserver extends NavigatorObserver {
   _RootRouteObserver(this.onRoot);
   final VoidCallback onRoot;
   Route<dynamic>? current;
+  int version = 0;
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
     super.didPush(route, previousRoute);
     current = route;
+    version++;
   }
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
     super.didRemove(route, previousRoute);
+    version++;
     if (current == route) current = previousRoute;
   }
   @override
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
     super.didReplace(newRoute: newRoute, oldRoute: oldRoute);
+    version++;
     if (current == oldRoute) current = newRoute;
   }
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
     super.didPop(route, previousRoute);
+    version++;
     current = previousRoute;
     WidgetsBinding.instance.addPostFrameCallback((_) => onRoot());
   }
@@ -498,6 +520,7 @@ class _HistoryScreenState extends State<HistoryScreen>
   int selectedTab = 0;
   SavedInsight? matchedInsight;
   int matchGeneration = 0;
+  int tabGeneration = 0;
   DateTime matchDay = DateUtils.dateOnly(DateTime.now());
   bool dismissalError = false;
   bool dismissalBusy = false;
@@ -529,33 +552,57 @@ class _HistoryScreenState extends State<HistoryScreen>
       return;
     }
     try {
-      SavedInsight? match;
-      if (current is EntryRepository && identical(current, insights)) {
-        match = await current.readMatchingInsight(today);
-      } else {
-        final page = await current.readPage();
-        final latest = page.isNotEmpty && DateUtils.isSameDay(page.first.entry.date, today) ? page.first : null;
-        final label = latest?.entry.stateLabel;
-        final period = current is PeriodStore ? await (current as PeriodStore).readCurrentPeriod() : null;
-        final periodLabel = period != null && !DateUtils.dateOnly(period.start).isAfter(today) && period.end == null ? period.label : null;
-        var bestRank = 0;
-        for (final item in await insights.readInsights()) {
-          final entryMatch = label != null && item.draft.stateLabel == label;
-          final periodMatch = periodLabel != null && item.draft.periodLabel == periodLabel;
-          final rank = entryMatch && periodMatch ? 3
-              : periodMatch && item.draft.stateLabel == null ? 2
-              : entryMatch && item.draft.periodLabel == null ? 1 : 0;
-          if (rank == 0 || rank < bestRank) continue;
-          if (rank > bestRank || match == null || item.updatedAt.isAfter(match.updatedAt) ||
-              (item.updatedAt == match.updatedAt && item.id > match.id)) {
-            match = item;
-            bestRank = rank;
-          }
-        }
-      }
+      final match = await _findMatch(current, insights, today);
       if (mounted && generation == matchGeneration && today == DateUtils.dateOnly(DateTime.now())) {
         setState(() => matchedInsight = match);
       }
+    } catch (_) {}
+  }
+
+  Future<SavedInsight?> _findMatch(EntryStore current, InsightStore insights, DateTime today) async {
+    if (current is EntryRepository && identical(current, insights)) {
+      return current.readMatchingInsight(today);
+    }
+    final page = await current.readPage();
+    final latest = page.isNotEmpty && DateUtils.isSameDay(page.first.entry.date, today) ? page.first : null;
+    final label = latest?.entry.stateLabel;
+    final period = current is PeriodStore ? await (current as PeriodStore).readCurrentPeriod() : null;
+    final periodLabel = period != null && !DateUtils.dateOnly(period.start).isAfter(today) && period.end == null ? period.label : null;
+    SavedInsight? match;
+    var bestRank = 0;
+    for (final item in await insights.readInsights()) {
+      final entryMatch = label != null && item.draft.stateLabel == label;
+      final periodMatch = periodLabel != null && item.draft.periodLabel == periodLabel;
+      final rank = entryMatch && periodMatch ? 3
+          : periodMatch && item.draft.stateLabel == null ? 2
+          : entryMatch && item.draft.periodLabel == null ? 1 : 0;
+      if (rank == 0 || rank < bestRank) continue;
+      if (rank > bestRank || match == null || item.updatedAt.isAfter(match.updatedAt) ||
+          (item.updatedAt == match.updatedAt && item.id > match.id)) {
+        match = item;
+        bestRank = rank;
+      }
+    }
+    return match;
+  }
+
+  Future<void> _openReminderInsight(bool Function() routeUnchanged) async {
+    final current = store;
+    final insights = widget.insightStore ?? (current is InsightStore ? current as InsightStore : null);
+    final dismissal = widget.insightDismissalStore;
+    if (current == null || insights == null || dismissal == null || widget.readOnly || dismissalBusy) return;
+    final today = DateUtils.dateOnly(DateTime.now());
+    final generation = matchGeneration;
+    final tab = tabGeneration;
+    try {
+      if (await dismissal.isHidden(today)) return;
+      final match = await _findMatch(current, insights, today);
+      if (!mounted || match == null || generation != matchGeneration ||
+          tab != tabGeneration || selectedTab != 0 || dismissalBusy ||
+          today != DateUtils.dateOnly(DateTime.now()) || !routeUnchanged()) {
+        return;
+      }
+      await _openInsight(match);
     } catch (_) {}
   }
 
@@ -600,9 +647,13 @@ class _HistoryScreenState extends State<HistoryScreen>
 
   Future<void> _openMatchedInsight() async {
     final item = matchedInsight;
+    if (item != null) await _openInsight(item);
+  }
+
+  Future<void> _openInsight(SavedInsight item) async {
     final current = store;
     final insights = widget.insightStore ?? (current is InsightStore ? current as InsightStore : null);
-    if (item == null || current == null || insights == null) return;
+    if (current == null || insights == null) return;
     await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => InsightDetail(
       store: insights, entries: current, entryChanges: entryChanges, insight: item, trashed: false,
       onChanged: _refreshMatch,
@@ -643,7 +694,14 @@ class _HistoryScreenState extends State<HistoryScreen>
       matchedInsight = null;
     });
     try {
-      store ??= await widget.openStore();
+      if (store == null) {
+        final opened = await widget.openStore();
+        if (!mounted) {
+          if (!widget.readOnly) await opened.close();
+          return;
+        }
+        store = opened;
+      }
       _refreshSummary();
       if (!widget.readOnly) await _cleanup();
       entries.clear();
@@ -1100,6 +1158,7 @@ class _HistoryScreenState extends State<HistoryScreen>
         selectedIndex: selectedTab,
         onDestinationSelected: (index) {
           if (_PreferencesScope.maybeOf(context)?.saving != true) {
+            tabGeneration++;
             setState(() => selectedTab = index);
             if (index == 0) _refreshMatch();
           }

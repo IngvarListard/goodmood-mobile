@@ -52,7 +52,7 @@ class MainActivity : FlutterActivity() {
                             val enabled = args?.get("enabled")
                             val minute = args?.get("minute")
                             if (args?.keys != setOf("slot", "enabled", "minute") ||
-                                slot !is Int || slot !in 0..2 || enabled !is Boolean ||
+                                slot !is Int || slot !in 0..3 || enabled !is Boolean ||
                                 (minute != null && (minute !is Int || minute !in 0..1439)) ||
                                 (enabled && minute == null)) {
                                 result.error("invalid_arguments", "Invalid reminder settings", null)
