@@ -80,11 +80,10 @@ void main() {
     await store.read();
     final db = await openDatabase(testPath);
     await db.execute('PRAGMA ignore_check_constraints = ON');
-    await db.insert('preferences', {
-      'id': 1,
+    await db.update('preferences', {
       'language': 'synthetic-unknown',
       'theme': 'dark',
-    });
+    }, where: 'id = ?', whereArgs: [1]);
     await db.close();
 
     await expectLater(store.read(), throwsStateError);

@@ -21,7 +21,12 @@ class PeriodConflict implements Exception {
 abstract interface class PeriodStore {
   Future<List<StatePeriod>> readPeriods();
   Future<void> createPeriod(DateTime start, DateTime end, StateLabel label);
-  Future<void> updatePeriod(int id, DateTime start, DateTime end, StateLabel label);
+  Future<void> updatePeriod(
+    int id,
+    DateTime start,
+    DateTime end,
+    StateLabel label,
+  );
   Future<StatePeriod?> readCurrentPeriod();
   Future<DateTime?> readSuggestedPeriodStart(StateLabel label, DateTime today);
   Future<void> startPeriod(DateTime start, StateLabel label);

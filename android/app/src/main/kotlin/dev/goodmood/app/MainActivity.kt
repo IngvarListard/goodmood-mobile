@@ -11,39 +11,58 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
     private var pendingPermission: Triple<Int, Int, MethodChannel.Result>? = null
+    private lateinit var portability: Portability
+    private val reminderExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val reminderResults = mutableSetOf<MethodChannel.Result>()
+    private var reminderClosed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        try {
-            Reminders.acceptOpen(this, intent)
-        } catch (_: Exception) {
-            // Keep the diary usable; channel calls can report reminder errors.
-        }
         super.onCreate(savedInstanceState)
+        reminderExecutor.execute {
+            try { Reminders.acceptOpen(applicationContext, intent) } catch (_: Exception) { }
+        }
     }
+    override fun onStart() {
+        super.onStart()
+        if (::portability.isInitialized) portability.onStart()
+    }
+
+    override fun onStop() {
+        if (::portability.isInitialized) portability.onStop()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        reminderClosed = true
+        channel?.setMethodCallHandler(null)
+        reminderResults.forEach { it.error("reminder_error", "Unable to access reminders", null) }
+        reminderResults.clear()
+        pendingPermission = null
+        reminderExecutor.shutdownNow()
+        if (::portability.isInitialized) portability.close()
+        super.onDestroy()
+    }
+
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        portability = Portability(this, flutterEngine.dartExecutor.binaryMessenger)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.goodmood.app/reminders").also { channel ->
             channel.setMethodCallHandler { call, result ->
                 try {
                     when (call.method) {
-                        "read", "takeLaunch" -> {
+                        "read", "takeLaunch", "readLegacyConfiguration", "reconcile" -> {
                             if (call.arguments != null) {
                                 result.error("invalid_arguments", "Unexpected arguments", null)
-                            } else if (call.method == "read") {
-                                result.success(Reminders.snapshot(this))
                             } else {
-                                result.success(Reminders.takeLaunch(this))
-                            }
-                        }
-                        "setLanguage" -> {
-                            val args = call.arguments as? Map<*, *>
-                            val language = args?.get("language")
-                            if (args?.keys != setOf("language") || language !is String || language !in listOf("ru", "en", "system")) {
-                                result.error("invalid_arguments", "Invalid language", null)
-                            } else {
-                                Reminders.setLanguage(this, language)
-                                result.success(null)
+                                reminderWork(result) {
+                                    when (call.method) {
+                                        "read" -> Reminders.snapshot(applicationContext)
+                                        "takeLaunch" -> Reminders.takeLaunch(applicationContext)
+                                        "readLegacyConfiguration" -> Reminders.readLegacyConfiguration(applicationContext)
+                                        else -> Reminders.reconcile(applicationContext)
+                                    }
+                                }
                             }
                         }
                         "write" -> {
@@ -69,37 +88,59 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        try {
-            Reminders.ensurePlans(this)
-        } catch (_: Exception) {
-            // Keep the diary usable; channel calls can report reminder errors.
+    private fun reminderWork(result: MethodChannel.Result, work: () -> Any?) {
+        reminderResults.add(result)
+        reminderExecutor.execute {
+            try {
+                val value = work()
+                runOnUiThread {
+                    if (reminderResults.remove(result)) result.success(value)
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    if (reminderResults.remove(result)) result.error("reminder_error", "Unable to access reminders", null)
+                }
+            }
         }
     }
 
     private fun writeReminder(slot: Int, enabled: Boolean, minute: Int?, result: MethodChannel.Result) {
-        val snapshot = Reminders.snapshot(this)
-        @Suppress("UNCHECKED_CAST")
-        val slots = snapshot["slots"] as List<Map<String, Any?>>
-        val newlyEnabled = enabled && slots[slot]["enabled"] == false
-        if (newlyEnabled && Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            if (pendingPermission != null) {
-                result.error("permission_pending", "Notification permission is already being requested", null)
-                return
-            }
-            pendingPermission = Triple(slot, minute!!, result)
+        reminderResults.add(result)
+        reminderExecutor.execute {
             try {
-                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 341)
-            } catch (error: Exception) {
-                pendingPermission = null
-                throw error
+                val snapshot = Reminders.snapshot(applicationContext)
+                @Suppress("UNCHECKED_CAST")
+                val slots = snapshot["slots"] as List<Map<String, Any?>>
+                val newlyEnabled = enabled && slots[slot]["enabled"] == false
+                runOnUiThread {
+                    if (!reminderResults.contains(result)) return@runOnUiThread
+                    if (newlyEnabled && Build.VERSION.SDK_INT >= 33 &&
+                        checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                        if (pendingPermission != null) {
+                            reminderResults.remove(result)
+                            result.error("permission_pending", "Notification permission is already being requested", null)
+                        } else {
+                            pendingPermission = Triple(slot, minute!!, result)
+                            try { requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 341) }
+                            catch (_: Exception) {
+                                pendingPermission = null
+                                reminderResults.remove(result)
+                                result.error("reminder_error", "Unable to access reminders", null)
+                            }
+                        }
+                    } else {
+                        reminderWork(result) {
+                            if (!newlyEnabled || snapshot["available"] == true) Reminders.write(applicationContext, slot, enabled, minute)
+                            Reminders.snapshot(applicationContext)
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    if (reminderResults.remove(result)) result.error("reminder_error", "Unable to access reminders", null)
+                }
             }
-            return
         }
-        if (!newlyEnabled || snapshot["available"] == true) Reminders.write(this, slot, enabled, minute)
-        result.success(Reminders.snapshot(this))
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -107,24 +148,31 @@ class MainActivity : FlutterActivity() {
         if (requestCode != 341) return
         val pending = pendingPermission ?: return
         pendingPermission = null
-        try {
-            if (permissions.size == 1 && permissions[0] == android.Manifest.permission.POST_NOTIFICATIONS &&
-                grantResults.size == 1 && grantResults[0] == PackageManager.PERMISSION_GRANTED && Reminders.available(this)) {
-                Reminders.write(this, pending.first, true, pending.second)
+        val granted = permissions.size == 1 && permissions[0] == android.Manifest.permission.POST_NOTIFICATIONS &&
+            grantResults.size == 1 && grantResults[0] == PackageManager.PERMISSION_GRANTED
+        reminderWork(pending.third) {
+            if (granted && Reminders.available(applicationContext)) {
+                Reminders.write(applicationContext, pending.first, true, pending.second)
             }
-            pending.third.success(Reminders.snapshot(this))
-        } catch (error: Exception) {
-            pending.third.error("reminder_error", "Unable to access reminders", null)
+            Reminders.snapshot(applicationContext)
         }
+    }
+
+    @Deprecated("Activity result API used by the system picker and credential confirmation")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        portability.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        try {
-            if (Reminders.acceptOpen(this, intent)) channel?.invokeMethod("reminderOpened", null)
-        } catch (_: Exception) {
-            // Keep the diary usable; channel calls can report reminder errors.
+        if (!reminderClosed) reminderExecutor.execute {
+            try {
+                if (Reminders.acceptOpen(applicationContext, intent)) runOnUiThread {
+                    if (!reminderClosed) channel?.invokeMethod("reminderOpened", null)
+                }
+            } catch (_: Exception) { }
         }
     }
 }

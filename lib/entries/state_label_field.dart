@@ -15,7 +15,12 @@ String stateLabelText(AppLocalizations l, StateLabel? value) => switch (value) {
 };
 
 class StateLabelField extends StatelessWidget {
-  const StateLabelField({super.key, required this.value, required this.onChanged, this.label});
+  const StateLabelField({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.label,
+  });
   final StateLabel? value;
   final ValueChanged<StateLabel?> onChanged;
   final String? label;
@@ -27,8 +32,10 @@ class StateLabelField extends StatelessWidget {
       initialValue: value,
       decoration: InputDecoration(labelText: label ?? l.stateLabel),
       isExpanded: true,
-      items: [for (final label in <StateLabel?>[null, ...StateLabel.values])
-        DropdownMenuItem(value: label, child: Text(stateLabelText(l, label)))],
+      items: [
+        for (final label in <StateLabel?>[null, ...StateLabel.values])
+          DropdownMenuItem(value: label, child: Text(stateLabelText(l, label))),
+      ],
       onChanged: onChanged,
     );
   }

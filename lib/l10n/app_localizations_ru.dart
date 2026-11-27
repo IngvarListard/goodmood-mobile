@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -68,16 +69,20 @@ class AppLocalizationsRu extends AppLocalizations {
   String get requiredScore => 'Выберите число от 0 до 10';
 
   @override
-  String get optionalScore => 'Введите число от 0 до 10 или оставьте поле пустым';
+  String get optionalScore =>
+      'Введите число от 0 до 10 или оставьте поле пустым';
 
   @override
-  String get invalidSleep => 'Введите 0–24 часа и 0–59 минут, всего не больше 24 часов';
+  String get invalidSleep =>
+      'Введите 0–24 часа и 0–59 минут, всего не больше 24 часов';
 
   @override
-  String get saveError => 'Не удалось сохранить. Введённые данные остались в форме. Попробуйте снова.';
+  String get saveError =>
+      'Не удалось сохранить. Введённые данные остались в форме. Попробуйте снова.';
 
   @override
-  String get historyError => 'Не удалось открыть или прочитать дневник. Данные не удалены.';
+  String get historyError =>
+      'Не удалось открыть или прочитать дневник. Данные не удалены.';
 
   @override
   String get retry => 'Повторить';
@@ -116,7 +121,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get futureDate => 'Выберите сегодняшнюю или прошедшую дату.';
 
   @override
-  String get saveUnknown => 'Не удалось подтвердить, сохранена ли запись. Проверьте историю, прежде чем закрыть форму. Повторное сохранение отключено.';
+  String get saveUnknown =>
+      'Не удалось подтвердить, сохранена ли запись. Проверьте историю, прежде чем закрыть форму. Повторное сохранение отключено.';
 
   @override
   String get scoreUnset => 'Не выбрано';
@@ -131,7 +137,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get formTitle => 'Как ты сейчас?';
 
   @override
-  String get formSubtitle => 'Настроение, энергия и тревога обязательны. Остальное — по желанию.';
+  String get formSubtitle =>
+      'Настроение, энергия и тревога обязательны. Остальное — по желанию.';
 
   @override
   String get noteHint => 'Что хочется запомнить?';
@@ -152,7 +159,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get deleteTitle => 'Переместить запись в корзину?';
 
   @override
-  String get deleteMessage => 'Запись можно восстановить в течение 30 дней (720 часов). После этого она будет удалена безвозвратно. Существующие внешние копии не удаляются.';
+  String get deleteMessage =>
+      'Запись можно восстановить в течение 30 дней (720 часов). После этого она будет удалена безвозвратно. Существующие внешние копии не удаляются.';
 
   @override
   String get cancel => 'Отмена';
@@ -164,7 +172,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get restore => 'Восстановить';
 
   @override
-  String get mutationError => 'Не удалось подтвердить изменение. Проверьте дневник и корзину.';
+  String get mutationError =>
+      'Не удалось подтвердить изменение. Проверьте дневник и корзину.';
 
   @override
   String get settings => 'Настройки';
@@ -194,7 +203,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get preferencesReadError => 'Не удалось прочитать настройки.';
 
   @override
-  String get preferencesWriteError => 'Не удалось сохранить настройки. Прежний выбор остаётся активным.';
+  String get preferencesWriteError =>
+      'Не удалось сохранить настройки. Прежний выбор остаётся активным.';
 
   @override
   String get summary => 'Сводка';
@@ -247,7 +257,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get insightHidden => 'Инсайт скрыт на сегодня';
 
   @override
-  String get insightDismissalError => 'Не удалось изменить видимость инсайта. Попробуйте снова.';
+  String get insightDismissalError =>
+      'Не удалось изменить видимость инсайта. Попробуйте снова.';
 
   @override
   String get insightNew => 'Новый инсайт';
@@ -280,7 +291,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get insightFilterEmpty => 'В этой категории инсайтов нет.';
 
   @override
-  String get insightReadError => 'Не удалось прочитать инсайты. Попробуйте снова.';
+  String get insightReadError =>
+      'Не удалось прочитать инсайты. Попробуйте снова.';
 
   @override
   String get insightContext => 'Контекст';
@@ -328,10 +340,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get insightDeleteTitle => 'Переместить инсайт в корзину?';
 
   @override
-  String get insightDeleteMessage => 'Его можно восстановить позже. Связанная запись не будет удалена.';
+  String get insightDeleteMessage =>
+      'Его можно восстановить позже. Связанная запись не будет удалена.';
 
   @override
-  String get insightMutationError => 'Не удалось изменить инсайт. Попробуйте снова.';
+  String get insightMutationError =>
+      'Не удалось изменить инсайт. Попробуйте снова.';
 
   @override
   String get insightEntryStateLabel => 'Метка состояния записи (необязательно)';
@@ -379,7 +393,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get periodsReadError => 'Не удалось прочитать периоды.';
 
   @override
-  String get periodWriteError => 'Не удалось изменить период. Попробуйте снова.';
+  String get periodWriteError =>
+      'Не удалось изменить период. Попробуйте снова.';
 
   @override
   String get periodStart => 'Дата начала';
@@ -400,13 +415,15 @@ class AppLocalizationsRu extends AppLocalizations {
   String get periodDeleteTitle => 'Удалить период?';
 
   @override
-  String get periodDeleteMessage => 'Будет удалён только период, записи останутся.';
+  String get periodDeleteMessage =>
+      'Будет удалён только период, записи останутся.';
 
   @override
   String get periodOngoing => 'Продолжается';
 
   @override
-  String get periodConflict => 'Период пересекается с историей. Исправьте историю, чтобы устранить конфликт.';
+  String get periodConflict =>
+      'Период пересекается с историей. Исправьте историю, чтобы устранить конфликт.';
 
   @override
   String get periodCurrent => 'Текущий период';
@@ -438,7 +455,8 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get periodSuggestionReadError => 'Не удалось прочитать подсказку даты.';
+  String get periodSuggestionReadError =>
+      'Не удалось прочитать подсказку даты.';
 
   @override
   String get periodReplaceTitle => 'Заменить текущую метку?';
@@ -457,4 +475,220 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get reminderInsight => 'Инсайт';
+
+  @override
+  String get portabilityData => 'Данные';
+
+  @override
+  String get portabilityImport => 'Импортировать старый файл';
+
+  @override
+  String get portabilityArchive => 'Архив';
+
+  @override
+  String get portabilityChoose => 'Выбрать зашифрованный файл';
+
+  @override
+  String get portabilityPassword => 'Пароль переноса';
+
+  @override
+  String get portabilityOpen => 'Открыть';
+
+  @override
+  String get portabilityWarning =>
+      'Старая система могла не сохранить историю удалений. Импорт может вернуть удалённые там данные. Продолжайте, только если принимаете этот риск.';
+
+  @override
+  String get portabilityConsent => 'Я понимаю и принимаю этот риск';
+
+  @override
+  String get portabilityConfirm => 'Импортировать';
+
+  @override
+  String get portabilityDone => 'Импорт завершён.';
+
+  @override
+  String get portabilityError =>
+      'Не удалось выполнить операцию. Перед повторной попыткой проверьте дневник и архив.';
+
+  @override
+  String get portabilityInvalidData =>
+      'Импорт остановлен: файл содержит неверные или неизвестные данные. Ничего не импортировано.';
+
+  @override
+  String get portabilityTransferAuth =>
+      'Пароль неверен или файл повреждён. Ничего не импортировано.';
+
+  @override
+  String get portabilityTransferVersion =>
+      'Эта версия формата переноса не поддерживается. Ничего не импортировано.';
+
+  @override
+  String get portabilityConflict =>
+      'Импорт заблокирован: запись в источнике изменилась.';
+
+  @override
+  String get portabilityDeletedConflict =>
+      'Импорт заблокирован: запись была удалена на этом устройстве.';
+
+  @override
+  String get portabilityTooLarge =>
+      'Файл или текстовое поле превышает допустимый размер. Данные не импортированы.';
+
+  @override
+  String get portabilityAuthError =>
+      'Требуется подтверждение личности или его срок истёк. Разблокируйте устройство и повторите попытку.';
+
+  @override
+  String get portabilitySkipped => 'Уже импортировано';
+
+  @override
+  String get portabilityLocked =>
+      'Архив закрыт. Подтвердите личность средствами устройства.';
+
+  @override
+  String get portabilityUnlock => 'Открыть архив';
+
+  @override
+  String get portabilityEmpty => 'В архиве нет записей.';
+
+  @override
+  String get portabilityNull => 'Не указано';
+
+  @override
+  String get portabilityUnresolved => 'Исходная связь недоступна';
+
+  @override
+  String get portabilityDeleted => 'Связанная запись удалена';
+
+  @override
+  String get portabilityExcluded => 'Исключено строк без владельца';
+
+  @override
+  String get portabilityNegative => 'Отрицательных значений сна';
+
+  @override
+  String get portabilityRows => 'Строк';
+
+  @override
+  String get portabilityClose => 'Закрыть';
+
+  @override
+  String get portabilityMore => 'Показать ещё';
+
+  @override
+  String get portabilityUnknown => 'Неизвестно';
+
+  @override
+  String get portabilityYes => 'Да';
+
+  @override
+  String get portabilityNo => 'Нет';
+
+  @override
+  String get backupCreate => 'Создать копию';
+
+  @override
+  String get backupRestore => 'Восстановить из копии';
+
+  @override
+  String get backupChoose => 'Выбрать и проверить файл копии';
+
+  @override
+  String get backupCleartextWarning =>
+      'Эта копия не зашифрована и не защищена паролем. Любой, у кого есть файл, сможет прочитать ваши заметки и архив. Храните копию в безопасном месте.';
+
+  @override
+  String get backupSave => 'Сохранить копию';
+
+  @override
+  String get backupSaved => 'Копия сохранена.';
+
+  @override
+  String get backupSummary => 'Содержимое копии';
+
+  @override
+  String get backupEntries => 'Записи дневника';
+
+  @override
+  String get backupTrash => 'Записи в корзине';
+
+  @override
+  String get backupInsights => 'Инсайты';
+
+  @override
+  String get backupPeriods => 'Периоды';
+
+  @override
+  String get backupArchive => 'Объекты архива';
+
+  @override
+  String get backupSafety =>
+      'Перед заменой нужна отдельная страховочная копия текущих данных. Выберите другой файл и не перезаписывайте исходную копию.';
+
+  @override
+  String get backupSafetySave => 'Сохранить и проверить страховочную копию';
+
+  @override
+  String get backupSafetyReady => 'Страховочная копия сохранена и проверена.';
+
+  @override
+  String get backupConfirmTitle => 'Заменить все текущие данные?';
+
+  @override
+  String get backupConfirmMessage =>
+      'Текущие данные будут заменены, а не объединены. Прежняя история удалений может быть неизвестна, в том числе при чистой установке, поэтому удалённые ранее данные могут вернуться. Напоминания будут выключены.';
+
+  @override
+  String get backupReplace => 'Заменить данные';
+
+  @override
+  String get backupRestored => 'Копия восстановлена.';
+
+  @override
+  String get backupReconcileWarning =>
+      'Данные восстановлены, но не удалось обновить напоминания. Проверьте системные уведомления и настройки напоминаний.';
+
+  @override
+  String get backupInvalid => 'Файл копии некорректен. Данные не изменены.';
+
+  @override
+  String get backupVersion =>
+      'Эта версия формата копии не поддерживается. Данные не изменены.';
+
+  @override
+  String get backupSize =>
+      'Размер копии превышает допустимый. Данные не изменены.';
+
+  @override
+  String get backupDeleted =>
+      'Восстановление заблокировано: копия противоречит удалению на этом устройстве. Данные не изменены.';
+
+  @override
+  String get backupChanged =>
+      'Текущие данные изменились после создания страховочной копии. Проверьте файл и создайте новую страховочную копию.';
+
+  @override
+  String get backupAuth =>
+      'Требуется подтверждение личности или оно отменено. Данные не изменены.';
+
+  @override
+  String get backupFailure =>
+      'Не удалось выполнить операцию. Данные не изменены.';
+
+  @override
+  String get backupVerifyFailed =>
+      'Не удалось проверить страховочную копию. Данные не изменены.';
+
+  @override
+  String get backupDestination =>
+      'Выберите новый отдельный файл. Выбранный файл уже существует или является исходной копией. Данные не изменены.';
+
+  @override
+  String get backupIo =>
+      'Не удалось прочитать или записать выбранный файл. Данные не изменены.';
+
+  @override
+  String get backupArchiveError =>
+      'Ключ защищённого архива недоступен или архив не удалось открыть. Данные не изменены.';
 }

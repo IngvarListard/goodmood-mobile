@@ -29,18 +29,21 @@ void main() {
     await deleteDatabase(preferencesPath);
   });
 
-  testWidgets('dismissal survives reopen by date without changing other data', (_) async {
+  testWidgets('dismissal survives reopen by date without changing other data', (
+    _,
+  ) async {
     final repo = await EntryRepository.open(databasePath: entriesPath);
-    final insight = await repo.createInsight(const InsightDraft(
-      context: 'Synthetic context',
-      category: InsightCategory.coping,
-      advice: ['Synthetic advice'],
-    ));
+    final insight = await repo.createInsight(
+      const InsightDraft(
+        context: 'Synthetic context',
+        category: InsightCategory.coping,
+        advice: ['Synthetic advice'],
+      ),
+    );
     final preferences = SqlitePreferencesStore(databasePath: preferencesPath);
-    await preferences.write(const AppPreferences(
-      language: AppLanguage.english,
-      theme: AppTheme.dark,
-    ));
+    await preferences.write(
+      const AppPreferences(language: AppLanguage.english, theme: AppTheme.dark),
+    );
     var store = SqliteInsightDismissalStore(databasePath: dismissalPath);
     final today = DateTime(2024, 3, 31, 23, 59);
     final sameDay = DateTime.utc(2024, 3, 31, 1);

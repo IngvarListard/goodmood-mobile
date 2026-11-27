@@ -11,7 +11,8 @@ class ReminderSettings extends StatefulWidget {
   State<ReminderSettings> createState() => _ReminderSettingsState();
 }
 
-class _ReminderSettingsState extends State<ReminderSettings> with WidgetsBindingObserver {
+class _ReminderSettingsState extends State<ReminderSettings>
+    with WidgetsBindingObserver {
   ReminderSnapshot? snapshot;
   bool busy = false;
   bool error = false;
@@ -44,7 +45,10 @@ class _ReminderSettingsState extends State<ReminderSettings> with WidgetsBinding
   }
 
   Future<void> _run(Future<ReminderSnapshot> Function() action) async {
-    setState(() { busy = true; error = false; });
+    setState(() {
+      busy = true;
+      error = false;
+    });
     try {
       final result = await action();
       if (mounted) setState(() => snapshot = result);
@@ -72,13 +76,16 @@ class _ReminderSettingsState extends State<ReminderSettings> with WidgetsBinding
   }
 
   Future<int?> _chooseTime(int index) async {
-    final minute = snapshot!.slots[index].minute ?? [9 * 60, 13 * 60, 19 * 60, 19 * 60][index];
+    final minute =
+        snapshot!.slots[index].minute ??
+        [9 * 60, 13 * 60, 19 * 60, 19 * 60][index];
     final selected = await showTimePicker(
       context: context,
       initialTime: TimeOfDay(hour: minute ~/ 60, minute: minute % 60),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(
-          alwaysUse24HourFormat: Localizations.localeOf(context).languageCode == 'ru' ||
+          alwaysUse24HourFormat:
+              Localizations.localeOf(context).languageCode == 'ru' ||
               MediaQuery.alwaysUse24HourFormatOf(context),
         ),
         child: child!,
@@ -91,23 +98,41 @@ class _ReminderSettingsState extends State<ReminderSettings> with WidgetsBinding
     final minute = await _chooseTime(index);
     if (minute == null || !mounted) return;
     final slot = snapshot!.slots[index];
-    if (minute != slot.minute) await _run(() => writeReminder(index, slot.enabled, minute));
+    if (minute != slot.minute) {
+      await _run(() => writeReminder(index, slot.enabled, minute));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final russian = Localizations.localeOf(context).languageCode == 'ru';
     final l = AppLocalizations.of(context)!;
-    final names = [russian ? 'Утро' : 'Morning', russian ? 'День' : 'Day', russian ? 'Вечер' : 'Evening', l.reminderInsight];
+    final names = [
+      russian ? 'Утро' : 'Morning',
+      russian ? 'День' : 'Day',
+      russian ? 'Вечер' : 'Evening',
+      l.reminderInsight,
+    ];
     final current = snapshot;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(russian ? 'Напоминания' : 'Reminders', style: Theme.of(context).textTheme.titleMedium),
+        Text(
+          russian ? 'Напоминания' : 'Reminders',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
         if (current != null && !current.available)
-          Text(russian ? 'Уведомления недоступны. Проверьте разрешение и настройки уведомлений.' : 'Notifications are unavailable. Check notification permission and settings.'),
+          Text(
+            russian
+                ? 'Уведомления недоступны. Проверьте разрешение и настройки уведомлений.'
+                : 'Notifications are unavailable. Check notification permission and settings.',
+          ),
         if (error) ...[
-          Text(russian ? 'Не удалось изменить или загрузить напоминания. Попробуйте ещё раз.' : 'Could not load or change reminders. Please try again.'),
+          Text(
+            russian
+                ? 'Не удалось изменить или загрузить напоминания. Попробуйте ещё раз.'
+                : 'Could not load or change reminders. Please try again.',
+          ),
           TextButton(onPressed: busy ? null : _refresh, child: Text(l.retry)),
         ],
         if (current == null && !error) const CircularProgressIndicator(),
@@ -120,12 +145,19 @@ class _ReminderSettingsState extends State<ReminderSettings> with WidgetsBinding
                 onPressed: busy ? null : () => _editTime(index),
                 child: Align(
                   alignment: Alignment.centerLeft,
-                  child: Text(current.slots[index].minute == null
-                      ? (russian ? 'Выбрать время' : 'Choose time')
-                      : MaterialLocalizations.of(context).formatTimeOfDay(
-                          TimeOfDay(hour: current.slots[index].minute! ~/ 60, minute: current.slots[index].minute! % 60),
-                          alwaysUse24HourFormat: russian || MediaQuery.alwaysUse24HourFormatOf(context),
-                        )),
+                  child: Text(
+                    current.slots[index].minute == null
+                        ? (russian ? 'Выбрать время' : 'Choose time')
+                        : MaterialLocalizations.of(context).formatTimeOfDay(
+                            TimeOfDay(
+                              hour: current.slots[index].minute! ~/ 60,
+                              minute: current.slots[index].minute! % 60,
+                            ),
+                            alwaysUse24HourFormat:
+                                russian ||
+                                MediaQuery.alwaysUse24HourFormatOf(context),
+                          ),
+                  ),
                 ),
               ),
               trailing: Semantics(

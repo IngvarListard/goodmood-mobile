@@ -6,9 +6,12 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
 import android.os.Build
 import android.util.AtomicFile
 import org.json.JSONObject
@@ -58,6 +61,81 @@ internal object Reminders {
     private fun shown(state: JSONObject, index: Int, day: String) =
         state.getJSONObject("shown").optBoolean("$index:$day", false)
 
+    private data class Configuration(val language: String, val slots: List<Pair<Int?, Boolean>>)
+
+    private fun configuration(context: Context): Configuration {
+        val file = context.getDatabasePath("entries.db")
+        check(file.exists())
+        return SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            db.rawQuery(
+                "SELECT slot, minute, enabled, language FROM reminder_settings CROSS JOIN preferences ORDER BY slot",
+                null,
+            ).use { cursor ->
+                var language = ""
+                val slots = (0..3).map { index ->
+                    check(cursor.moveToNext() && cursor.getType(0) == Cursor.FIELD_TYPE_INTEGER && cursor.getLong(0) == index.toLong())
+                    check(cursor.isNull(1) || cursor.getType(1) == Cursor.FIELD_TYPE_INTEGER)
+                    val minute = if (cursor.isNull(1)) null else cursor.getLong(1).also { check(it in 0..1439) }.toInt()
+                    check(cursor.getType(2) == Cursor.FIELD_TYPE_INTEGER)
+                    val enabled = cursor.getLong(2)
+                    check(enabled in 0..1 && (enabled == 0L || minute != null))
+                    check(cursor.getType(3) == Cursor.FIELD_TYPE_STRING)
+                    language = cursor.getString(3)
+                    check(language in listOf("system", "russian", "english"))
+                    minute to (enabled == 1L)
+                }
+                check(!cursor.moveToNext())
+                Configuration(language, slots)
+            }
+        }
+    }
+
+    @Synchronized
+    fun readLegacyConfiguration(context: Context): List<Map<String, Any?>> {
+        val state = load(context)
+        val slots = state.getJSONArray("slots")
+        check(slots.length() == 4)
+        return (0..3).map { index ->
+            val item = slot(state, index)
+            val minuteValue = item.opt("minute")
+            val enabledValue = item.opt("enabled")
+            check(minuteValue == null || minuteValue == JSONObject.NULL ||
+                (minuteValue is Int && validMinute(minuteValue)))
+            check(enabledValue == null || enabledValue is Boolean)
+            val minute = if (minuteValue is Int) minuteValue else null
+            val enabled = enabledValue as? Boolean ?: false
+            check(!enabled || minute != null)
+            mapOf("slot" to index, "minute" to minute, "enabled" to enabled)
+        }
+    }
+
+    @Synchronized
+    fun reconcile(context: Context): Map<String, Any> {
+        val config = configuration(context)
+        val state = load(context)
+        val changed = mutableListOf<Int>()
+        for (index in 0..3) {
+            val item = slot(state, index)
+            val (minute, enabled) = config.slots[index]
+            if (item.opt("minute").let { if (it == JSONObject.NULL) null else it } != minute ||
+                item.optBoolean("enabled", false) != enabled) {
+                item.put("minute", minute ?: JSONObject.NULL).put("enabled", enabled)
+                item.remove("alarmToken")
+                item.remove("alarmTime")
+                changed.add(index)
+            }
+        }
+        if (changed.isNotEmpty()) {
+            save(context, state)
+            for (index in changed) {
+                if (!config.slots[index].second) manager(context).cancel(index)
+                plan(context, index)
+            }
+        }
+        ensurePlans(context)
+        return snapshot(context)
+    }
+
     private fun manager(context: Context): NotificationManager {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -77,30 +155,24 @@ internal object Reminders {
 
     @Synchronized
     fun snapshot(context: Context): Map<String, Any> {
-        val state = load(context)
-        return mapOf("available" to available(context), "slots" to (0..3).map { index ->
-            val item = slot(state, index)
-            val minute = item.optInt("minute", -1)
-            mapOf("enabled" to item.optBoolean("enabled", false), "minute" to if (validMinute(minute)) minute else null)
+        val config = configuration(context)
+        return mapOf("available" to available(context), "slots" to config.slots.map { (minute, enabled) ->
+            mapOf("enabled" to enabled, "minute" to minute)
         })
     }
 
     @Synchronized
     fun write(context: Context, index: Int, enabled: Boolean, minute: Int?) {
-        val state = load(context)
-        val item = slot(state, index)
-        item.put("enabled", enabled)
-        if (minute != null) item.put("minute", minute)
-        save(context, state)
-        if (!enabled) manager(context).cancel(index)
-        plan(context, index)
-    }
-
-    @Synchronized
-    fun setLanguage(context: Context, language: String) {
-        val state = load(context)
-        state.put("language", language)
-        save(context, state)
+        configuration(context)
+        val dbFile = context.getDatabasePath("entries.db")
+        SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+            val values = ContentValues().apply {
+                if (minute == null) putNull("minute") else put("minute", minute)
+                put("enabled", if (enabled) 1 else 0)
+            }
+            check(db.update("reminder_settings", values, "slot = ?", arrayOf(index.toString())) == 1)
+        }
+        reconcile(context)
     }
 
     private fun alarm(context: Context, index: Int, token: String): PendingIntent {
@@ -111,6 +183,7 @@ internal object Reminders {
 
     @Synchronized
     fun replan(context: Context) {
+        reconcile(context)
         for (index in 0..3) plan(context, index)
     }
 
@@ -125,6 +198,7 @@ internal object Reminders {
                 context, index, intent, PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
             )
             val enabled = item.optBoolean("enabled", false)
+            if (!enabled) manager(context).cancel(index)
             val time = item.optLong("alarmTime", -1)
             val valid = enabled && validMinute(item.optInt("minute", -1)) &&
                 item.optString("alarmToken", "").isNotEmpty() && time > 0 &&
@@ -171,10 +245,12 @@ internal object Reminders {
         val index = intent.getIntExtra("slot", -1)
         val token = intent.getStringExtra("token") ?: return
         if (index !in 0..3 || token.isEmpty()) return
+        val config = configuration(context)
         val state = load(context)
         val item = slot(state, index)
         val time = item.optLong("alarmTime", -1)
-        if (!item.optBoolean("enabled", false) || !validMinute(item.optInt("minute", -1)) ||
+        val (minute, enabled) = config.slots[index]
+        if (!enabled || item.opt("minute") != minute || !item.optBoolean("enabled", false) ||
             token != item.optString("alarmToken", "") || time < 0) return
         val now = System.currentTimeMillis()
         val today = date(now)
@@ -185,7 +261,7 @@ internal object Reminders {
                     save(context, state)
                     if (available(context) && (index != 3 || InsightReminderEligibility.hasMatch(context, today))) {
                         try {
-                            show(context, state, index)
+                            show(context, state, index, config.language)
                         } catch (_: SecurityException) {
                             // Permission can be revoked between the availability check and notify.
                         }
@@ -197,14 +273,17 @@ internal object Reminders {
         }
     }
 
-    private fun show(context: Context, state: JSONObject, index: Int) {
+    private fun show(context: Context, state: JSONObject, index: Int, selected: String) {
         val intent = Intent(context, MainActivity::class.java).setAction(OPEN_ACTION)
             .putExtra(OPEN_TOKEN, state.getString("openToken"))
             .putExtra("slot", index)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val tap = PendingIntent.getActivity(context, index, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val selected = state.optString("language", "system")
-        val language = if (selected == "system") Locale.getDefault().language else selected
+        val language = when (selected) {
+            "system" -> Locale.getDefault().language
+            "russian" -> "ru"
+            else -> "en"
+        }
         val localized = context.createConfigurationContext(android.content.res.Configuration(context.resources.configuration).apply {
             setLocale(Locale(if (language == "ru") "ru" else "en"))
         })
@@ -262,33 +341,31 @@ internal object Reminders {
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.getIntExtra("slot", -1) == 3) {
-            val pending = goAsync()
-            Thread {
-                try {
-                    Reminders.receive(context.applicationContext, intent)
-                } catch (_: Exception) {
-                    // Leave private state intact; channel calls can report reminder errors.
-                } finally {
-                    pending.finish()
-                }
-            }.start()
-        } else {
+        val pending = goAsync()
+        Thread {
             try {
-                Reminders.receive(context, intent)
+                Reminders.receive(context.applicationContext, intent)
             } catch (_: Exception) {
                 // Leave private state intact; channel calls can report reminder errors.
+            } finally {
+                pending.finish()
             }
-        }
+        }.start()
     }
 }
 
 class ReminderRescheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        try {
-            if (Reminders.isSystemAction(intent.action)) Reminders.replan(context)
-        } catch (_: Exception) {
-            // Leave private state intact; channel calls can report reminder errors.
-        }
+        if (!Reminders.isSystemAction(intent.action)) return
+        val pending = goAsync()
+        Thread {
+            try {
+                Reminders.replan(context.applicationContext)
+            } catch (_: Exception) {
+                // Leave private state intact; channel calls can report reminder errors.
+            } finally {
+                pending.finish()
+            }
+        }.start()
     }
 }

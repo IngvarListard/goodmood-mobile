@@ -12,7 +12,8 @@ class _Entries implements EntryStore {
   @override
   Future<SavedEntry?> readById(int id) async => items[id];
   @override
-  Future<List<SavedEntry>> readPage({DateTime? before}) async => before == null ? items.values.toList() : [];
+  Future<List<SavedEntry>> readPage({DateTime? before}) async =>
+      before == null ? items.values.toList() : [];
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -29,30 +30,64 @@ class _Insights implements InsightStore {
     if (failRead) throw StateError('read');
     return List.of(trashed ? trash : active);
   }
+
   @override
   Future<SavedInsight> createInsight(InsightDraft draft) async {
     createCalls++;
     if (failSave) throw StateError('save');
     final now = DateTime(2025);
-    final item = SavedInsight(id: nextId++, draft: draft, createdAt: now, updatedAt: now);
+    final item = SavedInsight(
+      id: nextId++,
+      draft: draft,
+      createdAt: now,
+      updatedAt: now,
+    );
     active.add(item);
     return item;
   }
+
   @override
   Future<SavedInsight> updateInsight(int id, InsightDraft draft) async {
     if (failSave) throw StateError('save');
-    final index = active.indexWhere ( (item) => item.id == id);
+    final index = active.indexWhere((item) => item.id == id);
     final old = active[index];
-    return active[index] = SavedInsight(id: id, draft: draft, createdAt: old.createdAt, updatedAt: DateTime(2026));
+    return active[index] = SavedInsight(
+      id: id,
+      draft: draft,
+      createdAt: old.createdAt,
+      updatedAt: DateTime(2026),
+    );
   }
+
   @override
-  Future<void> trashInsight(int id) async => trash.add(active.removeAt(active.indexWhere((item) => item.id == id)));
+  Future<void> trashInsight(int id) async =>
+      trash.add(active.removeAt(active.indexWhere((item) => item.id == id)));
   @override
-  Future<void> restoreInsight(int id) async => active.add(trash.removeAt(trash.indexWhere((item) => item.id == id)));
+  Future<void> restoreInsight(int id) async =>
+      active.add(trash.removeAt(trash.indexWhere((item) => item.id == id)));
 }
 
-Future<void> _pump(WidgetTester tester, _Insights store, _Entries entries, {Locale locale = const Locale('en'), Brightness brightness = Brightness.light, void Function(SavedEntry)? openEntry}) async {
-  await tester.pumpWidget(MaterialApp(locale: locale, localizationsDelegates: AppLocalizations.localizationsDelegates, supportedLocales: AppLocalizations.supportedLocales, theme: ThemeData(brightness: brightness, useMaterial3: true), home: InsightsScreen(store: store, entries: entries, openEntry: openEntry ?? (_) {})));
+Future<void> _pump(
+  WidgetTester tester,
+  _Insights store,
+  _Entries entries, {
+  Locale locale = const Locale('en'),
+  Brightness brightness = Brightness.light,
+  void Function(SavedEntry)? openEntry,
+}) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      locale: locale,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      theme: ThemeData(brightness: brightness, useMaterial3: true),
+      home: InsightsScreen(
+        store: store,
+        entries: entries,
+        openEntry: openEntry ?? (_) {},
+      ),
+    ),
+  );
   await tester.pumpAndSettle();
 }
 
@@ -63,7 +98,9 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
-  testWidgets('new insight accepts a period label independently', (tester) async {
+  testWidgets('new insight accepts a period label independently', (
+    tester,
+  ) async {
     final store = _Insights();
     await _pump(tester, store, _Entries());
     await _tap(tester, find.text('New insight'));
@@ -76,9 +113,19 @@ void main() {
     expect(store.active.single.draft.stateLabel, isNull);
   });
 
-  testWidgets('period label restores and clears independently of entry state', (tester) async {
+  testWidgets('period label restores and clears independently of entry state', (
+    tester,
+  ) async {
     final store = _Insights();
-    await store.createInsight(const InsightDraft(context: 'Both labels', category: InsightCategory.general, advice: ['Advice'], stateLabel: StateLabel.steady, periodLabel: StateLabel.low));
+    await store.createInsight(
+      const InsightDraft(
+        context: 'Both labels',
+        category: InsightCategory.general,
+        advice: ['Advice'],
+        stateLabel: StateLabel.steady,
+        periodLabel: StateLabel.low,
+      ),
+    );
     await _pump(tester, store, _Entries());
     await _tap(tester, find.text('Both labels'));
     await _tap(tester, find.byTooltip('Edit'));
@@ -96,7 +143,14 @@ void main() {
 
   testWidgets('manual label survives edit and can be cleared', (tester) async {
     final store = _Insights();
-    await store.createInsight(const InsightDraft(context: 'Synthetic label', category: InsightCategory.general, advice: ['Advice'], stateLabel: StateLabel.steady));
+    await store.createInsight(
+      const InsightDraft(
+        context: 'Synthetic label',
+        category: InsightCategory.general,
+        advice: ['Advice'],
+        stateLabel: StateLabel.steady,
+      ),
+    );
     await _pump(tester, store, _Entries());
     await _tap(tester, find.text('Synthetic label'));
     await _tap(tester, find.byTooltip('Edit'));
@@ -109,11 +163,16 @@ void main() {
     expect(store.active.single.draft.stateLabel, isNull);
   });
 
-  testWidgets('save failure preserves advice and dirty exit can be cancelled', (tester) async {
+  testWidgets('save failure preserves advice and dirty exit can be cancelled', (
+    tester,
+  ) async {
     final store = _Insights()..failSave = true;
     await _pump(tester, store, _Entries());
     await _tap(tester, find.text('New insight'));
-    await tester.enterText(find.byType(TextFormField).at(0), 'Synthetic context');
+    await tester.enterText(
+      find.byType(TextFormField).at(0),
+      'Synthetic context',
+    );
     await tester.enterText(find.byType(TextFormField).at(1), 'First advice');
     await _tap(tester, find.text('Add advice'));
     await tester.enterText(find.byType(TextFormField).at(2), 'Second advice');
@@ -130,7 +189,9 @@ void main() {
     expect(store.active.single.draft.advice, ['First advice', 'Second advice']);
   });
 
-  testWidgets('offscreen required fields prevent saving long form', (tester) async {
+  testWidgets('offscreen required fields prevent saving long form', (
+    tester,
+  ) async {
     final store = _Insights();
     await _pump(tester, store, _Entries());
     await _tap(tester, find.text('New insight'));
@@ -143,9 +204,18 @@ void main() {
     expect(find.textContaining('Could not save'), findsNothing);
   });
 
-  testWidgets('dangling entry, trash and restore preserve insight', (tester) async {
+  testWidgets('dangling entry, trash and restore preserve insight', (
+    tester,
+  ) async {
     final store = _Insights();
-    await store.createInsight(const InsightDraft(context: 'Synthetic context', category: InsightCategory.coping, advice: ['Advice one', 'Advice two'], entryId: 999));
+    await store.createInsight(
+      const InsightDraft(
+        context: 'Synthetic context',
+        category: InsightCategory.coping,
+        advice: ['Advice one', 'Advice two'],
+        entryId: 999,
+      ),
+    );
     await _pump(tester, store, _Entries());
     await _tap(tester, find.text('Synthetic context'));
     expect(find.text('Linked entry is unavailable.'), findsOneWidget);
@@ -161,13 +231,27 @@ void main() {
     expect(store.trash, isEmpty);
   });
 
-  testWidgets('read error can be retried and filters select categories', (tester) async {
+  testWidgets('read error can be retried and filters select categories', (
+    tester,
+  ) async {
     final store = _Insights()..failRead = true;
     await _pump(tester, store, _Entries());
     expect(find.textContaining('Could not read insights'), findsOneWidget);
     store.failRead = false;
-    await store.createInsight(const InsightDraft(context: 'First context', category: InsightCategory.productivity, advice: ['First']));
-    await store.createInsight(const InsightDraft(context: 'Second context', category: InsightCategory.coping, advice: ['Second']));
+    await store.createInsight(
+      const InsightDraft(
+        context: 'First context',
+        category: InsightCategory.productivity,
+        advice: ['First'],
+      ),
+    );
+    await store.createInsight(
+      const InsightDraft(
+        context: 'Second context',
+        category: InsightCategory.coping,
+        advice: ['Second'],
+      ),
+    );
     await _tap(tester, find.text('Retry'));
     await _tap(tester, find.text('Productivity'));
     expect(find.text('First context'), findsOneWidget);
@@ -177,7 +261,17 @@ void main() {
   testWidgets('active entry can be selected and opened', (tester) async {
     final store = _Insights();
     final entries = _Entries();
-    final entry = SavedEntry(id: 7, createdAt: DateTime(2025), entry: Entry(date: DateTime(2025), mood: 5, energy: 5, anxiety: 5, note: 'Synthetic entry'));
+    final entry = SavedEntry(
+      id: 7,
+      createdAt: DateTime(2025),
+      entry: Entry(
+        date: DateTime(2025),
+        mood: 5,
+        energy: 5,
+        anxiety: 5,
+        note: 'Synthetic entry',
+      ),
+    );
     entries.items[entry.id] = entry;
     SavedEntry? opened;
     await _pump(tester, store, entries, openEntry: (value) => opened = value);
@@ -199,9 +293,23 @@ void main() {
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
-        await _pump(tester, _Insights(), _Entries(), locale: locale, brightness: brightness);
-        await _tap(tester, find.text(locale.languageCode == 'ru' ? 'Новый инсайт' : 'New insight'));
-        await tester.drag(find.byType(SingleChildScrollView).last, const Offset(0, -500));
+        await _pump(
+          tester,
+          _Insights(),
+          _Entries(),
+          locale: locale,
+          brightness: brightness,
+        );
+        await _tap(
+          tester,
+          find.text(
+            locale.languageCode == 'ru' ? 'Новый инсайт' : 'New insight',
+          ),
+        );
+        await tester.drag(
+          find.byType(SingleChildScrollView).last,
+          const Offset(0, -500),
+        );
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
       });

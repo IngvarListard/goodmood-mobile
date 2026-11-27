@@ -72,10 +72,12 @@ class SummaryPreview extends StatelessWidget {
     final l = AppLocalizations.of(context)!;
     Future<void> openSummary() async {
       await Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => SummaryScreen(
-          store: store,
-          periodStore: store is PeriodStore ? store as PeriodStore : null,
-        )),
+        MaterialPageRoute<void>(
+          builder: (_) => SummaryScreen(
+            store: store,
+            periodStore: store is PeriodStore ? store as PeriodStore : null,
+          ),
+        ),
       );
       onReturn?.call();
     }
@@ -243,9 +245,11 @@ class _SummaryScreenState extends State<SummaryScreen> {
             if (widget.periodStore != null)
               TextButton.icon(
                 onPressed: () async {
-                  await Navigator.of(context).push(MaterialPageRoute<void>(
-                    builder: (_) => PeriodsScreen(store: widget.periodStore!),
-                  ));
+                  await Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => PeriodsScreen(store: widget.periodStore!),
+                    ),
+                  );
                   if (mounted) setState(_loadPeriods);
                 },
                 icon: const Icon(Icons.date_range),
@@ -286,14 +290,20 @@ class _SummaryScreenState extends State<SummaryScreen> {
                 if (!snapshot.hasData) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                if (selected.isEmpty && widget.periodStore == null) return Text(l.summarySelect);
+                if (selected.isEmpty && widget.periodStore == null) {
+                  return Text(l.summarySelect);
+                }
                 final data = snapshot.data!;
                 final axes = SummaryAxis.values
                     .where(selected.contains)
                     .toList();
-                final hasScores = data.days.any((day) => axes.any(day.values.containsKey));
+                final hasScores = data.days.any(
+                  (day) => axes.any(day.values.containsKey),
+                );
                 if (!hasScores && widget.periodStore == null) {
-                  return Text(selected.isEmpty ? l.summarySelect : l.summaryEmpty);
+                  return Text(
+                    selected.isEmpty ? l.summarySelect : l.summaryEmpty,
+                  );
                 }
                 final month = DateFormat('LLLL', l.localeName);
                 final first = month.format(data.days.first.date);
@@ -307,18 +317,29 @@ class _SummaryScreenState extends State<SummaryScreen> {
                         future: periods,
                         builder: (context, periodSnapshot) {
                           if (periodSnapshot.hasError) {
-                            return Column(children: [
-                              Text(l.periodsReadError),
-                              TextButton(onPressed: () => setState(_loadPeriods), child: Text(l.retry)),
-                            ]);
+                            return Column(
+                              children: [
+                                Text(l.periodsReadError),
+                                TextButton(
+                                  onPressed: () => setState(_loadPeriods),
+                                  child: Text(l.retry),
+                                ),
+                              ],
+                            );
                           }
                           if (!periodSnapshot.hasData) {
-                            return const Center(child: CircularProgressIndicator());
+                            return const Center(
+                              child: CircularProgressIndicator(),
+                            );
                           }
-                          return PeriodBands(periods: periodSnapshot.data!, days: data.days.map((day) => day.date).toList());
+                          return PeriodBands(
+                            periods: periodSnapshot.data!,
+                            days: data.days.map((day) => day.date).toList(),
+                          );
                         },
                       ),
-                    if (!hasScores) Text(selected.isEmpty ? l.summarySelect : l.summaryEmpty),
+                    if (!hasScores)
+                      Text(selected.isEmpty ? l.summarySelect : l.summaryEmpty),
                     const SizedBox(height: 14),
                     DecoratedBox(
                       decoration: BoxDecoration(

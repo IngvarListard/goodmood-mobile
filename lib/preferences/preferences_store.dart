@@ -1,3 +1,5 @@
+import '../entries/entry_repository.dart';
+
 import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
 
@@ -26,35 +28,23 @@ class SqlitePreferencesStore implements PreferencesStore {
   final String? databasePath;
 
   Future<Database> _open() async {
-    final location =
-        databasePath ??
-        path.join(await getDatabasesPath(), 'app_preferences.db');
-    return openDatabase(
-      location,
-      version: 1,
-      singleInstance: false,
-      onCreate: (db, version) async {
-        final existing = await db.rawQuery(
-          "SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' "
-          "AND name != 'android_metadata'",
-        );
-        if (existing.isNotEmpty) {
-          throw StateError('Unversioned preferences database is not empty');
-        }
-        await db.execute('''
-          CREATE TABLE preferences (
-            id INTEGER PRIMARY KEY CHECK (id = 1),
-            language TEXT NOT NULL CHECK (language IN ('system', 'russian', 'english')),
-            theme TEXT NOT NULL CHECK (theme IN ('system', 'light', 'dark'))
-          )
-        ''');
-      },
-      onDowngrade: (db, oldVersion, newVersion) async {
-        throw StateError(
-          'Unsupported preferences database version: $oldVersion',
-        );
-      },
-    );
+    final location = databasePath ?? path.join(await getDatabasesPath(), 'entries.db');
+    final repository = await EntryRepository.open(databasePath: databasePath);
+    await repository.close();
+    return openDatabase(location, singleInstance: false);
+  }
+
+  static Future<AppPreferences> readLegacy(String location) async {
+    if (!await databaseExists(location)) return const AppPreferences();
+    final db = await openDatabase(location, readOnly: true, singleInstance: false);
+    try {
+      if (await db.getVersion() != 1) {
+        throw StateError('Unsupported preferences database version');
+      }
+      return await const SqlitePreferencesStore()._read(db);
+    } finally {
+      await db.close();
+    }
   }
 
   Future<AppPreferences> _read(DatabaseExecutor db) async {

@@ -62,7 +62,8 @@ import 'app_localizations_ru.dart';
 /// be consistent with the languages listed in the AppLocalizations.supportedLocales
 /// property.
 abstract class AppLocalizations {
-  AppLocalizations(String locale) : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+  AppLocalizations(String locale)
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
 
   final String localeName;
 
@@ -70,7 +71,8 @@ abstract class AppLocalizations {
     return Localizations.of<AppLocalizations>(context, AppLocalizations);
   }
 
-  static const LocalizationsDelegate<AppLocalizations> delegate = _AppLocalizationsDelegate();
+  static const LocalizationsDelegate<AppLocalizations> delegate =
+      _AppLocalizationsDelegate();
 
   /// A list of this localizations delegate along with the default localizations
   /// delegates.
@@ -82,17 +84,18 @@ abstract class AppLocalizations {
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
   /// of delegates is preferred or required.
-  static const List<LocalizationsDelegate<dynamic>> localizationsDelegates = <LocalizationsDelegate<dynamic>>[
-    delegate,
-    GlobalMaterialLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
-  ];
+  static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
+      <LocalizationsDelegate<dynamic>>[
+        delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ];
 
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
     Locale('en'),
-    Locale('ru')
+    Locale('ru'),
   ];
 
   /// No description provided for @appTitle.
@@ -982,9 +985,394 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Insight'**
   String get reminderInsight;
+
+  /// No description provided for @portabilityData.
+  ///
+  /// In en, this message translates to:
+  /// **'Data'**
+  String get portabilityData;
+
+  /// No description provided for @portabilityImport.
+  ///
+  /// In en, this message translates to:
+  /// **'Import legacy file'**
+  String get portabilityImport;
+
+  /// No description provided for @portabilityArchive.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive'**
+  String get portabilityArchive;
+
+  /// No description provided for @portabilityChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose encrypted file'**
+  String get portabilityChoose;
+
+  /// No description provided for @portabilityPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer password'**
+  String get portabilityPassword;
+
+  /// No description provided for @portabilityOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get portabilityOpen;
+
+  /// No description provided for @portabilityWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'The old system may not record prior deletions. Importing can restore data deleted there. Continue only if you accept this risk.'**
+  String get portabilityWarning;
+
+  /// No description provided for @portabilityConsent.
+  ///
+  /// In en, this message translates to:
+  /// **'I understand and accept this risk'**
+  String get portabilityConsent;
+
+  /// No description provided for @portabilityConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Import'**
+  String get portabilityConfirm;
+
+  /// No description provided for @portabilityDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Import completed.'**
+  String get portabilityDone;
+
+  /// No description provided for @portabilityError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not complete the operation. Check the diary and archive before retrying.'**
+  String get portabilityError;
+
+  /// No description provided for @portabilityInvalidData.
+  ///
+  /// In en, this message translates to:
+  /// **'Import stopped: the file has invalid or unrecognized data. Nothing was imported.'**
+  String get portabilityInvalidData;
+
+  /// No description provided for @portabilityTransferAuth.
+  ///
+  /// In en, this message translates to:
+  /// **'The password is incorrect or the file is damaged. Nothing was imported.'**
+  String get portabilityTransferAuth;
+
+  /// No description provided for @portabilityTransferVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'This transfer format version is not supported. Nothing was imported.'**
+  String get portabilityTransferVersion;
+
+  /// No description provided for @portabilityConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'Import blocked: an item in the source has changed.'**
+  String get portabilityConflict;
+
+  /// No description provided for @portabilityDeletedConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'Import blocked: an item was deleted on this device.'**
+  String get portabilityDeletedConflict;
+
+  /// No description provided for @portabilityTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'The file or a text field exceeds the supported size. Nothing was imported.'**
+  String get portabilityTooLarge;
+
+  /// No description provided for @portabilityAuthError.
+  ///
+  /// In en, this message translates to:
+  /// **'Device authentication is required or has expired. Unlock the device and try again.'**
+  String get portabilityAuthError;
+
+  /// No description provided for @portabilitySkipped.
+  ///
+  /// In en, this message translates to:
+  /// **'Already imported'**
+  String get portabilitySkipped;
+
+  /// No description provided for @portabilityLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive is locked. Authenticate with your device to open it.'**
+  String get portabilityLocked;
+
+  /// No description provided for @portabilityUnlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock archive'**
+  String get portabilityUnlock;
+
+  /// No description provided for @portabilityEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No archived items.'**
+  String get portabilityEmpty;
+
+  /// No description provided for @portabilityNull.
+  ///
+  /// In en, this message translates to:
+  /// **'Not provided'**
+  String get portabilityNull;
+
+  /// No description provided for @portabilityUnresolved.
+  ///
+  /// In en, this message translates to:
+  /// **'Source link unavailable'**
+  String get portabilityUnresolved;
+
+  /// No description provided for @portabilityDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Linked entry deleted'**
+  String get portabilityDeleted;
+
+  /// No description provided for @portabilityExcluded.
+  ///
+  /// In en, this message translates to:
+  /// **'Unowned rows excluded'**
+  String get portabilityExcluded;
+
+  /// No description provided for @portabilityNegative.
+  ///
+  /// In en, this message translates to:
+  /// **'Negative sleep values'**
+  String get portabilityNegative;
+
+  /// No description provided for @portabilityRows.
+  ///
+  /// In en, this message translates to:
+  /// **'Rows'**
+  String get portabilityRows;
+
+  /// No description provided for @portabilityClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get portabilityClose;
+
+  /// No description provided for @portabilityMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get portabilityMore;
+
+  /// No description provided for @portabilityUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown'**
+  String get portabilityUnknown;
+
+  /// No description provided for @portabilityYes.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes'**
+  String get portabilityYes;
+
+  /// No description provided for @portabilityNo.
+  ///
+  /// In en, this message translates to:
+  /// **'No'**
+  String get portabilityNo;
+
+  /// No description provided for @backupCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Create backup'**
+  String get backupCreate;
+
+  /// No description provided for @backupRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore backup'**
+  String get backupRestore;
+
+  /// No description provided for @backupChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose and check backup file'**
+  String get backupChoose;
+
+  /// No description provided for @backupCleartextWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'This backup is not encrypted or password-protected. Anyone with the file can read your notes and archive. Store it somewhere safe.'**
+  String get backupCleartextWarning;
+
+  /// No description provided for @backupSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save backup'**
+  String get backupSave;
+
+  /// No description provided for @backupSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup saved.'**
+  String get backupSaved;
+
+  /// No description provided for @backupSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup contents'**
+  String get backupSummary;
+
+  /// No description provided for @backupEntries.
+  ///
+  /// In en, this message translates to:
+  /// **'Diary entries'**
+  String get backupEntries;
+
+  /// No description provided for @backupTrash.
+  ///
+  /// In en, this message translates to:
+  /// **'Entries in trash'**
+  String get backupTrash;
+
+  /// No description provided for @backupInsights.
+  ///
+  /// In en, this message translates to:
+  /// **'Insights'**
+  String get backupInsights;
+
+  /// No description provided for @backupPeriods.
+  ///
+  /// In en, this message translates to:
+  /// **'Periods'**
+  String get backupPeriods;
+
+  /// No description provided for @backupArchive.
+  ///
+  /// In en, this message translates to:
+  /// **'Archived items'**
+  String get backupArchive;
+
+  /// No description provided for @backupSafety.
+  ///
+  /// In en, this message translates to:
+  /// **'Your current data needs a separate safety copy before replacement. Choose a different file; do not overwrite the backup to restore.'**
+  String get backupSafety;
+
+  /// No description provided for @backupSafetySave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save and verify safety copy'**
+  String get backupSafetySave;
+
+  /// No description provided for @backupSafetyReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Safety copy saved and verified.'**
+  String get backupSafetyReady;
+
+  /// No description provided for @backupConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace all current data?'**
+  String get backupConfirmTitle;
+
+  /// No description provided for @backupConfirmMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This replaces the current data rather than merging it. Earlier deletion history may be unknown, including on a clean installation, so previously deleted data could return. Reminders will be turned off.'**
+  String get backupConfirmMessage;
+
+  /// No description provided for @backupReplace.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace data'**
+  String get backupReplace;
+
+  /// No description provided for @backupRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup restored.'**
+  String get backupRestored;
+
+  /// No description provided for @backupReconcileWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Data was restored, but reminders could not be reconciled. Check system notifications and reminder settings.'**
+  String get backupReconcileWarning;
+
+  /// No description provided for @backupInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'The backup is invalid. No data was changed.'**
+  String get backupInvalid;
+
+  /// No description provided for @backupVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'This backup format version is not supported. No data was changed.'**
+  String get backupVersion;
+
+  /// No description provided for @backupSize.
+  ///
+  /// In en, this message translates to:
+  /// **'The backup exceeds the supported size. No data was changed.'**
+  String get backupSize;
+
+  /// No description provided for @backupDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore blocked: this backup conflicts with a deletion on this device. No data was changed.'**
+  String get backupDeleted;
+
+  /// No description provided for @backupChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Current data changed since the safety copy. Check the backup again and create a new safety copy.'**
+  String get backupChanged;
+
+  /// No description provided for @backupAuth.
+  ///
+  /// In en, this message translates to:
+  /// **'Device authentication is required or was cancelled. No data was changed.'**
+  String get backupAuth;
+
+  /// No description provided for @backupFailure.
+  ///
+  /// In en, this message translates to:
+  /// **'The operation could not be completed. No data was changed.'**
+  String get backupFailure;
+
+  /// No description provided for @backupVerifyFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The safety copy could not be verified. No data was changed.'**
+  String get backupVerifyFailed;
+
+  /// No description provided for @backupDestination.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a new, separate file. The selected destination already exists or is the source backup. No data was changed.'**
+  String get backupDestination;
+
+  /// No description provided for @backupIo.
+  ///
+  /// In en, this message translates to:
+  /// **'The selected file could not be read or written. No data was changed.'**
+  String get backupIo;
+
+  /// No description provided for @backupArchiveError.
+  ///
+  /// In en, this message translates to:
+  /// **'The protected archive key is unavailable or the archive could not be opened. No data was changed.'**
+  String get backupArchiveError;
 }
 
-class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
+class _AppLocalizationsDelegate
+    extends LocalizationsDelegate<AppLocalizations> {
   const _AppLocalizationsDelegate();
 
   @override
@@ -993,25 +1381,26 @@ class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> 
   }
 
   @override
-  bool isSupported(Locale locale) => <String>['en', 'ru'].contains(locale.languageCode);
+  bool isSupported(Locale locale) =>
+      <String>['en', 'ru'].contains(locale.languageCode);
 
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;
 }
 
 AppLocalizations lookupAppLocalizations(Locale locale) {
-
-
   // Lookup logic when only language code is specified.
   switch (locale.languageCode) {
-    case 'en': return AppLocalizationsEn();
-    case 'ru': return AppLocalizationsRu();
+    case 'en':
+      return AppLocalizationsEn();
+    case 'ru':
+      return AppLocalizationsRu();
   }
 
   throw FlutterError(
     'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
     'an issue with the localizations generation tool. Please file an issue '
     'on GitHub with a reproducible sample app and the gen-l10n configuration '
-    'that was used.'
+    'that was used.',
   );
 }
