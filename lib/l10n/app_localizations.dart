@@ -362,6 +362,12 @@ abstract class AppLocalizations {
   /// **'Trash is empty.'**
   String get trashEmpty;
 
+  /// No description provided for @trashCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 entry} other{{count} entries}}'**
+  String trashCount(int count);
+
   /// No description provided for @trashError.
   ///
   /// In en, this message translates to:

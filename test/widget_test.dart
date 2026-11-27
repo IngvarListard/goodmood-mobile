@@ -969,6 +969,43 @@ void main() {
   });
 
   for (final locale in [const Locale('en'), const Locale('ru')]) {
+    for (final count in [1, 2, 5]) {
+      testWidgets('trash count ${locale.languageCode} $count', (tester) async {
+        tester.platformDispatcher.localesTestValue = [locale];
+        addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+        final ru = locale.languageCode == 'ru';
+        final store = FakeStore();
+        for (var i = 1; i <= count; i++) {
+          store.trash.add(
+            SavedEntry(
+              id: i,
+              createdAt: null,
+              entry: Entry(
+                date: DateTime(2024, 2, i),
+                mood: 4,
+                energy: 5,
+                anxiety: 6,
+              ),
+            ),
+          );
+        }
+        await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(ru ? 'Корзина' : 'Trash'));
+        await tester.pumpAndSettle();
+        final expected = ru
+            ? (count == 1
+                  ? '1 запись'
+                  : count == 2
+                  ? '2 записи'
+                  : '5 записей')
+            : (count == 1 ? '1 entry' : '$count entries');
+        expect(find.text(expected), findsOneWidget);
+      });
+    }
+  }
+
+  for (final locale in [const Locale('en'), const Locale('ru')]) {
     for (final brightness in Brightness.values) {
       testWidgets('360dp $locale $brightness renders summary and trash', (
         tester,

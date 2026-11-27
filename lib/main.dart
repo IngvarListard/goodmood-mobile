@@ -2564,9 +2564,18 @@ class _TrashScreenState extends State<_TrashScreen> {
             : entries.isEmpty
             ? Center(child: Text(l.trashEmpty))
             : ListView.builder(
-                itemCount: entries.length,
+                itemCount: entries.length + 1,
                 itemBuilder: (context, index) {
-                  final saved = entries[index];
+                  if (index == 0) {
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      child: Text(
+                        l.trashCount(entries.length),
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    );
+                  }
+                  final saved = entries[index - 1];
                   return ListTile(
                     title: Text(_entryDay(context, saved.entry.date)),
                     subtitle: Text(

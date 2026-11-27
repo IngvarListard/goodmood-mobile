@@ -45,6 +45,12 @@
   "noteHint": "Что хочется запомнить?",
   "trash": "Корзина",
   "trashEmpty": "Корзина пуста.",
+  "trashCount": "{count, plural, =1{1 запись} few{{count} записи} many{{count} записей} other{{count} записи}}",
+  "@trashCount": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
   "trashError": "Не удалось прочитать корзину. Попробуйте снова.",
   "cleanupError": "Не удалось очистить корзину. Попробуйте позже.",
   "deleteTitle": "Переместить запись в корзину?",

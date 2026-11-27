@@ -149,6 +149,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get trashEmpty => 'Trash is empty.';
 
   @override
+  String trashCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count entries',
+      one: '1 entry',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get trashError => 'Could not read trash. Please try again.';
 
   @override

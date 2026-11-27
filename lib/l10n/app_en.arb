@@ -45,6 +45,12 @@
   "noteHint": "What would you like to remember?",
   "trash": "Trash",
   "trashEmpty": "Trash is empty.",
+  "trashCount": "{count, plural, =1{1 entry} other{{count} entries}}",
+  "@trashCount": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
   "trashError": "Could not read trash. Please try again.",
   "cleanupError": "Could not clean expired trash. Please try again later.",
   "deleteTitle": "Move entry to trash?",

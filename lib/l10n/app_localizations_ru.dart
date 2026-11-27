@@ -150,6 +150,19 @@ class AppLocalizationsRu extends AppLocalizations {
   String get trashEmpty => 'Корзина пуста.';
 
   @override
+  String trashCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count записи',
+      many: '$count записей',
+      few: '$count записи',
+      one: '1 запись',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get trashError => 'Не удалось прочитать корзину. Попробуйте снова.';
 
   @override
