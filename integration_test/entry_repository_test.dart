@@ -238,6 +238,38 @@ void main() {
     await repository.close();
   });
 
+  testWidgets('legacy archive keeps hidden fields and never activates notifications', (_) async {
+    final repository = await EntryRepository.open(databasePath: testPath);
+    const diary = LegacyIdentity('synthetic-source', 1, 'entries', '42');
+    const snapshot = LegacyIdentity('synthetic-source', 1, 'user_notification_settings', 'morning');
+    await repository.importLegacyBatch([
+      LegacyImportRow(
+        identity: diary,
+        entry: Entry(date: DateTime(2020, 1, 2), mood: 4, energy: 5,
+            anxiety: 6, sleepMinutes: 420, stateLabel: StateLabel.low),
+        historicalCreatedAt: '2020-01-02 12:00:00',
+        ciphertext: Uint8List.fromList([1, 2, 3]),
+      ),
+      LegacyImportRow(identity: snapshot, ciphertext: Uint8List.fromList([4, 5, 6])),
+    ]);
+    final saved = (await repository.readAll()).single;
+    final edited = await repository.update(saved, Entry(
+      date: saved.entry.date, mood: 7, energy: saved.entry.energy,
+      anxiety: saved.entry.anxiety, sleepMinutes: saved.entry.sleepMinutes,
+      stateLabel: saved.entry.stateLabel,
+    ));
+    expect(edited.entry.stateLabel, StateLabel.low);
+    expect(edited.historicalCreatedAt, saved.historicalCreatedAt);
+    expect((await repository.readById(saved.id))!.entry.stateLabel, StateLabel.low);
+    expect(await repository.readLegacyArchive(diary), [1, 2, 3]);
+    expect(await repository.readLegacyArchive(snapshot), [4, 5, 6]);
+    await repository.close();
+    final db = await openDatabase(testPath);
+    expect((await db.query('reminder_settings')).length, 4);
+    expect(await db.query('reminder_settings', where: 'enabled = 1 OR minute IS NOT NULL'), isEmpty);
+    await db.close();
+  });
+
   testWidgets('archive pagination sorts numeric IDs numerically', (_) async {
     final repository = await EntryRepository.open(databasePath: testPath);
     await repository.importLegacyBatch([

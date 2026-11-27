@@ -8,7 +8,7 @@
 
 ## Не входит в D34
 
-- [ ] 1.6 Проверить, что исторические снимки настроек читаются из архива и не активируются молча.
+- [x] 1.6 Проверить, что исторические снимки настроек читаются из архива и не активируются молча. — widget-тест `archived notification snapshot is shown with its recorded state` (NULL ≠ 0) и integration-тест `legacy archive keeps hidden fields and never activates notifications` (после импорта `reminder_settings` без включённых слотов); независимый review PASS.
 
 ## 2. Отдельное уведомление об инсайте (D40)
 

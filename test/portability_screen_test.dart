@@ -15,6 +15,7 @@ class _Repository implements EntryRepository {
   final items = <LegacyArchiveItem>[];
   final contents = <String, Map<String, Object?>>{};
   SavedEntry? entry;
+  String? entryKey;
   int restores = 0;
   bool hasUserData = true;
   @override
@@ -40,9 +41,14 @@ class _Repository implements EntryRepository {
   @override
   Future<Uint8List?> readLegacyArchive(LegacyIdentity id) async => Uint8List.fromList(utf8.encode(jsonEncode(contents['${id.table}:${id.key}'])));
   @override
-  Future<LegacyImportStatus> lookupLegacyEntry(LegacyIdentity id) async => LegacyImportStatus(id, entry == null ? LegacyDisposition.deleted : LegacyDisposition.unchanged, entry?.id);
+  Future<LegacyImportStatus> lookupLegacyEntry(LegacyIdentity id) async => LegacyImportStatus(
+      id,
+      entry == null || id.table != 'entries' || id.key != entryKey
+          ? LegacyDisposition.deleted
+          : LegacyDisposition.unchanged,
+      entry?.id);
   @override
-  Future<SavedEntry?> readById(int id) async => entry;
+  Future<SavedEntry?> readById(int id) async => entry?.id == id ? entry : null;
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -329,6 +335,7 @@ void main() {
     repository.items.add(const LegacyArchiveItem(LegacyIdentity('source', 1, 'insights', '1'), null, '2'));
     repository.contents['insights:1'] = document({}, {'entry_id': {'id': 2, 'resolved': true}});
     repository.entry = SavedEntry(id: 42, createdAt: null, entry: Entry(date: DateTime(2020, 1, 2), mood: 5, energy: 4, anxiety: 3, note: 'synthetic diary note'));
+    repository.entryKey = '2';
     await openCategory(tester, 'Insights');
     await tester.tap(find.text('Insights · 1'));
     await tester.pumpAndSettle();
@@ -344,5 +351,55 @@ void main() {
     for (final state in ['hidden', 'inactive', 'resumed']) {
       await messenger.handlePlatformMessage('flutter/lifecycle', const StringCodec().encodeMessage('AppLifecycleState.$state'), (_) {});
     }
+  });
+
+  testWidgets('historical insight keeps its text, label and entry link', (tester) async {
+    repository.items.add(const LegacyArchiveItem(LegacyIdentity('source', 1, 'insights', '1'), null, '2'));
+    repository.contents['insights:1'] = document({
+      'id': 1, 'user_id': 1, 'context': 'synthetic context', 'category': 'pattern',
+      'advice_to_self': 'synthetic advice', 'identity': 'synthetic identity',
+      'state_label': 'low', 'entry_id': 2, 'created_at': '2020-01-02',
+    }, {'entry_id': {'id': 2, 'resolved': true}});
+    repository.entry = SavedEntry(id: 2, createdAt: null, entry: Entry(date: DateTime(2020, 1, 2), mood: 5, energy: 4, anxiety: 3, note: 'synthetic diary note'));
+    repository.entryKey = '2';
+    await openCategory(tester, 'Insights');
+    await tester.tap(find.text('Insights · 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('synthetic context'), findsOneWidget);
+    expect(find.text('synthetic advice'), findsOneWidget);
+    expect(find.text('low'), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    expect(find.text('Show linked diary entry'), findsOneWidget);
+  });
+
+  testWidgets('archived state period keeps its dates and open end', (tester) async {
+    repository.items.add(const LegacyArchiveItem(LegacyIdentity('source', 1, 'state_periods', '10'), null, null));
+    repository.contents['state_periods:10'] = document({
+      'id': 10, 'user_id': 1, 'label': 'low', 'started_at': '2020-01-02',
+      'ended_at': null, 'notes': 'synthetic period note',
+      'created_at': '2020-01-02T10:00:00+02:00',
+    });
+    await openCategory(tester, 'State periods');
+    await tester.tap(find.text('State periods · 10'));
+    await tester.pumpAndSettle();
+    expect(find.text('2020-01-02'), findsOneWidget);
+    expect(find.text('Not provided'), findsOneWidget);
+    expect(find.text('synthetic period note'), findsOneWidget);
+  });
+
+  testWidgets('archived notification snapshot is shown with its recorded state', (tester) async {
+    repository.items.add(const LegacyArchiveItem(LegacyIdentity('source', 1, 'user_notification_settings', 'morning'), null, null));
+    repository.contents['user_notification_settings:morning'] = document({
+      'user_id': 1, 'slot': 'morning', 'enabled': 1, 'time': '08:00',
+      'last_summary_date': null, 'last_slot_shown': '2020-01-02',
+    });
+    await openCategory(tester, 'Notification preferences');
+    await tester.tap(find.text('Notification preferences · morning'));
+    await tester.pumpAndSettle();
+    expect(find.text('Yes'), findsOneWidget);
+    expect(find.text('08:00'), findsOneWidget);
+    expect(find.text('2020-01-02'), findsOneWidget);
+    expect(find.text('Not provided'), findsOneWidget);
   });
 }
