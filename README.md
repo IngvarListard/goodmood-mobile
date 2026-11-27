@@ -5,6 +5,7 @@
 source ../env.sh                 # если Flutter отсутствует в PATH
 flutter --version               # ожидается 3.50.0; Dart входит в Flutter
 flutter pub get
+dart format lib test integration_test
 flutter analyze
 flutter test
 npm ci --ignore-scripts --no-audit --no-fund
