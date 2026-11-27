@@ -5,7 +5,8 @@ context: |
   Local SQLite is the source of truth. Core use needs no account or server.
   UI must account for Russian and English. Use synthetic data in development and tests.
   Preserve all personal data: entries are imported losslessly, other history goes to a protected readable archive.
-  The old web project is a read-only behavioral source, not a mobile architecture template.
+  Legacy /home/igaar/Documents/projects/goodmood/openspec is read-only evidence, not a mobile architecture template.
+  Use source-inventory.md and source-changes.md mappings; apply decisions.md priority. External apps are inspiration, not mandatory copies.
   This OpenSpec is the only requirements and plan source: openspec/README.md, decisions.md, roadmap.md.
 
 rules:
@@ -13,7 +14,7 @@ rules:
     - Distinguish approved user decisions, confirmed source behavior, proposals, and unresolved gates.
     - State the user problem, desired outcome, why now, scope, non-goals, and personal-data preservation implications.
     - Consider removing or deferring the proposal and a simpler existing solution; label recommendations as such.
-    - Never mark a task or requirement as implemented; product code is not authorized yet.
+    - Follow authorization and gates in decisions.md; never claim unperformed work is complete. Trace relevant legacy requirements to accepted, deferred, or excluded mobile outcomes.
   design:
     - Describe entry, action, result, and exit, with relevant empty, error, cancel, and permission states.
     - Identify material questions affecting the goal, behavior, scope, or data risk; recommend tradeoffs without reopening approved decisions absent new evidence.

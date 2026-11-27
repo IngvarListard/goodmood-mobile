@@ -96,6 +96,7 @@ class FakeStore implements EntryStore {
     final fresh = SavedEntry(
       id: saved.id,
       createdAt: saved.createdAt,
+      historicalCreatedAt: saved.historicalCreatedAt,
       entry: entry,
     );
     final index = entries.indexWhere((item) => item.id == saved.id);
@@ -117,6 +118,7 @@ class FakeStore implements EntryStore {
 
   @override
   Future<List<SavedEntry>> readPage({DateTime? before}) async {
+    pageReads++;
     if (failRead) throw StateError('synthetic read failure');
     return before == null ? List.of(entries) : [];
   }
@@ -132,23 +134,41 @@ class FakePeriodStore extends FakeStore implements PeriodStore {
   @override
   Future<StatePeriod?> readCurrentPeriod() async => period;
   @override
-  Future<DateTime?> readSuggestedPeriodStart(StateLabel label, DateTime today) async => null;
+  Future<DateTime?> readSuggestedPeriodStart(
+    StateLabel label,
+    DateTime today,
+  ) async => null;
   @override
   Future<void> startPeriod(DateTime start, StateLabel label) async {
     if (failPeriodWrite) throw StateError('write failed');
     period = StatePeriod(id: 1, start: start, end: null, label: label);
   }
+
   @override
-  Future<void> switchPeriod(int currentId, DateTime start, StateLabel label) async {
+  Future<void> switchPeriod(
+    int currentId,
+    DateTime start,
+    StateLabel label,
+  ) async {
     if (failPeriodWrite) throw StateError('write failed');
     period = StatePeriod(id: currentId, start: start, end: null, label: label);
   }
+
   @override
-  Future<void> deletePeriod(int id) async { period = null; }
+  Future<void> deletePeriod(int id) async {
+    period = null;
+  }
+
   @override
-  Future<void> restorePeriod(StatePeriod value) async { period = value; }
+  Future<void> restorePeriod(StatePeriod value) async {
+    period = value;
+  }
+
   @override
-  Future<void> finishPeriod(int currentId, DateTime end) async { period = null; }
+  Future<void> finishPeriod(int currentId, DateTime end) async {
+    period = null;
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -156,7 +176,8 @@ class FakePeriodStore extends FakeStore implements PeriodStore {
 class FakeInsightStore implements InsightStore {
   final items = <SavedInsight>[];
   @override
-  Future<List<SavedInsight>> readInsights({bool trashed = false}) async => trashed ? [] : List.of(items);
+  Future<List<SavedInsight>> readInsights({bool trashed = false}) async =>
+      trashed ? [] : List.of(items);
 
   @override
   Future<SavedInsight> createInsight(InsightDraft draft) =>
@@ -254,76 +275,131 @@ Future<void> enterCore(WidgetTester tester) async {
   }
 }
 
-Future<void> tapSave(WidgetTester tester) async {
+Future<void> tapSave(WidgetTester tester, [String label = 'Save entry']) async {
   await tester.scrollUntilVisible(
-    find.text('Save entry'),
+    find.text(label),
     250,
     scrollable: find
         .descendant(of: find.byType(Form), matching: find.byType(Scrollable))
         .first,
   );
   await tester.pumpAndSettle();
-  await tester.ensureVisible(find.text('Save entry'));
-  await tester.tap(find.text('Save entry'));
+  await tester.ensureVisible(find.text(label));
+  await tester.tap(find.text(label));
   await tester.pump();
 }
 
 void main() {
-  testWidgets('period-only advice updates and stays hidden across change and undo', (tester) async {
-    final today = DateUtils.dateOnly(DateTime.now());
-    final entries = FakePeriodStore()..period = StatePeriod(id: 1, start: today, end: null, label: StateLabel.low);
-    final insights = FakeInsightStore();
-    final dismissal = FakeInsightDismissalStore();
-    for (final label in [StateLabel.low, StateLabel.steady]) {
-      insights.items.add(SavedInsight(id: label.index, createdAt: today, updatedAt: today, draft: InsightDraft(context: 'Context ${label.name}', category: InsightCategory.general, advice: ['Advice ${label.name}'], periodLabel: label)));
-    }
-    await tester.pumpWidget(GoodMoodApp(openStore: () async => entries, insightStore: insights, insightDismissalStore: dismissal));
-    await tester.pumpAndSettle();
-    expect(find.text('Advice low'), findsOneWidget);
-    await tester.tap(find.textContaining('Current period'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButtonFormField<StateLabel>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Steady').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Save changes'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Replace label'));
-    await tester.pumpAndSettle();
-    expect(find.text('Advice steady'), findsOneWidget);
-    await tester.tap(find.text('Undo'));
-    await tester.pumpAndSettle();
-    expect(find.text('Advice low'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.more_horiz));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Hide for today'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('Current period'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButtonFormField<StateLabel>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Steady').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Save changes'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Replace label'));
-    await tester.pumpAndSettle();
-    expect(find.text('Advice steady'), findsNothing);
-    await tester.tap(find.text('Undo').last);
-    await tester.pumpAndSettle();
-    expect(find.text('Advice low'), findsNothing);
-    expect(dismissal.days, contains(today));
-  });
+  testWidgets(
+    'period-only advice updates and stays hidden across change and undo',
+    (tester) async {
+      final today = DateUtils.dateOnly(DateTime.now());
+      final entries = FakePeriodStore()
+        ..period = StatePeriod(
+          id: 1,
+          start: today,
+          end: null,
+          label: StateLabel.low,
+        );
+      final insights = FakeInsightStore();
+      final dismissal = FakeInsightDismissalStore();
+      for (final label in [StateLabel.low, StateLabel.steady]) {
+        insights.items.add(
+          SavedInsight(
+            id: label.index,
+            createdAt: today,
+            updatedAt: today,
+            draft: InsightDraft(
+              context: 'Context ${label.name}',
+              category: InsightCategory.general,
+              advice: ['Advice ${label.name}'],
+              periodLabel: label,
+            ),
+          ),
+        );
+      }
+      await tester.pumpWidget(
+        GoodMoodApp(
+          openStore: () async => entries,
+          insightStore: insights,
+          insightDismissalStore: dismissal,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Advice low'), findsOneWidget);
+      await tester.tap(find.textContaining('Current period'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButtonFormField<StateLabel>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Steady').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Replace label'));
+      await tester.pumpAndSettle();
+      expect(find.text('Advice steady'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Advice low'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.more_horiz));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hide for today'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Current period'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButtonFormField<StateLabel>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Steady').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Replace label'));
+      await tester.pumpAndSettle();
+      expect(find.text('Advice steady'), findsNothing);
+      await tester.tap(find.text('Undo').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Advice low'), findsNothing);
+      expect(dismissal.days, contains(today));
+    },
+  );
 
-  testWidgets('feed matches only newest today and opens most recent insight', (tester) async {
+  testWidgets('feed matches only newest today and opens most recent insight', (
+    tester,
+  ) async {
     final entries = FakeStore();
     final insights = FakeInsightStore();
     final today = DateTime.now();
-    entries.entries.add(SavedEntry(id: 1, createdAt: today, entry: Entry(date: today, mood: 5, energy: 5, anxiety: 5, stateLabel: StateLabel.low)));
+    entries.entries.add(
+      SavedEntry(
+        id: 1,
+        createdAt: today,
+        entry: Entry(
+          date: today,
+          mood: 5,
+          energy: 5,
+          anxiety: 5,
+          stateLabel: StateLabel.low,
+        ),
+      ),
+    );
     for (final id in [1, 2]) {
-      insights.items.add(SavedInsight(id: id, createdAt: today, updatedAt: today, draft: InsightDraft(context: 'Synthetic insight $id', category: InsightCategory.general, advice: ['Synthetic advice $id'], stateLabel: StateLabel.low)));
+      insights.items.add(
+        SavedInsight(
+          id: id,
+          createdAt: today,
+          updatedAt: today,
+          draft: InsightDraft(
+            context: 'Synthetic insight $id',
+            category: InsightCategory.general,
+            advice: ['Synthetic advice $id'],
+            stateLabel: StateLabel.low,
+          ),
+        ),
+      );
     }
-    await tester.pumpWidget(GoodMoodApp(openStore: () async => entries, insightStore: insights));
+    await tester.pumpWidget(
+      GoodMoodApp(openStore: () async => entries, insightStore: insights),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Synthetic advice 2'), findsOneWidget);
     expect(find.text('Synthetic advice 1'), findsNothing);
@@ -333,7 +409,14 @@ void main() {
     expect(find.text('Synthetic advice 2'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    entries.entries.insert(0, SavedEntry(id: 2, createdAt: today, entry: Entry(date: today, mood: 5, energy: 5, anxiety: 5)));
+    entries.entries.insert(
+      0,
+      SavedEntry(
+        id: 2,
+        createdAt: today,
+        entry: Entry(date: today, mood: 5, energy: 5, anxiety: 5),
+      ),
+    );
     await tester.tap(find.text('Insights'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Feed'));
@@ -341,7 +424,9 @@ void main() {
     expect(find.text('Synthetic advice 2'), findsNothing);
   });
 
-  testWidgets('narrow feed hides the whole insight block and undoes it', (tester) async {
+  testWidgets('narrow feed hides the whole insight block and undoes it', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(320, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -350,15 +435,48 @@ void main() {
     final insights = FakeInsightStore();
     final dismissal = FakeInsightDismissalStore();
     final today = DateTime.now();
-    entries.entries.add(SavedEntry(id: 1, createdAt: today, entry: Entry(date: today, mood: 5, energy: 5, anxiety: 5, stateLabel: StateLabel.low)));
+    entries.entries.add(
+      SavedEntry(
+        id: 1,
+        createdAt: today,
+        entry: Entry(
+          date: today,
+          mood: 5,
+          energy: 5,
+          anxiety: 5,
+          stateLabel: StateLabel.low,
+        ),
+      ),
+    );
     for (final id in [1, 2]) {
-      insights.items.add(SavedInsight(id: id, createdAt: today, updatedAt: today, draft: InsightDraft(context: 'Context $id', category: InsightCategory.general, advice: ['Advice $id'], stateLabel: StateLabel.low)));
+      insights.items.add(
+        SavedInsight(
+          id: id,
+          createdAt: today,
+          updatedAt: today,
+          draft: InsightDraft(
+            context: 'Context $id',
+            category: InsightCategory.general,
+            advice: ['Advice $id'],
+            stateLabel: StateLabel.low,
+          ),
+        ),
+      );
     }
-    await tester.pumpWidget(GoodMoodApp(openStore: () async => entries, insightStore: insights, insightDismissalStore: dismissal));
+    await tester.pumpWidget(
+      GoodMoodApp(
+        openStore: () async => entries,
+        insightStore: insights,
+        insightDismissalStore: dismissal,
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Advice 2'), findsOneWidget);
     expect(find.text('Advice 1'), findsNothing);
-    expect(tester.getTopLeft(find.text('Advice 2')).dy, lessThan(tester.getTopLeft(find.byType(SummaryPreview)).dy));
+    expect(
+      tester.getTopLeft(find.text('Advice 2')).dy,
+      lessThan(tester.getTopLeft(find.byType(SummaryPreview)).dy),
+    );
     expectNoHorizontalPageScroll(tester, find.byType(HistoryScreen));
     await tester.tap(find.byType(PopupMenuButton<String>));
     await tester.pumpAndSettle();
@@ -377,29 +495,73 @@ void main() {
     await tester.tap(find.text('Hide for today'));
     await tester.pump();
     await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(GoodMoodApp(openStore: () async => entries, insightStore: insights, insightDismissalStore: dismissal));
+    await tester.pumpWidget(
+      GoodMoodApp(
+        openStore: () async => entries,
+        insightStore: insights,
+        insightDismissalStore: dismissal,
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Advice 2'), findsNothing);
     expect(find.text('Advice 1'), findsNothing);
   });
 
-  testWidgets('dismissal read waits and failures remain visible', (tester) async {
+  testWidgets('dismissal read waits and failures remain visible', (
+    tester,
+  ) async {
     final entries = FakeStore();
     final insights = FakeInsightStore();
-    final dismissal = FakeInsightDismissalStore()..pendingRead = Completer<void>();
+    final dismissal = FakeInsightDismissalStore()
+      ..pendingRead = Completer<void>();
     final today = DateTime.now();
-    entries.entries.add(SavedEntry(id: 1, createdAt: today, entry: Entry(date: today, mood: 5, energy: 5, anxiety: 5, stateLabel: StateLabel.low)));
-    insights.items.add(SavedInsight(id: 1, createdAt: today, updatedAt: today, draft: InsightDraft(context: 'Context', category: InsightCategory.general, advice: const ['Advice'], stateLabel: StateLabel.low)));
-    await tester.pumpWidget(GoodMoodApp(openStore: () async => entries, insightStore: insights, insightDismissalStore: dismissal));
+    entries.entries.add(
+      SavedEntry(
+        id: 1,
+        createdAt: today,
+        entry: Entry(
+          date: today,
+          mood: 5,
+          energy: 5,
+          anxiety: 5,
+          stateLabel: StateLabel.low,
+        ),
+      ),
+    );
+    insights.items.add(
+      SavedInsight(
+        id: 1,
+        createdAt: today,
+        updatedAt: today,
+        draft: InsightDraft(
+          context: 'Context',
+          category: InsightCategory.general,
+          advice: const ['Advice'],
+          stateLabel: StateLabel.low,
+        ),
+      ),
+    );
+    await tester.pumpWidget(
+      GoodMoodApp(
+        openStore: () async => entries,
+        insightStore: insights,
+        insightDismissalStore: dismissal,
+      ),
+    );
     await tester.pump();
     expect(find.text('Advice'), findsNothing);
     dismissal.failRead = true;
     dismissal.pendingRead!.complete();
     await tester.pumpAndSettle();
     expect(find.text('Advice'), findsNothing);
-    expect(find.text('Could not update insight visibility. Please try again.'), findsOneWidget);
+    expect(
+      find.text('Could not update insight visibility. Please try again.'),
+      findsOneWidget,
+    );
     dismissal.failRead = false;
-    await tester.tap(find.text('Could not update insight visibility. Please try again.'));
+    await tester.tap(
+      find.text('Could not update insight visibility. Please try again.'),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Advice'), findsOneWidget);
     dismissal.failWrite = true;
@@ -408,7 +570,10 @@ void main() {
     await tester.tap(find.text('Hide for today'));
     await tester.pump();
     expect(find.text('Advice'), findsOneWidget);
-    expect(find.text('Could not update insight visibility. Please try again.'), findsOneWidget);
+    expect(
+      find.text('Could not update insight visibility. Please try again.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('root tabs retain exact feed position and hide on entry routes', (
@@ -420,18 +585,22 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final store = FakeStore();
     for (var i = 0; i < 20; i++) {
-      await store.create(Entry(
-        date: DateTime(2026, 1, 20 - i),
-        mood: 5,
-        energy: 5,
-        anxiety: 5,
-        note: 'synthetic $i',
-      ));
+      await store.create(
+        Entry(
+          date: DateTime(2026, 1, 20 - i),
+          mood: 5,
+          energy: 5,
+          anxiety: 5,
+          note: 'synthetic $i',
+        ),
+      );
     }
-    await tester.pumpWidget(GoodMoodApp(
-      openStore: () async => store,
-      insightStore: FakeInsightStore(),
-    ));
+    await tester.pumpWidget(
+      GoodMoodApp(
+        openStore: () async => store,
+        insightStore: FakeInsightStore(),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
@@ -441,9 +610,12 @@ void main() {
     );
     await tester.drag(scroll, const Offset(0, -500));
     await tester.pumpAndSettle();
-    final position = tester.state<ScrollableState>(
-      find.descendant(of: scroll, matching: find.byType(Scrollable)),
-    ).position.pixels;
+    final position = tester
+        .state<ScrollableState>(
+          find.descendant(of: scroll, matching: find.byType(Scrollable)),
+        )
+        .position
+        .pixels;
     expect(position, greaterThan(0));
     await tester.tap(find.text('Insights').last);
     await tester.pumpAndSettle();
@@ -453,9 +625,12 @@ void main() {
     await tester.tap(find.text('Feed').last);
     await tester.pumpAndSettle();
     expect(
-      tester.state<ScrollableState>(
-        find.descendant(of: scroll, matching: find.byType(Scrollable)),
-      ).position.pixels,
+      tester
+          .state<ScrollableState>(
+            find.descendant(of: scroll, matching: find.byType(Scrollable)),
+          )
+          .position
+          .pixels,
       position,
     );
     await tester.drag(scroll, const Offset(0, 2000));
@@ -471,7 +646,10 @@ void main() {
     expect(find.byType(NavigationBar), findsNothing);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(tester.widget<TextFormField>(entryField('Mood (0–10)')).controller!.text, '5');
+    expect(
+      tester.widget<TextFormField>(entryField('Mood (0–10)')).controller!.text,
+      '5',
+    );
   });
 
   testWidgets('settings remains available while entry store opens or fails', (
@@ -479,13 +657,15 @@ void main() {
   ) async {
     final opening = Completer<EntryStore>();
     var attempts = 0;
-    await tester.pumpWidget(GoodMoodApp(
-      openStore: () {
-        attempts++;
-        return attempts == 1 ? opening.future : Future.value(FakeStore());
-      },
-      insightStore: FakeInsightStore(),
-    ));
+    await tester.pumpWidget(
+      GoodMoodApp(
+        openStore: () {
+          attempts++;
+          return attempts == 1 ? opening.future : Future.value(FakeStore());
+        },
+        insightStore: FakeInsightStore(),
+      ),
+    );
     await tester.pump();
     await tester.tap(find.text('Settings').last);
     await tester.pump(const Duration(milliseconds: 300));
@@ -1684,7 +1864,7 @@ void main() {
         store.entries.single.entry.date,
         DateTime(now.year, now.month - 1, 15),
       );
-      expect(store.entries.single.createdAt.day, now.day);
+      expect(store.entries.single.createdAt!.day, now.day);
     },
   );
   testWidgets(
@@ -1746,4 +1926,215 @@ void main() {
       expect(store.entries, hasLength(1));
     },
   );
+
+  Future<FakeStore> openSaved(WidgetTester tester, {bool form = true}) async {
+    final store = FakeStore()
+      ..entries.add(
+        SavedEntry(
+          id: 7,
+          createdAt: DateTime.utc(2026, 11, 20, 9, 30),
+          entry: Entry(
+            date: DateTime(2026, 11, 20),
+            mood: 4,
+            energy: 6,
+            anxiety: 2,
+            focus: 5,
+            aggression: 0,
+            sleepMinutes: 437,
+            note: 'synthetic note',
+          ),
+        ),
+      );
+    await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mood  4'));
+    await tester.pumpAndSettle();
+    expect(find.byType(EntryDetail), findsOneWidget);
+    if (!form) return store;
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit entry'), findsOneWidget);
+    return store;
+  }
+
+  testWidgets('historical missing scores and long sleep survive note edits', (
+    tester,
+  ) async {
+    const raw = '2020-04-05 12:30 "un-zoned"';
+    final store = FakeStore()
+      ..entries.add(SavedEntry(
+        id: 8,
+        createdAt: null,
+        historicalCreatedAt: raw,
+        entry: Entry(
+          date: DateTime(2020, 4, 5),
+          mood: 4,
+          energy: null,
+          anxiety: null,
+          sleepMinutes: 1502,
+          note: 'historical note',
+        ),
+      ));
+    await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(raw), findsOneWidget);
+    expect(badge('Energy', '—'), findsOneWidget);
+    expect(badge('Anxiety', '—'), findsOneWidget);
+    expect(badge('Sleep', '25 h 2 min'), findsOneWidget);
+    await tester.tap(find.text('historical note'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(raw), findsOneWidget);
+    expect(find.text('Energy: —'), findsOneWidget);
+    expect(find.text('Anxiety: —'), findsOneWidget);
+    expect(find.text('Sleep: 25 h 2 min'), findsOneWidget);
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    final scroll = find.descendant(
+      of: find.byType(Form), matching: find.byType(Scrollable)).first;
+    await tester.scrollUntilVisible(entryField('Note'), 200, scrollable: scroll);
+    await tester.enterText(entryField('Note'), 'changed historical note');
+    await tapSave(tester, 'Save changes');
+    await tester.pumpAndSettle();
+    expect(store.updated!.entry.energy, isNull);
+    expect(store.updated!.entry.anxiety, isNull);
+    expect(store.updated!.entry.sleepMinutes, 1502);
+    expect(store.updated!.historicalCreatedAt, raw);
+    expect(find.text('changed historical note'), findsOneWidget);
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    final hours = find.widgetWithText(TextFormField, 'Hours');
+    final minutes = find.widgetWithText(TextFormField, 'Minutes');
+    await tester.scrollUntilVisible(hours, 200, scrollable: scroll);
+    await tester.enterText(hours, '26');
+    await tapSave(tester, 'Save changes');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('24'), findsWidgets);
+    expect(store.updated!.entry.sleepMinutes, 1502);
+    await tester.enterText(hours, '');
+    await tester.enterText(minutes, '');
+    await tapSave(tester, 'Save changes');
+    await tester.pumpAndSettle();
+    expect(store.updated!.entry.sleepMinutes, isNull);
+    expect(store.updated!.entry.energy, isNull);
+  });
+
+  testWidgets('edit saves only changed fields, keeping id and creation time', (
+    tester,
+  ) async {
+    final store = await openSaved(tester);
+    expect(
+      tester
+          .widget<TextFormField>(find.widgetWithText(TextFormField, 'Minutes'))
+          .controller!
+          .text,
+      '17',
+    );
+    await tester.enterText(entryField('Mood (0–10)'), '9');
+    await tapSave(tester, 'Save changes');
+    await tester.pumpAndSettle();
+    final saved = store.updated!;
+    expect(saved.id, 7);
+    expect(saved.createdAt, DateTime.utc(2026, 11, 20, 9, 30));
+    expect(saved.entry.mood, 9);
+    expect(saved.entry.energy, 6);
+    expect(saved.entry.focus, 5);
+    expect(saved.entry.aggression, 0);
+    expect(saved.entry.sleepMinutes, 437);
+    expect(saved.entry.note, 'synthetic note');
+    expect(find.byType(EntryDetail), findsOneWidget);
+    expect(find.text('Mood: 9'), findsOneWidget);
+    expect(store.entries, hasLength(1));
+  });
+
+  testWidgets('clearing an optional field stores absence, not zero', (
+    tester,
+  ) async {
+    final store = await openSaved(tester);
+    final aggression = entryField('Aggression (0–10)');
+    await tester.scrollUntilVisible(
+      aggression,
+      200,
+      scrollable: find
+          .descendant(of: find.byType(Form), matching: find.byType(Scrollable))
+          .first,
+    );
+    await tester.enterText(aggression, '');
+    for (final label in ['Hours', 'Minutes']) {
+      await tester.enterText(find.widgetWithText(TextFormField, label), '');
+    }
+    await tapSave(tester, 'Save changes');
+    await tester.pumpAndSettle();
+    expect(store.updated!.entry.aggression, isNull);
+    expect(store.updated!.entry.sleepMinutes, isNull);
+    expect(find.text('Aggression: —'), findsOneWidget);
+    expect(find.text('Sleep: —'), findsOneWidget);
+  });
+
+  testWidgets('returning from detail does not reload the history', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final store = await openSaved(tester, form: false);
+    final readsBefore = store.pageReads;
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(store.pageReads, readsBefore);
+    await tester.tap(find.text('Mood  4'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    await tester.enterText(entryField('Mood (0–10)'), '7');
+    await tapSave(tester, 'Save changes');
+    await tester.pumpAndSettle();
+    expect(store.pageReads, greaterThan(readsBefore));
+    semantics.dispose();
+  });
+
+  testWidgets('untouched edit form leaves without a discard prompt', (
+    tester,
+  ) async {
+    final store = await openSaved(tester);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Discard this entry?'), findsNothing);
+    expect(store.updated, isNull);
+    expect(find.byType(EntryDetail), findsOneWidget);
+  });
+
+  testWidgets('edit action is a labelled 48 dp target', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await openSaved(tester, form: false);
+    final edit = find.widgetWithText(TextButton, 'Edit');
+    final size = tester.getSize(edit);
+    expect(size.width, greaterThanOrEqualTo(48), reason: '$size');
+    expect(size.height, greaterThanOrEqualTo(48), reason: '$size');
+    final data = tester.getSemantics(edit);
+    expect('${data.label} ${data.tooltip}', contains('Edit entry'));
+    semantics.dispose();
+  });
+
+  testWidgets('failed edit keeps input, does not close and does not write', (
+    tester,
+  ) async {
+    final store = await openSaved(tester);
+    store.failUpdate = true;
+    await tester.enterText(entryField('Mood (0–10)'), '8');
+    await tapSave(tester, 'Save changes');
+    await tester.pumpAndSettle();
+    expect(store.updated, isNull);
+    expect(
+      store.entries.single.entry.mood,
+      4,
+      reason: 'failed update must not touch stored data',
+    );
+    expect(find.text('Edit entry'), findsOneWidget);
+    expect(
+      tester.widget<TextFormField>(entryField('Mood (0–10)')).controller!.text,
+      '8',
+    );
+    expect(
+      find.text('Could not save. Your input is still here. Please try again.'),
+      findsOneWidget,
+    );
+  });
 }

@@ -8,7 +8,8 @@ import 'package:goodmood_mobile/reminders/reminder_settings.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   late bool available;
   late bool failRead;
   late bool failWrite;
@@ -22,7 +23,9 @@ void main() {
     slots = List.generate(4, (_) => {'enabled': false, 'minute': null});
     writes = [];
     messenger.setMockMethodCallHandler(reminderChannel, (call) async {
-      if (call.method == 'read' && failRead) throw PlatformException(code: 'read');
+      if (call.method == 'read' && failRead) {
+        throw PlatformException(code: 'read');
+      }
       if (call.method == 'write') {
         if (failWrite) throw PlatformException(code: 'write');
         final args = Map<Object?, Object?>.from(call.arguments as Map);
@@ -39,17 +42,24 @@ void main() {
 
   tearDown(() => messenger.setMockMethodCallHandler(reminderChannel, null));
 
-  Future<void> pumpSettings(WidgetTester tester, {Locale locale = const Locale('en')}) async {
-    await tester.pumpWidget(MaterialApp(
-      locale: locale,
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: false),
-        child: child!,
+  Future<void> pumpSettings(
+    WidgetTester tester, {
+    Locale locale = const Locale('en'),
+  }) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: locale,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: false),
+          child: child!,
+        ),
+        home: const Scaffold(
+          body: SingleChildScrollView(child: ReminderSettings()),
+        ),
       ),
-      home: const Scaffold(body: SingleChildScrollView(child: ReminderSettings())),
-    ));
+    );
     await tester.pumpAndSettle();
   }
 
@@ -58,11 +68,15 @@ void main() {
     final localizations = MaterialLocalizations.of(tester.element(dialog));
     return find.descendant(
       of: dialog,
-      matching: find.text(cancel ? localizations.cancelButtonLabel : localizations.okButtonLabel),
+      matching: find.text(
+        cancel ? localizations.cancelButtonLabel : localizations.okButtonLabel,
+      ),
     );
   }
 
-  testWidgets('first enable chooses time; cancellation changes nothing', (tester) async {
+  testWidgets('first enable chooses time; cancellation changes nothing', (
+    tester,
+  ) async {
     await pumpSettings(tester);
     expect(find.byType(Switch), findsNWidgets(4));
     expect(tester.widget<Switch>(find.byType(Switch).first).value, isFalse);
@@ -84,11 +98,16 @@ void main() {
     expect(tester.widget<Switch>(find.byType(Switch).at(1)).value, isFalse);
   });
 
-  testWidgets('denial stays disabled and resume refreshes availability', (tester) async {
+  testWidgets('denial stays disabled and resume refreshes availability', (
+    tester,
+  ) async {
     available = false;
     slots[1]['minute'] = 780;
     await pumpSettings(tester);
-    expect(find.textContaining('Notifications are unavailable'), findsOneWidget);
+    expect(
+      find.textContaining('Notifications are unavailable'),
+      findsOneWidget,
+    );
     await tester.tap(find.byType(Switch).at(1));
     await tester.pumpAndSettle();
     expect(writes.single, {'slot': 1, 'enabled': true, 'minute': 780});
@@ -99,7 +118,9 @@ void main() {
     expect(find.textContaining('Notifications are unavailable'), findsNothing);
   });
 
-  testWidgets('read and write errors are visible and retry restores state', (tester) async {
+  testWidgets('read and write errors are visible and retry restores state', (
+    tester,
+  ) async {
     failRead = true;
     await pumpSettings(tester);
     expect(find.textContaining('Could not load or change'), findsOneWidget);
@@ -116,7 +137,9 @@ void main() {
     expect(tester.widget<Switch>(find.byType(Switch).first).value, isFalse);
   });
 
-  testWidgets('time can be set independently and Russian strings are shown', (tester) async {
+  testWidgets('time can be set independently and Russian strings are shown', (
+    tester,
+  ) async {
     await pumpSettings(tester, locale: const Locale('ru'));
     expect(find.text('Напоминания'), findsOneWidget);
     expect(find.text('Утро'), findsOneWidget);
@@ -152,35 +175,53 @@ void main() {
     expect(slots[0], {'enabled': true, 'minute': 540});
   });
 
-  testWidgets('Russian picker accepts 24-hour input when system uses 12 hours', (tester) async {
-    await pumpSettings(tester, locale: const Locale('ru'));
-    await tester.tap(find.text('Выбрать время').first);
-    await tester.pumpAndSettle();
-    final dialog = find.byType(TimePickerDialog);
-    final localizations = MaterialLocalizations.of(tester.element(dialog));
-    await tester.tap(find.byTooltip(localizations.inputTimeModeButtonLabel));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).at(0), '15');
-    await tester.enterText(find.byType(TextField).at(1), '23');
-    await tester.tap(pickerButton(tester, cancel: false));
-    await tester.pumpAndSettle();
-    expect(writes.single, {'slot': 0, 'enabled': false, 'minute': 923});
-    expect(find.text('15:23'), findsOneWidget);
-  });
+  testWidgets(
+    'Russian picker accepts 24-hour input when system uses 12 hours',
+    (tester) async {
+      await pumpSettings(tester, locale: const Locale('ru'));
+      await tester.tap(find.text('Выбрать время').first);
+      await tester.pumpAndSettle();
+      final dialog = find.byType(TimePickerDialog);
+      final localizations = MaterialLocalizations.of(tester.element(dialog));
+      await tester.tap(find.byTooltip(localizations.inputTimeModeButtonLabel));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).at(0), '15');
+      await tester.enterText(find.byType(TextField).at(1), '23');
+      await tester.tap(pickerButton(tester, cancel: false));
+      await tester.pumpAndSettle();
+      expect(writes.single, {'slot': 0, 'enabled': false, 'minute': 923});
+      expect(find.text('15:23'), findsOneWidget);
+    },
+  );
 
   test('invalid platform snapshots are rejected', () {
-    expect(() => ReminderSnapshot.fromPlatform({'available': true, 'slots': []}), throwsFormatException);
-    expect(() => ReminderSnapshot.fromPlatform({'available': true, 'slots': [
-      {'enabled': false, 'minute': null},
-      {'enabled': false, 'minute': null},
-      {'enabled': false, 'minute': null},
-    ]}), throwsFormatException);
-    expect(() => ReminderSnapshot.fromPlatform({'available': true, 'slots': [
-      {'enabled': true, 'minute': null},
-      {'enabled': false, 'minute': null},
-      {'enabled': false, 'minute': null},
-      {'enabled': false, 'minute': 1440},
-    ]}), throwsFormatException);
+    expect(
+      () => ReminderSnapshot.fromPlatform({'available': true, 'slots': []}),
+      throwsFormatException,
+    );
+    expect(
+      () => ReminderSnapshot.fromPlatform({
+        'available': true,
+        'slots': [
+          {'enabled': false, 'minute': null},
+          {'enabled': false, 'minute': null},
+          {'enabled': false, 'minute': null},
+        ],
+      }),
+      throwsFormatException,
+    );
+    expect(
+      () => ReminderSnapshot.fromPlatform({
+        'available': true,
+        'slots': [
+          {'enabled': true, 'minute': null},
+          {'enabled': false, 'minute': null},
+          {'enabled': false, 'minute': null},
+          {'enabled': false, 'minute': 1440},
+        ],
+      }),
+      throwsFormatException,
+    );
   });
 
   test('launch accepts only the two known actions or null', () async {
