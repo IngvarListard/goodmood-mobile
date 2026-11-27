@@ -1,6 +1,6 @@
 # Настройка GoodMood Mobile
 
-Это только сгенерированный Flutter-шаблон, не готовое приложение. Dart-пакет: `goodmood_mobile`; Android application ID / namespace и iOS bundle ID приложения: `dev.goodmood.app`; отображаемое имя: GoodMood.
+Продуктовое приложение GoodMood Mobile: локальный офлайн-дневник (см. [README](README.md)). Dart-пакет: `goodmood_mobile`; Android application ID / namespace и iOS bundle ID приложения: `dev.goodmood.app`; отображаемое имя: GoodMood. Требования и план — [OpenSpec](openspec/README.md), проверенный статус — [verification.md](openspec/verification.md).
 
 ## Проверки
 
@@ -33,7 +33,7 @@ npm run spec:validate
 
 Шаблон использует Gradle 9.5.0 и Android Gradle Plugin 9.3.1; значения Flutter по умолчанию для этого SDK: compile/target SDK 36, min SDK 24 и NDK 28.2.13676358. Android SDK, platform-tools, emulator и образ API 36 установлены; необходимые лицензии приняты с разрешения пользователя.
 
-`flutter build apk --debug` прошёл с JDK 25; APK установлен и запущен на AVD `goodmood_api36`. Проверена установка и запуск стандартного шаблона, а не функциональность GoodMood или визуальный интерфейс. Продуктовое сохранение ещё не реализовано. Не менять системные настройки и не принимать дополнительные лицензии без согласования.
+`flutter build apk --debug` прошёл с JDK 25; APK установлен и запущен на AVD `goodmood_api36`. Тогда проверялась установка и запуск стандартного шаблона, а не функциональность GoodMood; продуктового сохранения ещё не было. Текущий статус реализации и проверок — [verification.md](openspec/verification.md). Не менять системные настройки и не принимать дополнительные лицензии без согласования.
 
 ## iOS
 
@@ -49,4 +49,4 @@ iOS-конфигурация изменена только в исходных �
 
 `.flutter-version` закрепляет Flutter 3.50.0 (Dart входит в SDK); GitHub Actions использует тот же файл. Основной workflow проверяет формат, analyze, тесты и OpenSpec. Android debug build запускается только вручную через workflow_dispatch: hosted runner может потребовать установки Android-компонентов и принятия лицензий; это не выполнялось локально в рамках настройки. Сборка и CI в GitHub пока не проверены. Никаких публикаций, подписей, секретов или загрузки артефактов.
 
-Устройство не устанавливать и лицензии не принимать без согласования. При наличии доступного Android: `flutter devices`, затем `flutter test integration_test/app_smoke_test.dart -d <android-device-id>`. Тест проверяет запуск шаблона, не SQLite, перезапуск или продукт. UI/widget, документация и поведение хранения на устройстве требуют отдельных проверок.
+Устройство не устанавливать и лицензии не принимать без согласования. При наличии доступного Android: `flutter devices`, затем `flutter test integration_test/app_smoke_test.dart -d <android-device-id>` (создание записи через UI и чтение из SQLite) и `integration_test/entry_repository_test.dart` (миграции, корзина, архив, бэкап). Полный перезапуск процесса офлайн — `integration_test/app_restart_test.dart` в две фазы с `--dart-define=restartPhase=seed|read` и `--no-uninstall` между ними; подробности и ограничения — [verification.md](openspec/verification.md). Реальное устройство, iOS и CI в GitHub этим не проверяются.
