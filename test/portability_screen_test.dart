@@ -61,12 +61,13 @@ void main() {
   setUp(() { repository = _Repository(); });
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
-  Future<void> showScreen(WidgetTester tester) async {
+  Future<void> showScreen(WidgetTester tester, {Locale locale = const Locale('en'), Brightness brightness = Brightness.light}) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpWidget(MaterialApp(
-      locale: const Locale('en'),
+      locale: locale,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
+      theme: ThemeData(brightness: brightness, useMaterial3: true),
       home: PortabilityScreen(repository: repository),
     ));
     await tester.pumpAndSettle();
@@ -93,6 +94,32 @@ void main() {
 
   Map<String, Object?> document(Map<String, Object?> values, [Map<String, Object?> links = const {}]) =>
     {'version': 1, 'values': values, 'links': links};
+
+  for (final locale in [const Locale('en'), const Locale('ru')]) {
+    for (final brightness in Brightness.values) {
+      testWidgets('360dp $locale $brightness renders data and archive', (tester) async {
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'authorizeArchive') return true;
+          return null;
+        });
+        await showScreen(tester, locale: locale, brightness: brightness);
+        final ru = locale.languageCode == 'ru';
+        expect(find.text(ru ? 'Данные' : 'Data'), findsOneWidget);
+        await tester.tap(find.text(ru ? 'Архив' : 'Archive'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(ru ? 'Открыть архив' : 'Unlock archive'));
+        await tester.pumpAndSettle();
+        await tester.drag(find.byType(ListView), const Offset(0, -300));
+        await tester.pumpAndSettle();
+        expect(find.text(ru ? 'Периоды состояния' : 'State periods'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
 
   testWidgets('denied authentication keeps the archive locked', (tester) async {
     messenger.setMockMethodCallHandler(channel, (call) async {

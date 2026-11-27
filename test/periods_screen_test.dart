@@ -106,6 +106,41 @@ Widget _app(Widget child, {Locale locale = const Locale('en')}) => MaterialApp(
 );
 
 void main() {
+  for (final locale in [const Locale('en'), const Locale('ru')]) {
+    for (final brightness in Brightness.values) {
+      testWidgets('360dp $locale $brightness renders periods', (tester) async {
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final store = _Periods()
+          ..items.add(
+            StatePeriod(
+              id: 1,
+              start: DateTime(2025, 1, 1),
+              end: null,
+              label: StateLabel.low,
+            ),
+          );
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: locale,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            theme: ThemeData(brightness: brightness, useMaterial3: true),
+            home: PeriodsScreen(store: store),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text(locale.languageCode == 'ru' ? 'Периоды' : 'Periods'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
   testWidgets('periods share a clipped strip', (tester) async {
     final days = [for (var i = 1; i <= 7; i++) DateTime(2025, 1, i)];
     await tester.pumpWidget(

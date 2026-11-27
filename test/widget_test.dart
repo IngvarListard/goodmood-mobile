@@ -968,6 +968,40 @@ void main() {
     expect(find.text('synthetic trash entry'), findsOneWidget);
   });
 
+  for (final locale in [const Locale('en'), const Locale('ru')]) {
+    for (final brightness in Brightness.values) {
+      testWidgets('360dp $locale $brightness renders summary and trash', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.localesTestValue = [locale];
+        tester.platformDispatcher.platformBrightnessTestValue = brightness;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+        addTearDown(
+          tester.platformDispatcher.clearPlatformBrightnessTestValue,
+        );
+        final ru = locale.languageCode == 'ru';
+        final store = FakeStore()..summaryHasData = true;
+        await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+        await tester.pumpAndSettle();
+        expect(find.text(ru ? 'Записей пока нет.' : 'No entries yet.'), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('summary-preview-chart')));
+        await tester.pumpAndSettle();
+        expect(find.text(ru ? 'Сводка' : 'Summary'), findsWidgets);
+        expect(find.byType(SummaryScreen), findsOneWidget);
+        Navigator.of(tester.element(find.byType(SummaryScreen))).pop();
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(ru ? 'Корзина' : 'Trash'));
+        await tester.pumpAndSettle();
+        expect(find.text(ru ? 'Корзина пуста.' : 'Trash is empty.'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
   testWidgets('empty history, explicit core, save and full literal detail', (
     tester,
   ) async {
