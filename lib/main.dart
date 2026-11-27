@@ -18,6 +18,7 @@ import 'insights/insight_repository.dart';
 import 'insights/insights_screen.dart';
 import 'l10n/app_localizations.dart';
 import 'preferences/preferences_store.dart';
+import 'portability/portability_screen.dart';
 import 'reminders/reminder_channel.dart';
 import 'reminders/reminder_settings.dart';
 
@@ -45,6 +46,7 @@ class _GoodMoodAppState extends State<GoodMoodApp> {
   late final PreferencesStore? store =
       widget.preferencesStore ??
       (widget.openStore == null ? const SqlitePreferencesStore() : null);
+  late final Future<void> _initialPreferencesRead;
   AppPreferences preferences = const AppPreferences();
   bool loading = true;
   bool readError = false;
@@ -55,16 +57,10 @@ class _GoodMoodAppState extends State<GoodMoodApp> {
   late final routeObserver = _RootRouteObserver(_openReminder);
   String? pendingReminder;
   int reminderGeneration = 0;
-  bool get remindersEnabled => !kIsWeb && widget.openStore == null && defaultTargetPlatform == TargetPlatform.android;
-
-  Future<void> _syncLanguage() async {
-    if (!remindersEnabled) return;
-    try {
-      await reminderChannel.invokeMethod<void>('setLanguage', {'language': switch (preferences.language) {
-        AppLanguage.system => 'system', AppLanguage.russian => 'ru', AppLanguage.english => 'en',
-      }});
-    } catch (_) {}
-  }
+  bool get remindersEnabled =>
+      !kIsWeb &&
+      widget.openStore == null &&
+      defaultTargetPlatform == TargetPlatform.android;
 
   Future<void> _takeReminder() async {
     try {
@@ -80,7 +76,8 @@ class _GoodMoodAppState extends State<GoodMoodApp> {
   void _openReminder() {
     final launch = pendingReminder;
     if (launch == null || !mounted) return;
-    if (launch == 'diary' && routeObserver.current?.settings.name == '/new-entry') {
+    if (launch == 'diary' &&
+        routeObserver.current?.settings.name == '/new-entry') {
       pendingReminder = null;
       return;
     }
@@ -98,16 +95,20 @@ class _GoodMoodAppState extends State<GoodMoodApp> {
     } else if (history.selectedTab == 0) {
       final generation = reminderGeneration;
       final routeVersion = routeObserver.version;
-      history._openReminderInsight(() => mounted &&
-          generation == reminderGeneration && routeVersion == routeObserver.version &&
-          navigatorKey.currentState?.canPop() == false);
+      history._openReminderInsight(
+        () =>
+            mounted &&
+            generation == reminderGeneration &&
+            routeVersion == routeObserver.version &&
+            navigatorKey.currentState?.canPop() == false,
+      );
     }
   }
 
   @override
   void initState() {
     super.initState();
-    _read();
+    _initialPreferencesRead = _read();
     if (remindersEnabled) {
       reminderChannel.setMethodCallHandler((call) async {
         if (call.method == 'reminderOpened') await _takeReminder();
@@ -123,7 +124,9 @@ class _GoodMoodAppState extends State<GoodMoodApp> {
     });
     try {
       final value = await store?.read() ?? const AppPreferences();
-      if (mounted) { setState(() => preferences = value); _syncLanguage(); }
+      if (mounted) {
+        setState(() => preferences = value);
+      }
     } catch (_) {
       if (mounted) setState(() => readError = true);
     } finally {
@@ -139,19 +142,26 @@ class _GoodMoodAppState extends State<GoodMoodApp> {
     });
     try {
       await store?.write(value);
-      if (mounted) { setState(() => preferences = value); _syncLanguage(); }
+      if (mounted) {
+        setState(() => preferences = value);
+      }
     } catch (_) {
       if (mounted) setState(() => failedWrite = value);
     } finally {
       if (mounted) setState(() => saving = false);
     }
   }
+
   @override
   void dispose() {
     if (remindersEnabled) reminderChannel.setMethodCallHandler(null);
     super.dispose();
   }
 
+  Future<EntryStore> _openDiary() async {
+    await _initialPreferencesRead;
+    return EntryRepository.open();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -184,15 +194,19 @@ class _GoodMoodAppState extends State<GoodMoodApp> {
         },
         home: HistoryScreen(
           key: historyKey,
-          openStore: widget.openStore ?? EntryRepository.open,
+          openStore: widget.openStore ?? _openDiary,
           insightStore: widget.insightStore,
-          insightDismissalStore: widget.insightDismissalStore ??
-              (widget.openStore == null ? const SqliteInsightDismissalStore() : null),
+          insightDismissalStore:
+              widget.insightDismissalStore ??
+              (widget.openStore == null
+                  ? const SqliteInsightDismissalStore()
+                  : null),
         ),
       ),
     );
   }
 }
+
 class _RootRouteObserver extends NavigatorObserver {
   _RootRouteObserver(this.onRoot);
   final VoidCallback onRoot;
@@ -204,18 +218,21 @@ class _RootRouteObserver extends NavigatorObserver {
     current = route;
     version++;
   }
+
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
     super.didRemove(route, previousRoute);
     version++;
     if (current == route) current = previousRoute;
   }
+
   @override
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
     super.didReplace(newRoute: newRoute, oldRoute: oldRoute);
     version++;
     if (current == oldRoute) current = newRoute;
   }
+
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
     super.didPop(route, previousRoute);
@@ -224,7 +241,6 @@ class _RootRouteObserver extends NavigatorObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) => onRoot());
   }
 }
-
 
 class _PreferencesScope extends InheritedWidget {
   const _PreferencesScope({required this.state, required super.child});
@@ -242,7 +258,8 @@ class _SettingsButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (_PreferencesScope.maybeOf(context) == null) {
+    final state = _PreferencesScope.maybeOf(context);
+    if (state == null) {
       return const SizedBox.shrink();
     }
     return IconButton(
@@ -253,16 +270,24 @@ class _SettingsButton extends StatelessWidget {
       ),
       tooltip: AppLocalizations.of(context)!.settings,
       icon: const Icon(Icons.settings_outlined),
-      onPressed: () => Navigator.of(
-        context,
-      ).push<void>(MaterialPageRoute(builder: (_) => const _SettingsScreen())),
+      onPressed: () {
+        final store = state.historyKey.currentState?.store;
+        Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => _SettingsScreen(
+              repository: store is EntryRepository ? store : null,
+            ),
+          ),
+        );
+      },
     );
   }
 }
 
 class _SettingsScreen extends StatelessWidget {
-  const _SettingsScreen({this.root = false});
+  const _SettingsScreen({this.root = false, this.repository});
   final bool root;
+  final EntryRepository? repository;
 
   @override
   Widget build(BuildContext context) {
@@ -355,7 +380,29 @@ class _SettingsScreen extends StatelessWidget {
                         ],
                       ),
                     ),
-                    if (root && state.remindersEnabled) const ReminderSettings(),
+                    if (root && state.remindersEnabled)
+                      const ReminderSettings(),
+                    if (state.remindersEnabled && repository != null) ...[
+                      const Divider(),
+                      ListTile(
+                        title: Text(l.portabilityData),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: state.saving ? null : () async {
+                          final changed = await Navigator.of(context).push<bool>(
+                            MaterialPageRoute(
+                              builder: (_) => PortabilityScreen(
+                                repository: repository!,
+                                backupEnabled: root,
+                              ),
+                            ),
+                          );
+                          if (changed == true && state.mounted) {
+                            await state._read();
+                            await state.historyKey.currentState?._reloadData();
+                          }
+                        },
+                      ),
+                    ],
                     if (state.saving)
                       const Center(child: CircularProgressIndicator()),
                     if (state.failedWrite != null) ...[
@@ -516,6 +563,7 @@ class _HistoryScreenState extends State<HistoryScreen>
   bool cleanupError = false;
   final cleanupVersion = ValueNotifier<int>(0);
   final entryChanges = ValueNotifier<int>(0);
+  int dataVersion = 0;
   Future<HistorySummary>? summary;
   int selectedTab = 0;
   SavedInsight? matchedInsight;
@@ -528,56 +576,91 @@ class _HistoryScreenState extends State<HistoryScreen>
   void _scheduleDayChange() {
     dayTimer?.cancel();
     final now = DateTime.now();
-    dayTimer = Timer(DateTime(now.year, now.month, now.day + 1).difference(now), () {
-      matchDay = DateUtils.dateOnly(DateTime.now());
-      _refreshMatch();
-      _scheduleDayChange();
-    });
+    dayTimer = Timer(
+      DateTime(now.year, now.month, now.day + 1).difference(now),
+      () {
+        matchDay = DateUtils.dateOnly(DateTime.now());
+        _refreshMatch();
+        _scheduleDayChange();
+      },
+    );
   }
 
   Future<void> _refreshMatch() async {
     final current = store;
-    final insights = widget.insightStore ?? (current is InsightStore ? current as InsightStore : null);
+    final insights =
+        widget.insightStore ??
+        (current is InsightStore ? current as InsightStore : null);
     final generation = ++matchGeneration;
     if (mounted) setState(() => matchedInsight = null);
     if (current == null || insights == null || widget.readOnly) return;
     final today = DateUtils.dateOnly(DateTime.now());
     try {
-      final hidden = await widget.insightDismissalStore?.isHidden(today) ?? false;
-      if (!mounted || generation != matchGeneration || today != DateUtils.dateOnly(DateTime.now())) return;
+      final hidden =
+          await widget.insightDismissalStore?.isHidden(today) ?? false;
+      if (!mounted ||
+          generation != matchGeneration ||
+          today != DateUtils.dateOnly(DateTime.now())) {
+        return;
+      }
       setState(() => dismissalError = false);
       if (hidden) return;
     } catch (_) {
-      if (mounted && generation == matchGeneration) setState(() => dismissalError = true);
+      if (mounted && generation == matchGeneration) {
+        setState(() => dismissalError = true);
+      }
       return;
     }
     try {
       final match = await _findMatch(current, insights, today);
-      if (mounted && generation == matchGeneration && today == DateUtils.dateOnly(DateTime.now())) {
+      if (mounted &&
+          generation == matchGeneration &&
+          today == DateUtils.dateOnly(DateTime.now())) {
         setState(() => matchedInsight = match);
       }
     } catch (_) {}
   }
 
-  Future<SavedInsight?> _findMatch(EntryStore current, InsightStore insights, DateTime today) async {
+  Future<SavedInsight?> _findMatch(
+    EntryStore current,
+    InsightStore insights,
+    DateTime today,
+  ) async {
     if (current is EntryRepository && identical(current, insights)) {
       return current.readMatchingInsight(today);
     }
     final page = await current.readPage();
-    final latest = page.isNotEmpty && DateUtils.isSameDay(page.first.entry.date, today) ? page.first : null;
+    final latest =
+        page.isNotEmpty && DateUtils.isSameDay(page.first.entry.date, today)
+        ? page.first
+        : null;
     final label = latest?.entry.stateLabel;
-    final period = current is PeriodStore ? await (current as PeriodStore).readCurrentPeriod() : null;
-    final periodLabel = period != null && !DateUtils.dateOnly(period.start).isAfter(today) && period.end == null ? period.label : null;
+    final period = current is PeriodStore
+        ? await (current as PeriodStore).readCurrentPeriod()
+        : null;
+    final periodLabel =
+        period != null &&
+            !DateUtils.dateOnly(period.start).isAfter(today) &&
+            period.end == null
+        ? period.label
+        : null;
     SavedInsight? match;
     var bestRank = 0;
     for (final item in await insights.readInsights()) {
       final entryMatch = label != null && item.draft.stateLabel == label;
-      final periodMatch = periodLabel != null && item.draft.periodLabel == periodLabel;
-      final rank = entryMatch && periodMatch ? 3
-          : periodMatch && item.draft.stateLabel == null ? 2
-          : entryMatch && item.draft.periodLabel == null ? 1 : 0;
+      final periodMatch =
+          periodLabel != null && item.draft.periodLabel == periodLabel;
+      final rank = entryMatch && periodMatch
+          ? 3
+          : periodMatch && item.draft.stateLabel == null
+          ? 2
+          : entryMatch && item.draft.periodLabel == null
+          ? 1
+          : 0;
       if (rank == 0 || rank < bestRank) continue;
-      if (rank > bestRank || match == null || item.updatedAt.isAfter(match.updatedAt) ||
+      if (rank > bestRank ||
+          match == null ||
+          item.updatedAt.isAfter(match.updatedAt) ||
           (item.updatedAt == match.updatedAt && item.id > match.id)) {
         match = item;
         bestRank = rank;
@@ -588,18 +671,31 @@ class _HistoryScreenState extends State<HistoryScreen>
 
   Future<void> _openReminderInsight(bool Function() routeUnchanged) async {
     final current = store;
-    final insights = widget.insightStore ?? (current is InsightStore ? current as InsightStore : null);
+    final insights =
+        widget.insightStore ??
+        (current is InsightStore ? current as InsightStore : null);
     final dismissal = widget.insightDismissalStore;
-    if (current == null || insights == null || dismissal == null || widget.readOnly || dismissalBusy) return;
+    if (current == null ||
+        insights == null ||
+        dismissal == null ||
+        widget.readOnly ||
+        dismissalBusy) {
+      return;
+    }
     final today = DateUtils.dateOnly(DateTime.now());
     final generation = matchGeneration;
     final tab = tabGeneration;
     try {
       if (await dismissal.isHidden(today)) return;
       final match = await _findMatch(current, insights, today);
-      if (!mounted || match == null || generation != matchGeneration ||
-          tab != tabGeneration || selectedTab != 0 || dismissalBusy ||
-          today != DateUtils.dateOnly(DateTime.now()) || !routeUnchanged()) {
+      if (!mounted ||
+          match == null ||
+          generation != matchGeneration ||
+          tab != tabGeneration ||
+          selectedTab != 0 ||
+          dismissalBusy ||
+          today != DateUtils.dateOnly(DateTime.now()) ||
+          !routeUnchanged()) {
         return;
       }
       await _openInsight(match);
@@ -610,7 +706,10 @@ class _HistoryScreenState extends State<HistoryScreen>
     final dismissal = widget.insightDismissalStore;
     if (dismissal == null || dismissalBusy) return;
     final day = DateUtils.dateOnly(DateTime.now());
-    setState(() { dismissalBusy = true; dismissalError = false; });
+    setState(() {
+      dismissalBusy = true;
+      dismissalError = false;
+    });
     try {
       await dismissal.hide(day);
       if (!mounted) return;
@@ -631,7 +730,10 @@ class _HistoryScreenState extends State<HistoryScreen>
   Future<void> _undoHide(DateTime day) async {
     final dismissal = widget.insightDismissalStore;
     if (dismissal == null || dismissalBusy) return;
-    setState(() { dismissalBusy = true; dismissalError = false; });
+    setState(() {
+      dismissalBusy = true;
+      dismissalError = false;
+    });
     try {
       await dismissal.unhide(day);
       if (mounted) {
@@ -652,13 +754,28 @@ class _HistoryScreenState extends State<HistoryScreen>
 
   Future<void> _openInsight(SavedInsight item) async {
     final current = store;
-    final insights = widget.insightStore ?? (current is InsightStore ? current as InsightStore : null);
+    final insights =
+        widget.insightStore ??
+        (current is InsightStore ? current as InsightStore : null);
     if (current == null || insights == null) return;
-    await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => InsightDetail(
-      store: insights, entries: current, entryChanges: entryChanges, insight: item, trashed: false,
-      onChanged: _refreshMatch,
-      openEntry: (entry) => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => EntryDetail(saved: entry, store: current, onChanged: _open))),
-    )));
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => InsightDetail(
+          store: insights,
+          entries: current,
+          entryChanges: entryChanges,
+          insight: item,
+          trashed: false,
+          onChanged: _refreshMatch,
+          openEntry: (entry) => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) =>
+                  EntryDetail(saved: entry, store: current, onChanged: _open),
+            ),
+          ),
+        ),
+      ),
+    );
     if (mounted) _refreshMatch();
   }
 
@@ -679,10 +796,18 @@ class _HistoryScreenState extends State<HistoryScreen>
       cleanupTimer = Timer.periodic(const Duration(minutes: 1), (_) {
         _cleanup();
         final today = DateUtils.dateOnly(DateTime.now());
-        if (today != matchDay) { matchDay = today; _refreshMatch(); }
+        if (today != matchDay) {
+          matchDay = today;
+          _refreshMatch();
+        }
       });
     }
     _open();
+  }
+
+  Future<void> _reloadData() {
+    dataVersion++;
+    return _open();
   }
 
   Future<void> _open() async {
@@ -784,9 +909,12 @@ class _HistoryScreenState extends State<HistoryScreen>
   }
 
   Future<void> _newEntry() async {
-    final saved = await Navigator.of(
-      context,
-    ).push<bool>(MaterialPageRoute(settings: const RouteSettings(name: '/new-entry'), builder: (_) => EntryForm(store: store!)));
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        settings: const RouteSettings(name: '/new-entry'),
+        builder: (_) => EntryForm(store: store!),
+      ),
+    );
     if (saved == true && mounted) await _open();
   }
 
@@ -917,49 +1045,107 @@ class _HistoryScreenState extends State<HistoryScreen>
                         ),
                       ),
                       if (store is PeriodStore)
-                        CurrentPeriod(store: store as PeriodStore, refresh: entryChanges, onChanged: _refreshMatch),
+                        CurrentPeriod(
+                          store: store as PeriodStore,
+                          refresh: entryChanges,
+                          onChanged: _refreshMatch,
+                        ),
                       if (dismissalError)
-                        TextButton(onPressed: _refreshMatch, child: Text(l.insightDismissalError)),
+                        TextButton(
+                          onPressed: _refreshMatch,
+                          child: Text(l.insightDismissalError),
+                        ),
                       if (undoDay == DateUtils.dateOnly(DateTime.now()))
-                        Row(children: [
-                          Expanded(child: Text(l.insightHidden)),
-                          TextButton(
-                            onPressed: dismissalBusy ? null : () => _undoHide(undoDay!),
-                            child: Text(l.periodUndo),
-                          ),
-                        ]),
+                        Row(
+                          children: [
+                            Expanded(child: Text(l.insightHidden)),
+                            TextButton(
+                              onPressed: dismissalBusy
+                                  ? null
+                                  : () => _undoHide(undoDay!),
+                              child: Text(l.periodUndo),
+                            ),
+                          ],
+                        ),
                       if (matchedInsight != null)
                         Container(
                           margin: const EdgeInsets.only(top: 8, bottom: 8),
                           padding: const EdgeInsets.fromLTRB(16, 8, 8, 12),
                           decoration: BoxDecoration(
-                            color: light ? const Color(0xffdfe5ce) : colors.surfaceContainerHighest,
+                            color: light
+                                ? const Color(0xffdfe5ce)
+                                : colors.surfaceContainerHighest,
                             borderRadius: BorderRadius.circular(16),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(children: [
-                                Icon(Icons.bookmark_border, size: 22, color: diaryInk),
-                                const SizedBox(width: 8),
-                                Expanded(child: Text(l.insightFromYours, style: theme.textTheme.titleMedium?.copyWith(color: diaryInk, fontSize: 15, fontWeight: FontWeight.w700))),
-                                if (widget.insightDismissalStore != null)
-                                  PopupMenuButton<String>(
-                                    icon: Icon(Icons.more_horiz, color: diaryInk),
-                                    enabled: !dismissalBusy,
-                                    onSelected: (_) => _hideInsight(),
-                                    itemBuilder: (_) => [PopupMenuItem(value: 'hide', child: Text(l.insightHideToday))],
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.bookmark_border,
+                                    size: 22,
+                                    color: diaryInk,
                                   ),
-                              ]),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      l.insightFromYours,
+                                      style: theme.textTheme.titleMedium
+                                          ?.copyWith(
+                                            color: diaryInk,
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                  ),
+                                  if (widget.insightDismissalStore != null)
+                                    PopupMenuButton<String>(
+                                      icon: Icon(
+                                        Icons.more_horiz,
+                                        color: diaryInk,
+                                      ),
+                                      enabled: !dismissalBusy,
+                                      onSelected: (_) => _hideInsight(),
+                                      itemBuilder: (_) => [
+                                        PopupMenuItem(
+                                          value: 'hide',
+                                          child: Text(l.insightHideToday),
+                                        ),
+                                      ],
+                                    ),
+                                ],
+                              ),
                               InkWell(
                                 onTap: _openMatchedInsight,
                                 child: Padding(
                                   padding: const EdgeInsets.only(right: 8),
-                                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                    Text(matchedInsight!.draft.advice.first, style: theme.textTheme.headlineSmall?.copyWith(color: diaryInk, fontSize: 21, height: 1.08, fontWeight: FontWeight.w700)),
-                                    const SizedBox(height: 8),
-                                    Text('${l.insightOpen} →', style: theme.textTheme.titleMedium?.copyWith(color: diaryGreen, fontSize: 15, fontWeight: FontWeight.w700)),
-                                  ]),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        matchedInsight!.draft.advice.first,
+                                        style: theme.textTheme.headlineSmall
+                                            ?.copyWith(
+                                              color: diaryInk,
+                                              fontSize: 21,
+                                              height: 1.08,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        '${l.insightOpen} →',
+                                        style: theme.textTheme.titleMedium
+                                            ?.copyWith(
+                                              color: diaryGreen,
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ],
@@ -970,7 +1156,10 @@ class _HistoryScreenState extends State<HistoryScreen>
                           store: store!,
                           summary: summary!,
                           retry: _refreshSummary,
-                          onReturn: () { entryChanges.value++; _refreshMatch(); },
+                          onReturn: () {
+                            entryChanges.value++;
+                            _refreshMatch();
+                          },
                         ),
                     ],
                   ],
@@ -1110,7 +1299,8 @@ class _HistoryScreenState extends State<HistoryScreen>
     if (widget.readOnly) return _feed(context);
     final l = AppLocalizations.of(context)!;
     final currentStore = store;
-    final insights = widget.insightStore ??
+    final insights =
+        widget.insightStore ??
         (currentStore is InsightStore ? currentStore as InsightStore : null);
     return Scaffold(
       body: IndexedStack(
@@ -1119,6 +1309,7 @@ class _HistoryScreenState extends State<HistoryScreen>
           _feed(context),
           if (currentStore != null && insights != null)
             InsightsScreen(
+              key: ValueKey(dataVersion),
               store: insights,
               entries: currentStore,
               entryChanges: entryChanges,
@@ -1151,7 +1342,10 @@ class _HistoryScreenState extends State<HistoryScreen>
                       ),
               ),
             ),
-          const _SettingsScreen(root: true),
+          _SettingsScreen(
+            root: true,
+            repository: currentStore is EntryRepository ? currentStore : null,
+          ),
         ],
       ),
       bottomNavigationBar: NavigationBar(
@@ -1164,9 +1358,18 @@ class _HistoryScreenState extends State<HistoryScreen>
           }
         },
         destinations: [
-          NavigationDestination(icon: const Icon(Icons.view_agenda_outlined), label: l.feedTitle),
-          NavigationDestination(icon: const Icon(Icons.lightbulb_outline), label: l.insightsTitle),
-          NavigationDestination(icon: const Icon(Icons.settings_outlined), label: l.settings),
+          NavigationDestination(
+            icon: const Icon(Icons.view_agenda_outlined),
+            label: l.feedTitle,
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.lightbulb_outline),
+            label: l.insightsTitle,
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.settings_outlined),
+            label: l.settings,
+          ),
         ],
       ),
     );
@@ -1195,14 +1398,18 @@ class _HistoryCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final entry = saved.entry;
-    final created = saved.createdAt.toLocal();
-    final time = material.formatTimeOfDay(
-      TimeOfDay.fromDateTime(created),
-      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-    );
-    final creationDate = DateUtils.isSameDay(created, entry.date)
-        ? time
-        : '${material.formatShortDate(created)} $time';
+    final created = saved.createdAt?.toLocal();
+    final time = created == null
+        ? null
+        : material.formatTimeOfDay(
+            TimeOfDay.fromDateTime(created),
+            alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+          );
+    final creationDate = created == null
+        ? '${saved.historicalCreatedAt ?? '—'} ?'
+        : DateUtils.isSameDay(created, entry.date)
+            ? time!
+            : '${material.formatShortDate(created)} $time';
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(9),
       side: BorderSide(
@@ -1249,8 +1456,8 @@ class _HistoryCard extends StatelessWidget {
                 children: [
                   for (final (label, value, tone) in [
                     (l.mood, entry.mood.toString(), _ScoreTone.mood),
-                    (l.energy, entry.energy.toString(), _ScoreTone.energy),
-                    (l.anxiety, entry.anxiety.toString(), _ScoreTone.anxiety),
+                    (l.energy, entry.energy?.toString() ?? '—', _ScoreTone.energy),
+                    (l.anxiety, entry.anxiety?.toString() ?? '—', _ScoreTone.anxiety),
                     if (entry.focus != null)
                       (l.focus, entry.focus.toString(), _ScoreTone.focus),
                     if (entry.aggression != null)
@@ -1463,6 +1670,7 @@ class _EntryFormState extends State<EntryForm> {
   DateTime date = DateUtils.dateOnly(DateTime.now());
   StateLabel? stateLabel;
   bool dirty = false;
+  bool sleepChanged = false;
   bool saving = false;
   bool saveError = false;
   bool saveUnknown = false;
@@ -1477,8 +1685,8 @@ class _EntryFormState extends State<EntryForm> {
     date = entry.date;
     stateLabel = entry.stateLabel;
     mood.text = '${entry.mood}';
-    energy.text = '${entry.energy}';
-    anxiety.text = '${entry.anxiety}';
+    energy.text = entry.energy?.toString() ?? '';
+    anxiety.text = entry.anxiety?.toString() ?? '';
     focus.text = entry.focus?.toString() ?? '';
     aggression.text = entry.aggression?.toString() ?? '';
     final sleep = entry.sleepMinutes;
@@ -1554,8 +1762,8 @@ class _EntryFormState extends State<EntryForm> {
     final entry = Entry(
       date: date,
       mood: int.parse(mood.text),
-      energy: int.parse(energy.text),
-      anxiety: int.parse(anxiety.text),
+      energy: int.tryParse(energy.text),
+      anxiety: int.tryParse(anxiety.text),
       focus: int.tryParse(focus.text),
       aggression: int.tryParse(aggression.text),
       sleepMinutes: hasSleep
@@ -1850,6 +2058,7 @@ class _EntryFormState extends State<EntryForm> {
     }
 
     String? validateSleep(String? _) {
+      if (!sleepChanged && widget.initial != null) return null;
       final h = hours.text.isEmpty ? 0 : int.tryParse(hours.text);
       final m = minutes.text.isEmpty ? 0 : int.tryParse(minutes.text);
       if (h == null || m == null || h > 24 || m > 59 || h * 60 + m > 1440) {
@@ -1942,12 +2151,20 @@ class _EntryFormState extends State<EntryForm> {
                   ),
                   const SizedBox(height: 8),
                   score(l.mood, mood, _ScoreTone.mood, required: true),
-                  score(l.energy, energy, _ScoreTone.energy, required: true),
-                  score(l.anxiety, anxiety, _ScoreTone.anxiety, required: true),
+                  score(l.energy, energy, _ScoreTone.energy,
+                      required: widget.initial == null || widget.initial!.entry.energy != null),
+                  score(l.anxiety, anxiety, _ScoreTone.anxiety,
+                      required: widget.initial == null || widget.initial!.entry.anxiety != null),
                   const SizedBox(height: 5),
                   score(l.focus, focus, _ScoreTone.focus),
                   score(l.aggression, aggression, _ScoreTone.aggression),
-                  StateLabelField(value: stateLabel, onChanged: (value) => setState(() { stateLabel = value; dirty = true; })),
+                  StateLabelField(
+                    value: stateLabel,
+                    onChanged: (value) => setState(() {
+                      stateLabel = value;
+                      dirty = true;
+                    }),
+                  ),
                   const SizedBox(height: 10),
                   Text(l.sleep, style: theme.textTheme.titleMedium),
                   const SizedBox(height: 8),
@@ -1962,7 +2179,10 @@ class _EntryFormState extends State<EntryForm> {
                           inputFormatters: [
                             FilteringTextInputFormatter.digitsOnly,
                           ],
-                          onChanged: (_) => dirty = true,
+                          onChanged: (_) {
+                            dirty = true;
+                            sleepChanged = true;
+                          },
                           decoration: InputDecoration(
                             labelText: l.hours,
                             border: const OutlineInputBorder(),
@@ -1979,7 +2199,10 @@ class _EntryFormState extends State<EntryForm> {
                           inputFormatters: [
                             FilteringTextInputFormatter.digitsOnly,
                           ],
-                          onChanged: (_) => dirty = true,
+                          onChanged: (_) {
+                            dirty = true;
+                            sleepChanged = true;
+                          },
                           decoration: InputDecoration(
                             labelText: l.minutes,
                             border: const OutlineInputBorder(),
@@ -2174,7 +2397,7 @@ class _EntryDetailState extends State<EntryDetail> {
     final l = AppLocalizations.of(context)!;
     final material = MaterialLocalizations.of(context);
     final entry = saved.entry;
-    final created = saved.createdAt.toLocal();
+    final created = saved.createdAt?.toLocal();
     Widget line(String label, String value) => Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Text('$label: $value'),
@@ -2214,11 +2437,13 @@ class _EntryDetailState extends State<EntryDetail> {
             line(l.date, material.formatFullDate(entry.date)),
             line(
               l.added,
-              '${material.formatFullDate(created)} ${material.formatTimeOfDay(TimeOfDay.fromDateTime(created))}',
+              created == null
+                  ? '${saved.historicalCreatedAt ?? '—'} ?'
+                  : '${material.formatFullDate(created)} ${material.formatTimeOfDay(TimeOfDay.fromDateTime(created))}',
             ),
             line(l.mood, '${entry.mood}'),
-            line(l.energy, '${entry.energy}'),
-            line(l.anxiety, '${entry.anxiety}'),
+            line(l.energy, entry.energy?.toString() ?? '—'),
+            line(l.anxiety, entry.anxiety?.toString() ?? '—'),
             line(l.focus, entry.focus?.toString() ?? '—'),
             line(l.aggression, entry.aggression?.toString() ?? '—'),
             line(
