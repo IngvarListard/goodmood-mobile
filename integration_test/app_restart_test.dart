@@ -14,6 +14,12 @@ void main() {
   testWidgets('diary entry survives a full offline restart ($phase)', (
     tester,
   ) async {
+    // Без --dart-define=restartPhase тест не имеет доказательной силы: две фазы
+    // запускаются вручную, с force-stop и офлайн между ними.
+    if (phase.isEmpty) {
+      markTestSkipped('Run with --dart-define=restartPhase=seed then read.');
+      return;
+    }
     await tester.pumpWidget(const GoodMoodApp());
     await tester.pumpAndSettle();
 
