@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import '../activities/activity.dart';
+import '../activities/activity_schema.dart';
 import '../entries/entry.dart';
 import '../insights/insight_repository.dart';
 import 'legacy_payload.dart';
@@ -46,11 +48,11 @@ class MobileBackup {
     _validate();
   }
 
-  static const formatVersion = 1;
-  static const schemaVersion = 10;
+  static const formatVersion = 3;
+  static const schemaVersion = ActivitySchema.version;
   static const maxPlaintextSize = 32 * 1024 * 1024 - (8 + 1 + 32);
-  static const tableColumns = <String, List<String>>{
-    'entries': ['id', 'date', 'created_at', 'mood', 'energy', 'anxiety', 'focus', 'aggression', 'sleep_minutes', 'note', 'deleted_at', 'state_label', 'historical_created_at', 'stable_id'],
+  static const _baseTableColumns = <String, List<String>>{
+    'entries': ['id', 'date', 'created_at', 'mood', 'energy', 'anxiety', 'focus', 'aggression', 'sleep_minutes', 'note', 'deleted_at', 'state_label', 'historical_created_at', 'stable_id', 'event_minute_of_day', 'historical_event_period'],
     'entry_tombstones': ['id', 'stable_id'],
     'insights': ['id', 'context', 'category', 'advice', 'identity', 'entry_id', 'created_at', 'updated_at', 'deleted_at', 'state_label', 'period_label'],
     'state_periods': ['id', 'start_date', 'end_date', 'state_label'],
@@ -58,14 +60,26 @@ class MobileBackup {
     'reminder_settings': ['slot', 'minute', 'enabled'],
     'legacy_provenance': ['source_id', 'owner_id', 'entity_table', 'entity_key', 'local_id', 'related_entry_key', 'group_key'],
   };
+  static const tableColumns = <String, List<String>>{
+    ..._baseTableColumns,
+    'activity_groups': ['id', 'name', 'name_key', 'position'],
+    'activities': [
+      'id', 'group_id', 'name', 'name_key', 'icon_kind', 'icon_value',
+      'position', 'archived',
+    ],
+    'entry_activities': ['entry_id', 'activity_id'],
+  };
   static const _integerColumns = <String, Set<String>>{
-    'entries': {'id', 'created_at', 'mood', 'energy', 'anxiety', 'focus', 'aggression', 'sleep_minutes', 'deleted_at'},
+    'entries': {'id', 'created_at', 'mood', 'energy', 'anxiety', 'focus', 'aggression', 'sleep_minutes', 'deleted_at', 'event_minute_of_day'},
     'entry_tombstones': {'id'},
     'insights': {'id', 'entry_id', 'created_at', 'updated_at', 'deleted_at'},
     'state_periods': {'id'},
     'preferences': {'id'},
     'reminder_settings': {'slot', 'minute', 'enabled'},
     'legacy_provenance': {'owner_id', 'local_id'},
+    'activity_groups': {'id', 'position'},
+    'activities': {'id', 'group_id', 'position', 'archived'},
+    'entry_activities': {'entry_id', 'activity_id'},
   };
   static const _requiredColumns = <String, Set<String>>{
     'entries': {'id', 'date', 'mood', 'stable_id'},
@@ -75,6 +89,9 @@ class MobileBackup {
     'preferences': {'id', 'language', 'theme'},
     'reminder_settings': {'slot', 'enabled'},
     'legacy_provenance': {'source_id', 'owner_id', 'entity_table', 'entity_key'},
+    'activity_groups': {'id', 'position'},
+    'activities': {'id', 'group_id', 'icon_kind', 'icon_value', 'position', 'archived'},
+    'entry_activities': {'entry_id', 'activity_id'},
   };
 
   final Map<String, List<Map<String, Object?>>> tables;
@@ -107,27 +124,45 @@ class MobileBackup {
       final root = jsonDecode(text);
       if (root is! Map<String, dynamic> ||
           root.length != 4 ||
-          root['version'] is! int || root['version'] != formatVersion ||
-          root['schemaVersion'] is! int || root['schemaVersion'] != schemaVersion ||
+          !const {
+            (1, 10), (2, 11), (formatVersion, schemaVersion),
+          }.contains((root['version'], root['schemaVersion'])) ||
+          root['version'] is! int || root['schemaVersion'] is! int ||
           root['tables'] is! Map<String, dynamic> ||
           root['archive'] is! List) {
         throw const MobileBackupException('invalid');
       }
+      final version = root['version'] as int;
+      final columns = version == formatVersion ? tableColumns : _baseTableColumns;
       final rawTables = root['tables'] as Map<String, dynamic>;
-      if (rawTables.length != tableColumns.length ||
-          !rawTables.keys.toSet().containsAll(tableColumns.keys)) {
+      if (rawTables.length != columns.length ||
+          !columns.keys.every(rawTables.containsKey)) {
         throw const MobileBackupException('invalid');
       }
       final tables = <String, List<Map<String, Object?>>>{};
-      for (final name in tableColumns.keys) {
+      for (final name in columns.keys) {
         final rows = rawTables[name];
         if (rows is! List) throw const MobileBackupException('invalid');
         tables[name] = rows.map((row) {
           if (row is! Map<String, dynamic>) {
             throw const MobileBackupException('invalid');
           }
-          return Map<String, Object?>.from(row);
+          final result = Map<String, Object?>.from(row);
+          if (version == 1 && name == 'entries') {
+            if (result.containsKey('event_minute_of_day') ||
+                result.containsKey('historical_event_period')) {
+              throw const MobileBackupException('invalid');
+            }
+            result['event_minute_of_day'] = null;
+            result['historical_event_period'] = null;
+          }
+          return result;
         }).toList();
+      }
+      if (version < formatVersion) {
+        tables['activity_groups'] = ActivitySchema.starterGroupRows;
+        tables['activities'] = ActivitySchema.starterActivityRows;
+        tables['entry_activities'] = [];
       }
       final archive = (root['archive'] as List).map((item) {
         if (item is! Map<String, dynamic> ||
@@ -173,17 +208,17 @@ class MobileBackup {
 
   void _validate() {
     if (tables.length != tableColumns.length ||
-        !tables.keys.toSet().containsAll(tableColumns.keys)) {
+        !tableColumns.keys.every(tables.containsKey)) {
       throw const MobileBackupException('invalid');
     }
     for (final table in tableColumns.entries) {
-      final expected = table.value.toSet();
+      final columns = table.value;
       final primary = <Object?>{};
       for (final row in tables[table.key]!) {
-        if (row.length != expected.length || !row.keys.toSet().containsAll(expected)) {
+        if (row.length != columns.length || !columns.every(row.containsKey)) {
           throw const MobileBackupException('invalid');
         }
-        for (final column in expected) {
+        for (final column in columns) {
           final value = row[column];
           if (_requiredColumns[table.key]!.contains(column) && value == null) {
             throw const MobileBackupException('invalid');
@@ -193,9 +228,14 @@ class MobileBackup {
             throw const MobileBackupException('invalid');
           }
         }
-        final id = table.key == 'legacy_provenance'
-            ? jsonEncode([row['source_id'], row['owner_id'], row['entity_table'], row['entity_key']])
-            : table.key == 'reminder_settings' ? row['slot'] : row['id'];
+        final id = switch (table.key) {
+          'legacy_provenance' => (
+            row['source_id'], row['owner_id'], row['entity_table'], row['entity_key'],
+          ),
+          'reminder_settings' => row['slot'],
+          'entry_activities' => (row['entry_id'], row['activity_id']),
+          _ => row['id'],
+        };
         if (!primary.add(id)) throw const MobileBackupException('invalid');
       }
     }
@@ -209,7 +249,7 @@ class MobileBackup {
     bool validTime(Object? time) => time == null || time is int &&
         time >= -8640000000000000000 && time <= 8640000000000000000;
     bool validLabel(Object? label) => label == null || activeLabels.contains(label);
-    final entriesById = <Object?, Map<String, Object?>>{};
+    final entriesById = <int, Map<String, Object?>>{};
     final stableEntries = <String>{};
     final stableTombstones = <String>{};
     for (final row in tables['entries']!) {
@@ -217,7 +257,7 @@ class MobileBackup {
           !stableEntries.add(row['stable_id'] as String)) {
         throw const MobileBackupException('invalid');
       }
-      entriesById[row['id']] = row;
+      entriesById[row['id'] as int] = row;
       if (row['id'] as int < 1 || row['mood'] as int < 0 || row['mood'] as int > 10) {
         throw const MobileBackupException('invalid');
       }
@@ -227,12 +267,19 @@ class MobileBackup {
           throw const MobileBackupException('invalid');
         }
       }
+      final eventMinute = row['event_minute_of_day'] as int?;
+      final eventPeriod = row['historical_event_period'] as String?;
+      if ((eventMinute != null && (eventMinute < 0 || eventMinute >= 1440)) ||
+          (eventPeriod != null && !const {'morning', 'day', 'evening'}.contains(eventPeriod))) {
+        throw const MobileBackupException('invalid');
+      }
       if (!validDate(row['date']) || !validTime(row['created_at']) ||
           !validTime(row['deleted_at']) || !validLabel(row['state_label']) ||
           (row['sleep_minutes'] as int? ?? 0) < 0) {
         throw const MobileBackupException('invalid');
       }
     }
+    _validateActivityCatalog(entriesById);
     final tombstoneIds = <Object?>{};
     for (final row in tables['entry_tombstones']!) {
       if ((row['id'] as int) < 1 || !uuid.hasMatch(row['stable_id'] as String) ||
@@ -397,6 +444,48 @@ class MobileBackup {
     if (entriesById.entries.any((entry) =>
         entry.value['deleted_at'] != null && !tombstoneIds.contains(entry.key))) {
       throw const MobileBackupException('invalid');
+    }
+  }
+
+  void _validateActivityCatalog(Map<int, Map<String, Object?>> entriesById) {
+    final groupIds = <int>{};
+    for (final row in tables['activity_groups']!) {
+      final id = row['id'] as int;
+      if (id < 1 ||
+          (row['position'] as int) < 0 ||
+          !isValidActivityGroupNameFields(
+            row['name'] as String?,
+            row['name_key'] as String?,
+          )) {
+        throw const MobileBackupException('invalid');
+      }
+      groupIds.add(id);
+    }
+    final activityIds = <int>{};
+    for (final row in tables['activities']!) {
+      final id = row['id'] as int;
+      if (id < 1 ||
+          !groupIds.contains(row['group_id']) ||
+          (row['position'] as int) < 0 ||
+          !const {0, 1}.contains(row['archived']) ||
+          !isValidActivityNameFields(
+            row['name'] as String?,
+            row['name_key'] as String?,
+          ) ||
+          !isValidActivityIcon(
+            row['icon_kind'] as String,
+            row['icon_value'] as String,
+          )) {
+        throw const MobileBackupException('invalid');
+      }
+      activityIds.add(id);
+    }
+    for (final row in tables['entry_activities']!) {
+      // Trashed entries still have a row; a tombstone alone cannot be linked.
+      if (!entriesById.containsKey(row['entry_id']) ||
+          !activityIds.contains(row['activity_id'])) {
+        throw const MobileBackupException('invalid');
+      }
     }
   }
 }

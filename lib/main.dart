@@ -6,6 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' show DateFormat;
 
+import 'activities/activity.dart';
+import 'activities/activity_catalog_screen.dart';
+import 'activities/activity_picker.dart';
+import 'activities/activity_presentation.dart';
 import 'entries/current_period.dart';
 import 'entries/entry.dart';
 import 'entries/entry_repository.dart';
@@ -382,6 +386,25 @@ class _SettingsScreen extends StatelessWidget {
                     ),
                     if (root && state.remindersEnabled)
                       const ReminderSettings(),
+                    if (repository != null) ...[
+                      const Divider(),
+                      ListTile(
+                        title: Text(l.activityTitle),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: state.saving ? null : () async {
+                          final changed = await Navigator.of(context).push<bool>(
+                            MaterialPageRoute(
+                              builder: (_) => ActivityCatalogScreen(
+                                catalog: repository!.activityCatalog,
+                              ),
+                            ),
+                          );
+                          if (changed == true && state.mounted) {
+                            await state.historyKey.currentState?._reloadData();
+                          }
+                        },
+                      ),
+                    ],
                     if (state.remindersEnabled && repository != null) ...[
                       const Divider(),
                       ListTile(
@@ -558,6 +581,10 @@ class _HistoryScreenState extends State<HistoryScreen>
   bool loading = true;
   bool error = false;
   bool hasMore = true;
+  bool paging = false;
+  bool pagingFailed = false;
+  int requestGeneration = 0;
+  final scrollController = ScrollController();
   Timer? cleanupTimer;
   Timer? dayTimer;
   bool cleanupError = false;
@@ -802,16 +829,22 @@ class _HistoryScreenState extends State<HistoryScreen>
         }
       });
     }
+    scrollController.addListener(_maybeLoadMore);
     _open();
   }
 
   Future<void> _reloadData() {
-    dataVersion++;
+    requestGeneration++;
+    paging = false;
+    pagingFailed = false;
     return _open();
   }
 
   Future<void> _open() async {
     if (!mounted) return;
+    final generation = ++requestGeneration;
+    paging = false;
+    pagingFailed = false;
     setState(() {
       loading = true;
       error = false;
@@ -821,7 +854,7 @@ class _HistoryScreenState extends State<HistoryScreen>
     try {
       if (store == null) {
         final opened = await widget.openStore();
-        if (!mounted) {
+        if (!mounted || generation != requestGeneration) {
           if (!widget.readOnly) await opened.close();
           return;
         }
@@ -829,34 +862,67 @@ class _HistoryScreenState extends State<HistoryScreen>
       }
       _refreshSummary();
       if (!widget.readOnly) await _cleanup();
-      entries.clear();
       final page = await store!.readPage();
-      entries.addAll(page);
+      if (!mounted || generation != requestGeneration) return;
+      entries
+        ..clear()
+        ..addAll(page);
       hasMore = page.isNotEmpty;
     } catch (_) {
-      error = true;
+      if (generation == requestGeneration) error = true;
     }
-    if (mounted) setState(() => loading = false);
-    if (mounted) {
+    if (mounted && generation == requestGeneration) {
+      setState(() => loading = false);
+      // Проверку границы выполняем после раскладки новой порции,
+      // иначе extentAfter ещё старый и чтение пойдёт цепочкой.
+      _scheduleAutomaticPageCheck();
       _refreshMatch();
       _PreferencesScope.maybeOf(context)?._openReminder();
     }
   }
 
-  Future<void> _loadMore() async {
+  Future<void> _loadMore({bool retry = false}) async {
+    if (!mounted ||
+        paging ||
+        !hasMore ||
+        entries.isEmpty ||
+        (!retry && pagingFailed)) {
+      return;
+    }
+    final generation = requestGeneration;
+    final before = entries.last.entry.date;
+    paging = true;
     setState(() {
       loading = true;
       error = false;
+      pagingFailed = false;
     });
     try {
-      final page = await store!.readPage(before: entries.last.entry.date);
-      entries.addAll(page);
-      hasMore = page.isNotEmpty;
+      final page = await store!.readPage(before: before);
+      if (generation != requestGeneration) return;
+      if (mounted) {
+        setState(() {
+          entries.addAll(page);
+          hasMore = page.isNotEmpty;
+        });
+      }
     } catch (_) {
-      error = true;
+      if (generation == requestGeneration) {
+        error = true;
+        pagingFailed = true;
+      }
+    } finally {
+      if (generation == requestGeneration) {
+        paging = false;
+        if (mounted) setState(() => loading = false);
+      }
     }
-    if (mounted) setState(() => loading = false);
+    if (mounted && generation == requestGeneration && !pagingFailed) {
+      // Продолжаем только при выполнении условия границы после раскладки.
+      _scheduleAutomaticPageCheck();
+    }
   }
+
 
   Future<void> _cleanup() async {
     final current = store;
@@ -901,6 +967,7 @@ class _HistoryScreenState extends State<HistoryScreen>
   void dispose() {
     cleanupTimer?.cancel();
     dayTimer?.cancel();
+    scrollController.dispose();
     cleanupVersion.dispose();
     entryChanges.dispose();
     if (!widget.readOnly) WidgetsBinding.instance.removeObserver(this);
@@ -915,8 +982,31 @@ class _HistoryScreenState extends State<HistoryScreen>
         builder: (_) => EntryForm(store: store!),
       ),
     );
-    if (saved == true && mounted) await _open();
+    if (saved == true && mounted) {
+      // Сводка-вкладка перечитывает данные после новой записи.
+      tabGeneration++;
+      await _open();
+    }
   }
+
+  void _maybeLoadMore() {
+    if (!mounted ||
+        loading ||
+        paging ||
+        pagingFailed ||
+        !hasMore ||
+        entries.isEmpty ||
+        !scrollController.hasClients) {
+      return;
+    }
+    if (scrollController.position.extentAfter <= 240) _loadMore();
+  }
+  void _scheduleAutomaticPageCheck() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _maybeLoadMore();
+    });
+  }
+
 
   Widget _feed(BuildContext context) {
     final l = AppLocalizations.of(context)!;
@@ -938,6 +1028,7 @@ class _HistoryScreenState extends State<HistoryScreen>
             ),
       body: SafeArea(
         child: CustomScrollView(
+          controller: scrollController,
           slivers: [
             SliverToBoxAdapter(
               child: Padding(
@@ -1201,11 +1292,14 @@ class _HistoryScreenState extends State<HistoryScreen>
                           children: [
                             Text(l.historyError),
                             TextButton(
-                              onPressed: _loadMore,
+                              onPressed: () => _loadMore(retry: true),
                               child: Text(l.retry),
                             ),
                           ],
                         );
+                      }
+                      if (paging) {
+                        return const Center(child: CircularProgressIndicator());
                       }
                       if (loading) {
                         return const Center(child: CircularProgressIndicator());
@@ -1283,6 +1377,13 @@ class _HistoryScreenState extends State<HistoryScreen>
                         ),
                         if (index + 1 < entries.length)
                           const SizedBox(height: 8),
+                        if (index == entries.length - 1)
+                          Builder(
+                            builder: (context) {
+                              _scheduleAutomaticPageCheck();
+                              return const SizedBox.shrink();
+                            },
+                          ),
                       ],
                     );
                   },
@@ -1302,6 +1403,21 @@ class _HistoryScreenState extends State<HistoryScreen>
     final insights =
         widget.insightStore ??
         (currentStore is InsightStore ? currentStore as InsightStore : null);
+    // Заглушка для вкладок, которым нужен открытый store.
+    Widget unavailable() => Scaffold(
+      body: Center(
+        child: loading
+            ? const CircularProgressIndicator()
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(l.historyError),
+                  if (currentStore == null)
+                    TextButton(onPressed: _open, child: Text(l.retry)),
+                ],
+              ),
+      ),
+    );
     return Scaffold(
       body: IndexedStack(
         index: selectedTab,
@@ -1328,52 +1444,101 @@ class _HistoryScreenState extends State<HistoryScreen>
               },
             )
           else
-            Scaffold(
-              body: Center(
-                child: loading
-                    ? const CircularProgressIndicator()
-                    : Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(l.historyError),
-                          if (currentStore == null)
-                            TextButton(onPressed: _open, child: Text(l.retry)),
-                        ],
-                      ),
-              ),
-            ),
+            unavailable(),
+          if (currentStore != null)
+            // Новая версия на каждый вход на вкладку: сводка перечитывает данные.
+            SummaryScreen(
+              key: ValueKey(('summary', tabGeneration)),
+              store: currentStore,
+              periodStore: currentStore is PeriodStore
+                  ? currentStore as PeriodStore
+                  : null,
+            )
+          else
+            unavailable(),
           _SettingsScreen(
             root: true,
             repository: currentStore is EntryRepository ? currentStore : null,
           ),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: selectedTab,
-        onDestinationSelected: (index) {
-          if (_PreferencesScope.maybeOf(context)?.saving != true) {
-            tabGeneration++;
-            setState(() => selectedTab = index);
-            if (index == 0) _refreshMatch();
-          }
-        },
-        destinations: [
-          NavigationDestination(
-            icon: const Icon(Icons.view_agenda_outlined),
-            label: l.feedTitle,
+      bottomNavigationBar: Stack(
+        alignment: Alignment.topCenter,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 34),
+            child: NavigationBar(
+              selectedIndex: selectedTab,
+              onDestinationSelected: (index) {
+                if (_PreferencesScope.maybeOf(context)?.saving == true) return;
+                tabGeneration++;
+                setState(() => selectedTab = index);
+                if (index == 0) _refreshMatch();
+              },
+              destinations: [
+                NavigationDestination(
+                  icon: const Icon(Icons.view_agenda_outlined),
+                  label: l.feedTitle,
+                ),
+                NavigationDestination(
+                  icon: const Icon(Icons.lightbulb_outline),
+                  label: l.insightsTitle,
+                ),
+                NavigationDestination(
+                  icon: const Icon(Icons.bar_chart),
+                  label: l.statsTab,
+                ),
+                NavigationDestination(
+                  icon: const Icon(Icons.settings_outlined),
+                  label: l.settings,
+                ),
+              ],
+            ),
           ),
-          NavigationDestination(
-            icon: const Icon(Icons.lightbulb_outline),
-            label: l.insightsTitle,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.settings_outlined),
-            label: l.settings,
+          Material(
+            color: Theme.of(context).brightness == Brightness.light
+                ? const Color(0xff28542e)
+                : Theme.of(context).colorScheme.primary,
+            shape: const CircleBorder(),
+            elevation: 4,
+            child: SizedBox(
+              width: 48,
+              height: 48,
+              child: IconButton(
+                key: const ValueKey('root-new-entry'),
+                tooltip: l.newEntry,
+                color: Theme.of(context).brightness == Brightness.light
+                    ? Colors.white
+                    : Theme.of(context).colorScheme.onPrimary,
+                onPressed: store != null &&
+                        _PreferencesScope.maybeOf(context)?.saving != true
+                    ? _newEntry
+                    : null,
+                icon: const Icon(Icons.add, size: 30),
+              ),
+            ),
           ),
         ],
       ),
     );
   }
+}
+
+String? _eventTime(BuildContext context, Entry entry) {
+  final minute = entry.eventMinuteOfDay;
+  if (minute != null) {
+    return MaterialLocalizations.of(context).formatTimeOfDay(
+      TimeOfDay(hour: minute ~/ 60, minute: minute % 60),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+  }
+  final l = AppLocalizations.of(context)!;
+  return switch (entry.historicalEventPeriod) {
+    'morning' => l.eventMorning,
+    'day' => l.eventDay,
+    'evening' => l.eventEvening,
+    _ => null,
+  };
 }
 
 class _HistoryCard extends StatelessWidget {
@@ -1394,22 +1559,10 @@ class _HistoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
-    final material = MaterialLocalizations.of(context);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final entry = saved.entry;
-    final created = saved.createdAt?.toLocal();
-    final time = created == null
-        ? null
-        : material.formatTimeOfDay(
-            TimeOfDay.fromDateTime(created),
-            alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-          );
-    final creationDate = created == null
-        ? '${saved.historicalCreatedAt ?? '—'} ?'
-        : DateUtils.isSameDay(created, entry.date)
-            ? time!
-            : '${material.formatShortDate(created)} $time';
+    final eventTime = _eventTime(context, entry);
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(9),
       side: BorderSide(
@@ -1440,16 +1593,6 @@ class _HistoryCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                '${l.added}: $creationDate',
-                style: theme.textTheme.titleSmall!.copyWith(
-                  fontSize: 11,
-                  height: 1.3,
-                  letterSpacing: 0,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 7),
               Wrap(
                 spacing: 4,
                 runSpacing: 4,
@@ -1461,21 +1604,17 @@ class _HistoryCard extends StatelessWidget {
                     if (entry.focus != null)
                       (l.focus, entry.focus.toString(), _ScoreTone.focus),
                     if (entry.aggression != null)
-                      (
-                        l.aggression,
-                        entry.aggression.toString(),
-                        _ScoreTone.aggression,
-                      ),
+                      (l.aggression, entry.aggression.toString(), _ScoreTone.aggression),
                     if (entry.sleepMinutes != null)
-                      (
-                        l.sleep,
-                        _sleepDuration(l, entry.sleepMinutes!),
-                        _ScoreTone.sleep,
-                      ),
+                      (l.sleep, _sleepDuration(l, entry.sleepMinutes!), _ScoreTone.sleep),
                   ])
                     _ScorePill(label: label, value: value, tone: tone),
                 ],
               ),
+              if (saved.activities.isNotEmpty) ...[
+                const SizedBox(height: 5),
+                _ActivityChipsRow(activities: saved.activities),
+              ],
               if (entry.note != null) ...[
                 const SizedBox(height: 5),
                 Text(
@@ -1490,9 +1629,172 @@ class _HistoryCard extends StatelessWidget {
                   ),
                 ),
               ],
+              if (eventTime != null)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    eventTime,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _ActivityChipsRow extends StatelessWidget {
+  const _ActivityChipsRow({required this.activities});
+
+  final List<Activity> activities;
+
+  static const _gap = 4.0;
+  static const _iconSize = 14.0;
+  static const _chipPadding = 7.0;
+  static const _iconGap = 4.0;
+  static const _border = 2.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final style = theme.textTheme.bodySmall!.copyWith(
+      fontSize: 11,
+      height: 1.1,
+      letterSpacing: 0,
+    );
+    final overflowStyle = style.copyWith(fontWeight: FontWeight.w700);
+    final textDirection = Directionality.of(context);
+    final textScaler = MediaQuery.textScalerOf(context);
+
+    double measure(String text, TextStyle textStyle) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: textStyle),
+        maxLines: 1,
+        textDirection: textDirection,
+        textScaler: textScaler,
+      )..layout();
+      return painter.width;
+    }
+
+    double chipWidth(String name) =>
+        _chipPadding * 2 +
+        _iconSize +
+        _iconGap +
+        _border +
+        measure(name, style);
+    double overflowWidth(int count) =>
+        _chipPadding * 2 + _border + measure(l.entryActivitiesOverflow(count), overflowStyle);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final widths = [
+          for (final activity in activities)
+            chipWidth(activityDisplayName(l, activity)),
+        ];
+        var shown = 0;
+        for (var candidate = activities.length; candidate >= 0; candidate--) {
+          final hidden = activities.length - candidate;
+          var used = 0.0;
+          for (var index = 0; index < candidate; index++) {
+            used += widths[index];
+            if (index > 0) used += _gap;
+          }
+          if (hidden > 0) {
+            if (candidate > 0) used += _gap;
+            used += overflowWidth(hidden);
+          }
+          if (used <= constraints.maxWidth - 2) {
+            shown = candidate;
+            break;
+          }
+        }
+        final hidden = activities.length - shown;
+        return SizedBox(
+          width: constraints.maxWidth,
+          child: ClipRect(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var index = 0; index < shown; index++) ...[
+                  if (index > 0) const SizedBox(width: _gap),
+                  _ActivityChip(activity: activities[index], style: style),
+                ],
+                if (hidden > 0) ...[
+                  if (shown > 0) const SizedBox(width: _gap),
+                  Container(
+                    key: const ValueKey('feed-activities-overflow'),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: _chipPadding,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.primaryContainer,
+                      border: Border.all(color: colors.primary),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      l.entryActivitiesOverflow(hidden),
+                      maxLines: 1,
+                      softWrap: false,
+                      style: overflowStyle.copyWith(
+                        color: colors.onPrimaryContainer,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ActivityChip extends StatelessWidget {
+  const _ActivityChip({required this.activity, required this.style});
+
+  final Activity activity;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: _ActivityChipsRow._chipPadding,
+        vertical: 3,
+      ),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLowest,
+        border: Border.all(color: colors.outlineVariant),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox.square(
+            dimension: _ActivityChipsRow._iconSize,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: ActivityGlyph(
+                icon: activity.icon,
+                size: _ActivityChipsRow._iconSize,
+              ),
+            ),
+          ),
+          const SizedBox(width: _ActivityChipsRow._iconGap),
+          Text(
+            activityDisplayName(AppLocalizations.of(context)!, activity),
+            maxLines: 1,
+            softWrap: false,
+            style: style,
+          ),
+        ],
       ),
     );
   }
@@ -1668,9 +1970,13 @@ class _EntryFormState extends State<EntryForm> {
   final scorePointers = <int, TextEditingController>{};
   final startingScores = <TextEditingController>{};
   DateTime date = DateUtils.dateOnly(DateTime.now());
+  bool dateSelected = false;
+  int? eventMinuteOfDay;
   StateLabel? stateLabel;
   bool dirty = false;
   bool sleepChanged = false;
+  bool selectingActivities = false;
+  Set<int> activityIds = const {};
   bool saving = false;
   bool saveError = false;
   bool saveUnknown = false;
@@ -1683,6 +1989,7 @@ class _EntryFormState extends State<EntryForm> {
     if (initial == null) return;
     final entry = initial.entry;
     date = entry.date;
+    eventMinuteOfDay = entry.eventMinuteOfDay;
     stateLabel = entry.stateLabel;
     mood.text = '${entry.mood}';
     energy.text = entry.energy?.toString() ?? '';
@@ -1714,11 +2021,22 @@ class _EntryFormState extends State<EntryForm> {
     super.dispose();
   }
 
+  void _backFromPicker() {
+    if (!selectingActivities || saving || leaving) return;
+    FocusScope.of(context).unfocus();
+    setState(() => selectingActivities = false);
+  }
+
+  void _close(bool refreshHistory) {
+    if (leaving) return;
+    setState(() => leaving = true);
+    Navigator.of(context).pop(refreshHistory);
+  }
+
   Future<void> _exit() async {
-    if (saving) return;
+    if (saving || leaving) return;
     if (!dirty) {
-      setState(() => leaving = true);
-      Navigator.of(context).pop(saveUnknown);
+      _close(saveUnknown);
       return;
     }
     final l = AppLocalizations.of(context)!;
@@ -1739,28 +2057,70 @@ class _EntryFormState extends State<EntryForm> {
         ],
       ),
     );
-    if (discard == true && mounted) {
-      setState(() => leaving = true);
-      Navigator.of(context).pop(saveUnknown);
-    }
+    if (discard == true && mounted) _close(saveUnknown);
   }
 
-  Future<void> _save() async {
-    if (saving || saveUnknown) return;
-    if (!formKey.currentState!.validate()) return;
-    if (date.isAfter(DateUtils.dateOnly(DateTime.now()))) {
+  void _next() {
+    if (selectingActivities || leaving) return;
+    if (!formKey.currentState!.validate() ||
+        _validatedDate(DateTime.now()) == null) {
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() => selectingActivities = true);
+  }
+
+  DateTime? _validatedDate(DateTime now) {
+    final today = DateUtils.dateOnly(now);
+    final effectiveDate = widget.initial == null && !dateSelected ? today : date;
+    if (effectiveDate.isAfter(today)) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(AppLocalizations.of(context)!.futureDate)),
       );
-      return;
+      return null;
     }
+    final sameDay = DateUtils.isSameDay(effectiveDate, today);
+    final minute = eventMinuteOfDay;
+    final l = AppLocalizations.of(context)!;
+    if (widget.initial == null && !sameDay && minute == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l.pastTimeRequired)),
+      );
+      return null;
+    }
+    if (sameDay && minute != null && minute > now.hour * 60 + now.minute) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l.futureTime)),
+      );
+      return null;
+    }
+    return effectiveDate;
+  }
+
+  Future<void> _checkHistory() => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => HistoryScreen(
+        openStore: () async => widget.store,
+        readOnly: true,
+      ),
+    ),
+  );
+
+  Future<void> _save() async {
+    if (saving || saveUnknown || leaving) return;
+    final initial = widget.initial;
+    if (initial == null && !selectingActivities) return;
+    if (initial != null && !formKey.currentState!.validate()) return;
+    final savedAt = DateTime.now();
+    final effectiveDate = _validatedDate(savedAt);
+    if (effectiveDate == null) return;
     setState(() {
       saving = true;
       saveError = false;
     });
     final hasSleep = hours.text.isNotEmpty || minutes.text.isNotEmpty;
     final entry = Entry(
-      date: date,
+      date: effectiveDate,
       mood: int.parse(mood.text),
       energy: int.tryParse(energy.text),
       anxiety: int.tryParse(anxiety.text),
@@ -1772,11 +2132,19 @@ class _EntryFormState extends State<EntryForm> {
           : null,
       note: note.text.isEmpty ? null : note.text,
       stateLabel: stateLabel,
+      eventMinuteOfDay: eventMinuteOfDay ??
+          (initial == null && DateUtils.isSameDay(effectiveDate, savedAt)
+              ? savedAt.hour * 60 + savedAt.minute
+              : null),
+      historicalEventPeriod: initial?.entry.historicalEventPeriod,
     );
-    final initial = widget.initial;
     try {
       if (initial == null) {
-        await widget.store.create(entry);
+        await widget.store.create(
+          entry,
+          savedAt: savedAt,
+          activityIds: activityIds,
+        );
       } else {
         await widget.store.update(initial, entry);
       }
@@ -1797,13 +2165,46 @@ class _EntryFormState extends State<EntryForm> {
       }
       return;
     }
-    if (!mounted) return;
-    setState(() => leaving = true);
-    Navigator.of(context).pop(true);
+    if (mounted) _close(true);
   }
+
+  Widget _withBackHandling(Widget child) => PopScope(
+    canPop: leaving,
+    onPopInvokedWithResult: (didPop, _) {
+      if (didPop) {
+        leaving = true;
+      } else if (selectingActivities) {
+        _backFromPicker();
+      } else {
+        _exit();
+      }
+    },
+    child: child,
+  );
 
   @override
   Widget build(BuildContext context) {
+    if (selectingActivities) {
+      return _withBackHandling(
+        ActivityPicker(
+          catalog: widget.store.activityCatalog,
+          selection: activityIds,
+          onSelectionChanged: (selection) {
+            if (!selectingActivities || saving || leaving) return;
+            setState(() {
+              activityIds = selection;
+              dirty = true;
+            });
+          },
+          onSave: _save,
+          onBack: _backFromPicker,
+          saving: saving,
+          saveError: saveError,
+          saveUnknown: saveUnknown,
+          onCheckHistory: saveUnknown ? _checkHistory : null,
+        ),
+      );
+    }
     final l = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -2067,12 +2468,8 @@ class _EntryFormState extends State<EntryForm> {
       return null;
     }
 
-    return PopScope(
-      canPop: leaving,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _exit();
-      },
-      child: Scaffold(
+    return _withBackHandling(
+      Scaffold(
         appBar: AppBar(
           title: Text(widget.initial == null ? l.newEntry : l.editEntry),
           actions: const [_SettingsButton()],
@@ -2082,53 +2479,153 @@ class _EntryFormState extends State<EntryForm> {
           child: Form(
             key: formKey,
             child: SingleChildScrollView(
+              key: const PageStorageKey('entry-form-scroll'),
               padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      style: TextButton.styleFrom(
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final today = DateUtils.dateOnly(DateTime.now());
+                      final yesterday = DateTime(
+                        today.year, today.month, today.day - 1,
+                      );
+                      final relative = date == today
+                          ? l.today
+                          : date == yesterday
+                              ? l.yesterday
+                              : null;
+                      final fullDate = _entryDay(context, date);
+                      final shortDate = relative == null
+                          ? DateFormat.yMMMd(l.localeName).format(date)
+                          : '$relative, ${DateFormat.MMMd(l.localeName).format(date)}';
+                      final timeLabel = eventMinuteOfDay == null
+                          ? (widget.initial == null && date == today
+                              ? l.eventNow
+                              : l.eventTime)
+                          : material.formatTimeOfDay(
+                              TimeOfDay(
+                                hour: eventMinuteOfDay! ~/ 60,
+                                minute: eventMinuteOfDay! % 60,
+                              ),
+                              alwaysUse24HourFormat:
+                                  MediaQuery.alwaysUse24HourFormatOf(context),
+                            );
+                      final textStyle = theme.textTheme.labelLarge!.copyWith(
+                        inherit: false,
+                        color: colors.onPrimaryContainer,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      );
+                      double textWidth(String text) {
+                        final painter = TextPainter(
+                          text: TextSpan(text: text, style: textStyle),
+                          textDirection: Directionality.of(context),
+                          textScaler: MediaQuery.textScalerOf(context),
+                          maxLines: 1,
+                        )..layout();
+                        final width = painter.width;
+                        painter.dispose();
+                        return width;
+                      }
+                      final stacked = constraints.maxWidth < 260 ||
+                          MediaQuery.textScalerOf(context).scale(1) > 1.2;
+                      final timeWidth =
+                          (textWidth(timeLabel) + 19 + 8 + 16 + 4)
+                              .clamp(88.0, constraints.maxWidth);
+                      final dateMaxWidth = stacked
+                          ? constraints.maxWidth
+                          : constraints.maxWidth - timeWidth - 10;
+                      final dateLabel = textWidth(fullDate) + 17 + 8 + 16 + 4 <=
+                              dateMaxWidth
+                          ? fullDate
+                          : shortDate;
+                      final dateWidth = (textWidth(dateLabel) + 17 + 8 + 16 + 4)
+                          .clamp(48.0, dateMaxWidth);
+                      final buttonStyle = TextButton.styleFrom(
                         foregroundColor: colors.onPrimaryContainer,
                         backgroundColor: colors.primaryContainer,
-                        minimumSize: const Size(48, 28),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 4,
-                        ),
+                        minimumSize: const Size(48, 30),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(11),
                         ),
-                        textStyle: theme.textTheme.labelLarge!.copyWith(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
+                        textStyle: textStyle,
+                      );
+                      final dateButton = TextButton.icon(
+                        style: buttonStyle,
+                        onPressed: saving ? null : () async {
+                          final today = DateUtils.dateOnly(DateTime.now());
+                          final selected = await showDatePicker(
+                            context: context,
+                            initialDate: date.isAfter(today) ? today : date,
+                            firstDate: DateTime(1),
+                            lastDate: today,
+                          );
+                          if (selected != null && mounted) {
+                            ScaffoldMessenger.of(this.context).hideCurrentSnackBar();
+                            setState(() {
+                              date = selected;
+                              dateSelected = true;
+                              dirty = true;
+                            });
+                          }
+                        },
+                        icon: const Icon(Icons.calendar_today, size: 17),
+                        label: Text(
+                          dateLabel,
+                          style: textStyle,
+                          semanticsLabel: '${l.date}: ${_entryDay(context, date)}',
                         ),
-                      ),
-                      onPressed: saving
-                          ? null
-                          : () async {
-                              final today = DateUtils.dateOnly(DateTime.now());
-                              final selected = await showDatePicker(
-                                context: context,
-                                initialDate: date.isAfter(today) ? today : date,
-                                firstDate: DateTime(1),
-                                lastDate: today,
-                              );
-                              if (selected != null && mounted) {
-                                setState(() {
-                                  date = selected;
-                                  dirty = true;
-                                });
-                              }
-                            },
-                      icon: const Icon(Icons.calendar_today, size: 17),
-                      label: Text(
-                        _entryDay(context, date),
-                        semanticsLabel:
-                            '${l.date}: ${_entryDay(context, date)}',
-                      ),
-                    ),
+                      );
+                      final timeButton = TextButton.icon(
+                        key: const ValueKey('event-time'),
+                        style: buttonStyle,
+                        onPressed: saving ? null : () async {
+                          final selected = await showTimePicker(
+                            context: context,
+                            initialTime: eventMinuteOfDay == null
+                                ? TimeOfDay.now()
+                                : TimeOfDay(
+                                    hour: eventMinuteOfDay! ~/ 60,
+                                    minute: eventMinuteOfDay! % 60,
+                                  ),
+                          );
+                          if (selected != null && mounted) {
+                            ScaffoldMessenger.of(this.context).hideCurrentSnackBar();
+                            setState(() {
+                              eventMinuteOfDay =
+                                  selected.hour * 60 + selected.minute;
+                              dirty = true;
+                            });
+                          }
+                        },
+                        icon: const Icon(Icons.access_time, size: 19),
+                        label: Text(
+                          timeLabel,
+                          style: textStyle,
+                          maxLines: 1,
+                          semanticsLabel: '${l.eventTime}: $timeLabel',
+                        ),
+                      );
+                      if (stacked) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SizedBox(width: dateWidth, child: dateButton),
+                            SizedBox(width: timeWidth, child: timeButton),
+                          ],
+                        );
+                      }
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(width: dateWidth, child: dateButton),
+                          const SizedBox(width: 10),
+                          SizedBox(width: timeWidth, child: timeButton),
+                        ],
+                      );
+                    },
                   ),
                   const SizedBox(height: 1),
                   Semantics(
@@ -2226,6 +2723,7 @@ class _EntryFormState extends State<EntryForm> {
                       key: ValueKey(l.note),
                       controller: note,
                       enabled: !saving,
+                      textCapitalization: TextCapitalization.sentences,
                       minLines: 2,
                       maxLines: null,
                       style: theme.textTheme.bodyLarge!.copyWith(height: 1.1),
@@ -2271,22 +2769,22 @@ class _EntryFormState extends State<EntryForm> {
                       ),
                     ),
                     OutlinedButton(
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => HistoryScreen(
-                            openStore: () async => widget.store,
-                            readOnly: true,
-                          ),
-                        ),
-                      ),
+                      onPressed: _checkHistory,
                       child: Text(l.checkHistory),
                     ),
                   ],
                   const SizedBox(height: 12),
                   FilledButton(
-                    onPressed: saving || saveUnknown ? null : _save,
+                    key: widget.initial == null
+                        ? const ValueKey('entry-next')
+                        : null,
+                    onPressed: widget.initial == null
+                        ? _next
+                        : saving || saveUnknown
+                        ? null
+                        : _save,
                     child: Text(
-                      widget.initial == null ? l.save : l.saveChanges,
+                      widget.initial == null ? l.entryNext : l.saveChanges,
                     ),
                   ),
                 ],
@@ -2392,6 +2890,18 @@ class _EntryDetailState extends State<EntryDetail> {
     setState(() => saved = fresh!);
   }
 
+  Future<void> _editActivities() async {
+    final updated = await Navigator.of(context).push<SavedEntry>(
+      MaterialPageRoute(
+        builder: (_) =>
+            _EntryActivitiesEditor(saved: saved, store: widget.store),
+      ),
+    );
+    if (updated == null || !mounted) return;
+    setState(() => saved = updated);
+    widget.onChanged?.call();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
@@ -2435,12 +2945,8 @@ class _EntryDetailState extends State<EntryDetail> {
           padding: const EdgeInsets.all(16),
           children: [
             line(l.date, material.formatFullDate(entry.date)),
-            line(
-              l.added,
-              created == null
-                  ? '${saved.historicalCreatedAt ?? '—'} ?'
-                  : '${material.formatFullDate(created)} ${material.formatTimeOfDay(TimeOfDay.fromDateTime(created))}',
-            ),
+            if (_eventTime(context, entry) case final value?)
+              line(l.eventTime, value),
             line(l.mood, '${entry.mood}'),
             line(l.energy, entry.energy?.toString() ?? '—'),
             line(l.anxiety, entry.anxiety?.toString() ?? '—'),
@@ -2455,11 +2961,167 @@ class _EntryDetailState extends State<EntryDetail> {
             Text(l.note, style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
             Text(entry.note ?? '—', softWrap: true),
+            const SizedBox(height: 20),
+            Semantics(
+              header: true,
+              child: Text(
+                l.entryActivitiesTitle(saved.activities.length),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            const SizedBox(height: 8),
+            if (saved.activities.isEmpty)
+              Text(l.entryActivitiesEmpty)
+            else
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final activity in saved.activities)
+                    _DetailActivityChip(activity: activity),
+                ],
+              ),
+            if (saved.activities.any((activity) => activity.archived)) ...[
+              const SizedBox(height: 8),
+              Text(
+                l.entryActivitiesArchivedHint,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+            if (!widget.readOnly) ...[
+              const SizedBox(height: 16),
+              OutlinedButton(
+                key: const ValueKey('entry-edit-activities'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                  visualDensity: VisualDensity.standard,
+                ),
+                onPressed: deleting ? null : _editActivities,
+                child: Text(l.entryEditActivities),
+              ),
+            ],
+            if (created != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: Text(
+                  '${l.added}: ${material.formatFullDate(created)} ${material.formatTimeOfDay(TimeOfDay.fromDateTime(created))}',
+                ),
+              )
+            else if (widget.saved.historicalCreatedAt != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: Text('${l.added}: ${widget.saved.historicalCreatedAt}'),
+              ),
           ],
         ),
       ),
     );
   }
+}
+
+class _DetailActivityChip extends StatelessWidget {
+  const _DetailActivityChip({required this.activity});
+
+  final Activity activity;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 6, 12, 6),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLowest,
+        border: Border.all(color: colors.outlineVariant),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox.square(
+            dimension: 20,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: ActivityGlyph(icon: activity.icon, size: 20),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Flexible(child: Text(activityDisplayName(l, activity))),
+          if (activity.archived) ...[
+            const SizedBox(width: 8),
+            const ActivityArchivedBadge(),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _EntryActivitiesEditor extends StatefulWidget {
+  const _EntryActivitiesEditor({required this.saved, required this.store});
+
+  final SavedEntry saved;
+  final EntryStore store;
+
+  @override
+  State<_EntryActivitiesEditor> createState() => _EntryActivitiesEditorState();
+}
+
+class _EntryActivitiesEditorState extends State<_EntryActivitiesEditor> {
+  late Set<int> selection = {
+    for (final activity in widget.saved.activities) activity.id,
+  };
+  late final Set<int> retainedArchivedIds = {
+    for (final activity in widget.saved.activities)
+      if (activity.archived) activity.id,
+  };
+  bool saving = false;
+  bool saveError = false;
+
+  Future<void> _save() async {
+    if (saving) return;
+    setState(() {
+      saving = true;
+      saveError = false;
+    });
+    try {
+      final updated = await widget.store.replaceActivities(
+        widget.saved.id,
+        selection,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(updated);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          saving = false;
+          saveError = true;
+        });
+      }
+    }
+  }
+
+  void _back() {
+    if (saving) return;
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !saving,
+    child: ActivityPicker(
+      catalog: widget.store.activityCatalog,
+      selection: selection,
+      retainedArchivedIds: retainedArchivedIds,
+      onSelectionChanged: (next) {
+        if (!saving) setState(() => selection = next);
+      },
+      onSave: _save,
+      onBack: _back,
+      saving: saving,
+      saveError: saveError,
+    ),
+  );
 }
 
 class _TrashScreen extends StatefulWidget {

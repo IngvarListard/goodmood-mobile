@@ -125,7 +125,7 @@ void main() {
     await repo.createInsight(draft);
     await repo.close();
     db = await openDatabase(databasePath);
-    expect(await db.getVersion(), 10);
+    expect(await db.getVersion(), 12);
     expect((await db.query('entries')).single, {
       ...row,
       'focus': null,
@@ -134,6 +134,8 @@ void main() {
       'state_label': null,
       'historical_created_at': null,
       'stable_id': isA<String>(),
+      'event_minute_of_day': null,
+      'historical_event_period': null,
     });
     expect(await db.query('entry_tombstones'), [
       {'id': 17, 'stable_id': isA<String>()},
@@ -250,7 +252,7 @@ void main() {
       expect((await repo.readById(42))!.entry.stateLabel, isNull);
       await repo.close();
       db = await openDatabase(databasePath);
-      expect(await db.getVersion(), 10);
+      expect(await db.getVersion(), 12);
       expect(
         (await db.query(
           'insights',
@@ -339,7 +341,7 @@ void main() {
       expect((await repo.readCurrentPeriod())!.label, StateLabel.low);
       await repo.close();
       db = await openDatabase(databasePath);
-      expect(await db.getVersion(), 10);
+      expect(await db.getVersion(), 12);
       expect(await db.query('insights', orderBy: 'id'), [
         {...active, 'period_label': null},
         {...trashed, 'period_label': null},

@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GoodMood — Активности</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0}
+[hidden]{display:none!important}
+body{font-family:Roboto,system-ui,sans-serif;background:#E9E4DA;color:#242824;min-height:100vh;display:flex;flex-direction:column;align-items:center;gap:12px;padding:12px 0;overflow-x:hidden}
+.switcher{display:flex;gap:4px;padding:4px;background:#fff;border-radius:999px;border:1px solid #d6d0c4;max-width:calc(100% - 16px);flex-wrap:wrap;justify-content:center}
+.switcher button{min-height:48px;padding:0 16px;border:0;border-radius:999px;background:transparent;font-size:14px;font-weight:500;color:#242824;cursor:pointer}
+.switcher button[aria-pressed=true]{background:#315C39;color:#fff}
+.phone{width:360px;max-width:100%;height:min(700px,calc(100vh - 96px));min-height:540px;background:#FAF7F2;display:flex;flex-direction:column;position:relative;overflow:hidden;border-radius:28px;box-shadow:0 4px 24px rgba(0,0,0,.18)}
+@media(max-width:380px){.phone{border-radius:0}}
+button,input{font-family:inherit}
+header{display:flex;align-items:center;gap:4px;padding:8px 16px 4px 4px}
+header h1{font-size:22px;font-weight:500;margin:0;flex:1;overflow-wrap:anywhere}
+.icon-btn{width:48px;height:48px;border:0;background:transparent;border-radius:50%;display:grid;place-items:center;color:#242824;cursor:pointer;flex:none}
+:focus-visible{outline:3px solid #315C39;outline-offset:2px}
+.search{margin:4px 16px 8px;position:relative}
+.search input{width:100%;min-height:48px;border:1px solid #cfc9bc;border-radius:28px;background:#fff;padding:0 16px 0 44px;font-size:16px;color:#242824}
+.search svg{position:absolute;left:14px;top:14px;pointer-events:none}
+.add{margin:0 16px 8px;min-height:48px;width:calc(100% - 32px);border:1.5px dashed #315C39;background:transparent;color:#315C39;border-radius:24px;font-size:15px;font-weight:500;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+.scroll{flex:1;overflow-y:auto;overflow-x:hidden;padding:0 16px 16px;scroll-behavior:smooth}
+.group{background:#fff;border-radius:16px;padding:12px;margin-bottom:12px;border:1px solid #ece6da}
+.group h2{font-size:14px;font-weight:500;letter-spacing:.3px;margin:0 0 8px 4px;color:#4a5a4c}
+.wrap{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:2px solid #d6d0c4;background:#FAF7F2;color:#242824;font-size:14px;line-height:1.25;font-weight:500;cursor:pointer;min-height:48px;max-width:100%;border-radius:24px;padding:6px 14px 6px 8px;display:inline-flex;align-items:center;gap:8px;text-align:left;overflow-wrap:anywhere}
+.chip .ic{display:grid;place-items:center;flex:none;min-width:24px;font-size:20px;line-height:1}
+.chip .chk{width:20px;height:20px;border-radius:50%;border:2px solid #9aa39b;background:#fff;color:transparent;display:grid;place-items:center;flex:none}
+.chip[aria-pressed=true]{background:#DDEBDD;border-color:#315C39}
+.chip[aria-pressed=true] .chk{background:#315C39;border-color:#315C39;color:#fff}
+.chip.static{cursor:default;padding-left:12px}
+.chip.new{animation:pop .6s}
+@keyframes pop{0%{box-shadow:0 0 0 0 #315C39}100%{box-shadow:0 0 0 10px transparent}}
+.empty{text-align:center;padding:32px 16px;color:#4a4f4a}
+.empty b{display:block;font-size:16px;margin-bottom:6px;color:#242824}
+.bar{padding:12px 16px;background:#FAF7F2;border-top:1px solid #e4ded1;display:flex;align-items:center;gap:12px}
+.count{min-width:84px;font-size:14px;color:#242824;line-height:1.2}
+.count b{font-size:20px;display:block}
+.btn{flex:1;min-height:52px;border:0;border-radius:26px;background:#315C39;color:#fff;font-size:16px;font-weight:500;cursor:pointer}
+.sheet{position:absolute;inset:auto 0 0 0;background:#fff;border-radius:24px 24px 0 0;padding:20px 16px 16px;box-shadow:0 -4px 20px rgba(0,0,0,.2);transform:translateY(110%);transition:transform .2s;max-height:80%;overflow:auto;z-index:20}
+.sheet.open{transform:none}
+.sheet h3{margin:0 0 8px;font-size:18px;font-weight:500;overflow-wrap:anywhere}
+.sheet p{margin:0 0 12px;overflow-wrap:anywhere}
+.sheet small{display:block;color:#4a4f4a;margin-bottom:12px}
+.btn2{min-height:48px;padding:0 20px;border:1.5px solid #315C39;background:#fff;color:#315C39;border-radius:24px;font-size:15px;font-weight:500;cursor:pointer}
+.btn2.solid{background:#315C39;color:#fff}
+.btn2.danger{border-color:#9b2c2c;color:#9b2c2c}
+.wiz{position:absolute;inset:0;background:#FAF7F2;display:none;flex-direction:column;z-index:10}
+.wiz.open{display:flex}
+.wbody{flex:1;overflow-y:auto;overflow-x:hidden;padding:8px 16px 16px}
+.wbody h2{font-size:18px;font-weight:500;margin:8px 0 4px}
+.hint{color:#4a4f4a;font-size:14px;margin:0 0 12px}
+.field{width:100%;min-height:52px;border:1.5px solid #cfc9bc;border-radius:12px;background:#fff;padding:0 14px;font-size:16px;color:#242824}
+.err{color:#9b2c2c;font-size:14px;min-height:20px;margin:6px 0 0}
+.opt{display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 12px;background:#fff;border:2px solid #d6d0c4;border-radius:14px;margin-bottom:8px;cursor:pointer;width:100%;text-align:left;font-size:15px;color:#242824;overflow-wrap:anywhere}
+.opt[aria-checked=true]{border-color:#315C39;background:#DDEBDD;font-weight:500}
+.opt .dot{width:20px;height:20px;border-radius:50%;border:2px solid #9aa39b;flex:none;display:grid;place-items:center;background:#fff}
+.opt[aria-checked=true] .dot{border-color:#315C39}
+.opt[aria-checked=true] .dot::after{content:"";width:10px;height:10px;border-radius:50%;background:#315C39}
+.icons{display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:8px;margin-bottom:16px}
+.icons button{min-height:56px;border:2px solid #d6d0c4;background:#fff;border-radius:14px;display:grid;place-items:center;color:#242824;cursor:pointer}
+.icons button[aria-pressed=true]{border-color:#315C39;background:#DDEBDD}
+.preview{display:flex;align-items:center;gap:10px;margin:12px 0}
+.wfoot{padding:12px 16px;border-top:1px solid #e4ded1;display:flex;gap:12px}
+.wfoot .btn2{flex:none}
+.steps{font-size:13px;color:#4a4f4a;padding:0 16px}
+/* управление */
+.tabs{display:flex;gap:4px;margin:4px 16px 8px;padding:4px;background:#fff;border:1px solid #e4ded1;border-radius:28px}
+.tabs button{flex:1;min-height:48px;border:0;border-radius:24px;background:transparent;font-size:14px;font-weight:500;color:#242824;cursor:pointer;overflow-wrap:anywhere}
+.tabs button[aria-selected=true]{background:#315C39;color:#fff}
+.ghead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 8px;margin-bottom:4px}
+.ghead h2{margin:0 0 0 4px;flex:1 1 120px;min-width:0;overflow-wrap:anywhere}
+.ghead .n{font-weight:400;color:#4a4f4a}
+.gact{display:flex;flex:none}
+.ib{width:48px;height:48px;border:0;border-radius:50%;background:transparent;color:#242824;display:grid;place-items:center;cursor:pointer}
+.ib[aria-disabled=true]{opacity:.35}
+.mitem{border-top:1px solid #efe9dd}
+.mrow{width:100%;min-height:56px;border:0;background:transparent;display:flex;align-items:center;gap:10px;padding:6px 4px;text-align:left;color:#242824;cursor:pointer;font-size:15px}
+.mrow .ic{width:28px;display:grid;place-items:center;flex:none;font-size:20px}
+.mrow .nm{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:500}
+.badge{font-size:12px;border:1px solid #b9c4ba;border-radius:10px;padding:2px 8px;color:#315C39;background:#F1F6F1;flex:none;font-weight:500;line-height:1.3}
+.badge.no{color:#4a4f4a;border-color:#d6d0c4;background:#FAF7F2}
+.chev{flex:none;transition:transform .15s}
+.mrow[aria-expanded=true] .chev{transform:rotate(180deg)}
+.panel{display:flex;flex-wrap:wrap;gap:8px;padding:4px 4px 12px}
+.act{min-height:48px;border:1.5px solid #315C39;background:#fff;color:#315C39;border-radius:24px;padding:0 14px;font-size:14px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.act[aria-disabled=true]{opacity:.4}
+.act.blocked{border-style:dashed;border-color:#8a8f8a;color:#4a4f4a}
+.note{flex-basis:100%;margin:0;font-size:13px;color:#4a4f4a}
+.gempty{margin:4px;color:#4a4f4a;font-size:14px;padding:8px 0}
+.toast{position:absolute;left:16px;right:16px;bottom:16px;background:#242824;color:#fff;border-radius:14px;padding:12px 16px;font-size:14px;z-index:30;overflow-wrap:anywhere}
+.scrim{position:absolute;inset:0;background:rgba(36,40,36,.4);z-index:15}
+.arow{display:flex;flex-direction:column;gap:6px;padding:10px 4px;border-top:1px solid #efe9dd}
+.arow .top{display:flex;align-items:center;gap:10px}
+.arow .nm{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:500}
+.arow .ic{width:28px;display:grid;place-items:center;flex:none;font-size:20px}
+.arow .sub{font-size:13px;color:#4a4f4a;margin-left:38px}
+.sbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+/* история */
+.view{display:flex;flex-direction:column;flex:1;min-height:0}
+.card{display:block;width:100%;text-align:left;background:#fff;border:1px solid #ece6da;border-radius:16px;padding:12px;color:#242824;cursor:pointer;min-height:48px;font-size:15px}
+.card .date{font-size:14px;color:#4a4f4a;margin-bottom:8px;display:block}
+.mrow2{display:flex;flex-wrap:nowrap;gap:6px;overflow:hidden}
+.mchip{display:inline-flex;align-items:center;gap:6px;border:1.5px solid #d6d0c4;border-radius:18px;padding:4px 10px 4px 8px;font-size:13px;white-space:nowrap;background:#FAF7F2;flex:none;min-height:32px}
+.mchip .ic{display:grid;place-items:center;font-size:16px}
+.mchip.arch{border-style:dashed}
+.mchip.more{background:#DDEBDD;border-color:#315C39;font-weight:700}
+.mrow2.shrink .mchip:first-child{flex:0 1 auto;min-width:0;overflow:hidden}
+.mrow2.shrink .mchip:first-child span:last-child{overflow:hidden;text-overflow:ellipsis}
+.dtl h2{font-size:16px;font-weight:500;margin:16px 0 8px}
+@media(prefers-reduced-motion:reduce){.sheet,.chev{transition:none}.chip.new{animation:none}}
+</style>
+</head>
+<body>
+<div class="switcher" role="group" aria-label="Экран прототипа">
+  <button type="button" data-screen="A" aria-pressed="true">Новый выбор</button>
+  <button type="button" data-screen="H" aria-pressed="false">История</button>
+  <button type="button" data-screen="M" aria-pressed="false">Управление</button>
+</div>
+
+<!-- ВЫБОР (B) -->
+<main class="phone" id="screenA" aria-label="Экран «Активности»">
+  <header>
+    <button class="icon-btn" id="aBack" aria-label="Назад" type="button"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+    <h1>Активности</h1>
+  </header>
+  <div class="search">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4a4f4a" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+    <input id="q" type="search" placeholder="Поиск по названию" aria-label="Поиск по названию" autocomplete="off">
+  </div>
+  <button class="add" id="addBtn" type="button"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Добавить активность</button>
+  <div class="scroll" id="list"></div>
+  <div class="bar">
+    <div class="count" aria-live="polite"><b id="cnt">0</b><span id="cntLbl">выбрано</span></div>
+    <button class="btn" id="save" type="button">Сохранить</button>
+  </div>
+  <section class="sheet" id="result" role="status">
+    <h3>Результат (только превью)</h3>
+    <p id="resText"></p>
+    <small>Данные никуда не записаны.</small>
+    <button class="btn2" id="close" type="button">Закрыть</button>
+  </section>
+  <section class="wiz" id="wiz" role="dialog" aria-modal="true" aria-label="Новая активность">
+    <header>
+      <button class="icon-btn" id="wBack" aria-label="Назад" type="button"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+      <h1>Новая активность</h1>
+      <button class="icon-btn" id="wCancel" aria-label="Отмена" type="button"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div class="steps" id="wSteps"></div>
+    <div class="wbody" id="wBody"></div>
+    <div class="wfoot"><button class="btn2" id="wCancel2" type="button">Отмена</button><button class="btn" id="wNext" type="button">Далее</button></div>
+  </section>
+</main>
+
+<!-- ИСТОРИЯ -->
+<main class="phone" id="screenH" hidden aria-label="История">
+  <section class="view" id="hList">
+    <header><h1>История</h1></header>
+    <div class="scroll" id="hListBody"></div>
+  </section>
+  <section class="view" id="hDetail" hidden>
+    <header>
+      <button class="icon-btn" id="hBack" aria-label="Назад к истории" type="button"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+      <h1>Запись</h1>
+    </header>
+    <div class="scroll dtl" id="hDetailBody"></div>
+    <div class="bar"><button class="btn" id="hEdit" type="button">Изменить активности</button></div>
+  </section>
+  <div class="toast" id="hToast" role="status" hidden></div>
+</main>
+
+<!-- УПРАВЛЕНИЕ -->
+<main class="phone" id="screenM" hidden aria-label="Экран «Управление активностями»">
+  <header>
+    <button class="icon-btn" id="mBack" aria-label="Назад к новому выбору" type="button"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+    <h1>Управление активностями</h1>
+  </header>
+  <div class="tabs" role="tablist" aria-label="Разделы">
+    <button type="button" role="tab" id="tabActive" data-tab="active" aria-selected="true">Активные</button>
+    <button type="button" role="tab" id="tabArch" data-tab="archive" aria-selected="false">Архив</button>
+  </div>
+  <div class="scroll" id="mBody"></div>
+  <div class="scrim" id="mScrim" hidden></div>
+  <section class="sheet" id="mSheet" role="dialog" aria-modal="true" aria-labelledby="mSheetT"></section>
+  <div class="toast" id="mToast" role="status" hidden></div>
+</main>
+
+<script>
+const S='fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"';
+const ICONS={
+walk:`<circle cx="13" cy="4.5" r="1.8"/><path d="M12 8l-3 4 3 3-1 6M12 8l3 3h3M9 12l-3 2"/>`,
+gym:`<path d="M3 9v6M6 7v10M18 7v10M21 9v6M6 12h12"/>`,
+bike:`<circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16l4-8h5l3 8M10 8H8"/>`,
+family:`<circle cx="8" cy="7" r="2.5"/><circle cx="16" cy="9" r="2"/><path d="M3.5 19c0-3 2-5 4.5-5s4.5 2 4.5 5M14 19c0-2 1-3.5 2.5-3.5S19.5 17 19.5 19"/>`,
+friends:`<circle cx="9" cy="8" r="3"/><path d="M3.5 19c0-3.5 2.5-5.5 5.5-5.5s5.5 2 5.5 5.5M16 5.5a3 3 0 010 5.5M18 14c2 .7 3 2.5 3 5"/>`,
+meet:`<path d="M4 5h16v10H10l-4 4v-4H4z"/><path d="M8 9h8M8 12h5"/>`,
+work:`<rect x="3" y="7" width="18" height="12" rx="2"/><path d="M9 7V5h6v2M3 13h18"/>`,
+study:`<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11.5V16c3 2.5 9 2.5 12 0v-4.5"/>`,
+home:`<path d="M4 11l8-7 8 7M6 10v10h12V10M10 20v-5h4v5"/>`,
+read:`<path d="M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-13C17 4 14 4.5 12 6zM12 6v13"/>`,
+movie:`<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4.5-2.5z"/>`,
+games:`<rect x="2.5" y="8" width="19" height="9" rx="4.5"/><path d="M7 10.5v4M5 12.5h4M15.5 11.5h.01M18 13.5h.01"/>`,
+star:`<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z"/>`,
+leaf:`<path d="M5 19c0-8 5-13 14-14 0 9-5 14-13 14zM5 19l7-7"/>`,
+music:`<path d="M9 18V6l10-2v12"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="16" r="2"/>`,
+coffee:`<path d="M4 9h13v5a5 5 0 01-5 5H9a5 5 0 01-5-5zM17 10h2a2 2 0 010 4h-2M8 3v3M12 3v3"/>`,
+heart:`<path d="M12 20s-8-5-8-11a4.5 4.5 0 018-2.5A4.5 4.5 0 0120 9c0 6-8 11-8 11z"/>`,
+paw:`<circle cx="7" cy="9" r="1.6"/><circle cx="11" cy="6" r="1.6"/><circle cx="15" cy="9" r="1.6"/><path d="M6 17c0-3 3-5 5-5s5 2 5 5c0 2-2 2-5 2s-5 0-5-2z"/>`,
+sun:`<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>`
+};
+const BUILTIN=['star','leaf','music','coffee','heart','paw','sun','walk','read','home'];
+
+/* ===== Единые данные ===== */
+const DB={
+groups:[
+{id:'g1',name:'Движение',items:[{id:'a1',n:'Прогулка',i:'walk'},{id:'a2',n:'Тренировка',i:'gym'},{id:'a3',n:'Велосипед',i:'bike'},{id:'a4',n:'Йога',i:'leaf'}]},
+{id:'g2',name:'Общение',items:[{id:'a5',n:'Семья',i:'family'},{id:'a6',n:'Друзья',i:'friends'},{id:'a7',n:'Встреча',i:'meet'}]},
+{id:'g3',name:'Дела',items:[{id:'a8',n:'Работа',i:'work'},{id:'a9',n:'Учёба',i:'study'},{id:'a10',n:'Домашние дела',i:'home'}]},
+{id:'g4',name:'Отдых',items:[{id:'a11',n:'Чтение',i:'read'},{id:'a12',n:'Фильм или сериал',i:'movie'},{id:'a13',n:'Игры',i:'games'}]},
+{id:'g5',name:'Эксперименты',items:[]}
+],
+archive:[{id:'a14',n:'Рыбалка',i:'sun',gid:'g4'}]
+};
+const ENTRY={date:'28 ноября, 20:15',ids:['a1','a2','a6','a8','a11','a12']};
+let idN=100;const newId=()=>'n'+(idN++);
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const svg=(k,s)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" ${S} aria-hidden="true">${ICONS[k]}</svg>`;
+const R=(p,s=22)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" ${S} aria-hidden="true">${p}</svg>`;
+const check=`<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>`;
+const glyph=(it,s=24)=>it.e?`<span aria-hidden="true">${esc(it.e)}</span>`:svg(it.i,s);
+const allItems=()=>[...DB.groups.flatMap(g=>g.items.map(x=>({...x,gid:g.id,arch:false}))),...DB.archive.map(x=>({...x,arch:true}))];
+const byId=id=>allItems().find(x=>x.id===id);
+const isUsed=id=>ENTRY.ids.includes(id);
+const firstGrapheme=s=>{s=s.trim();if(!s)return'';if(window.Intl&&Intl.Segmenter){for(const x of new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(s))return x.segment}return Array.from(s)[0]};
+const hasEmoji=s=>/\p{Extended_Pictographic}|\p{Regional_Indicator}|[\u0023\u002A\u0030-\u0039]\uFE0F?\u20E3/u.test(s);
+const nameTakenAny=(n,self)=>allItems().some(i=>i.id!==self&&i.n.toLowerCase()===n.toLowerCase());
+const groupTakenAny=(n,self)=>DB.groups.some(g=>g.id!==self&&g.name.toLowerCase()===n.toLowerCase());
+function toast(t,id='mToast'){const el=$(id);el.textContent=t;el.hidden=false;clearTimeout(el._t);el._t=setTimeout(()=>el.hidden=true,4200)}
+const inRec=id=>ENTRY.ids.includes(id)?' Запись в истории обновлена.':'';
+
+/* ===== Экран выбора ===== */
+const state={query:'',newSel:new Set(),editSel:new Set(),editBase:new Set(),mode:'new',justAdded:null};
+const curSel=()=>state.mode==='edit'?state.editSel:state.newSel;
+function updateCount(){
+  const n=curSel().size;
+  $('cnt').textContent=n;
+  const m10=n%10,m100=n%100;
+  $('cntLbl').textContent=(m10===1&&m100!==11)?'выбрана':'выбрано';
+  $('save').setAttribute('aria-label',`Сохранить, выбрано: ${n}`);
+}
+function render(){
+  const t=state.query.trim().toLowerCase(),sel=curSel();
+  let html='',count=0;
+  for(const g of DB.groups){
+    let items=g.items.map(x=>({...x,arch:false}));
+    if(state.mode==='edit')items=items.concat(DB.archive.filter(a=>a.gid===g.id&&state.editBase.has(a.id)).map(a=>({...a,arch:true})));
+    const f=items.filter(it=>it.n.toLowerCase().includes(t));
+    if(!f.length)continue;
+    count+=f.length;
+    html+=`<section class="group" aria-label="${esc(g.name)}"><h2>${esc(g.name)}</h2><div class="wrap">`+
+    f.map(it=>`<button type="button" class="chip${state.justAdded===it.id?' new':''}" data-id="${it.id}" aria-pressed="${sel.has(it.id)}"><span class="chk">${check}</span><span class="ic">${glyph(it)}</span><span>${esc(it.n)}</span>${it.arch?'<span class="badge no">В архиве</span>':''}</button>`).join('')+
+    `</div></section>`;
+  }
+  if(!count)html=`<div class="empty"><b>Ничего не найдено</b>Нет активностей по запросу «${esc(state.query.trim())}». Отметки сохранены — измените запрос или добавьте новую активность.</div>`;
+  $('list').innerHTML=html;
+  updateCount();
+}
+$('list').addEventListener('click',e=>{
+  const b=e.target.closest('.chip');if(!b)return;
+  const sel=curSel(),id=b.dataset.id;
+  sel.has(id)?sel.delete(id):sel.add(id);
+  b.setAttribute('aria-pressed',sel.has(id));
+  updateCount();
+});
+$('q').addEventListener('input',()=>{state.query=$('q').value;render()});
+const canonical=set=>allItems().filter(x=>set.has(x.id)).map(x=>x.id);
+$('save').onclick=()=>{
+  if(state.mode==='edit'){
+    ENTRY.ids=canonical(state.editSel);
+    state.mode='new';
+    showScreen('H');hView('detail');
+    toast('Активности записи обновлены','hToast');
+    return;
+  }
+  const names=canonical(state.newSel).map(id=>byId(id).n);
+  $('resText').textContent=names.length?`Выбрано (${names.length}): ${names.join(', ')}`:'Выбрано: 0 — ничего не отмечено';
+  $('result').classList.add('open');$('close').focus();
+};
+$('close').onclick=()=>{$('result').classList.remove('open');$('save').focus()};
+$('aBack').onclick=()=>{if(state.mode==='edit'){state.mode='new';showScreen('H');hView('detail')}};
+
+/* Мастер добавления */
+let w=null;
+function openWiz(){
+  w={step:1,name:'',mode:'existing',group:DB.groups[0].id,newGroup:'',iconMode:'builtin',icon:'star',emoji:'',err:''};
+  $('wiz').classList.add('open');drawWiz();
+}
+function closeWiz(){w=null;$('wiz').classList.remove('open');$('addBtn').focus()}
+const curIcon=()=>w.iconMode==='emoji'&&w.emoji?{e:w.emoji}:{i:w.icon};
+function drawWiz(){
+  $('wSteps').textContent=`Шаг ${w.step} из 3`;
+  $('wNext').textContent=w.step===3?'Готово':'Далее';
+  let h='';
+  if(w.step===1){
+    h=`<h2>Название</h2><p class="hint">Как называется активность?</p>
+    <input class="field" id="fName" maxlength="40" placeholder="Например, Йога у моря" value="${esc(w.name)}" aria-label="Название активности" autocomplete="off">`;
+  }else if(w.step===2){
+    h=`<h2>Группа</h2><p class="hint">Выберите существующую или создайте новую.</p>`+
+    DB.groups.map(g=>`<button type="button" class="opt" role="radio" data-g="${g.id}" aria-checked="${w.mode==='existing'&&w.group===g.id}"><span class="dot"></span>${esc(g.name)}</button>`).join('')+
+    `<button type="button" class="opt" role="radio" data-g="__new" aria-checked="${w.mode==='new'}"><span class="dot"></span>Новая группа…</button>`+
+    (w.mode==='new'?`<input class="field" id="fGroup" maxlength="30" placeholder="Название группы" value="${esc(w.newGroup)}" aria-label="Название новой группы" autocomplete="off">`:'');
+  }else{
+    h=`<h2>Значок</h2><p class="hint">Встроенный значок или эмодзи с клавиатуры.</p>
+    <div class="icons" role="group" aria-label="Встроенные значки">`+
+    BUILTIN.map(k=>`<button type="button" data-i="${k}" aria-label="Значок ${k}" aria-pressed="${w.iconMode==='builtin'&&w.icon===k}">${svg(k,28)}</button>`).join('')+
+    `</div><label class="hint" for="fEmoji">Или свой эмодзи:</label>
+    <input class="field" id="fEmoji" placeholder="Вставьте эмодзи 🙂" value="${esc(w.emoji)}" aria-label="Эмодзи" autocomplete="off">
+    <div class="preview"><span class="chip" style="cursor:default"><span class="chk"></span><span class="ic">${glyph(curIcon())}</span><span>${esc(w.name.trim())}</span></span></div>`;
+  }
+  h+=`<p class="err" id="wErr" role="alert">${esc(w.err)}</p>`;
+  $('wBody').innerHTML=h;
+  const f=$('fName')||$('fGroup')||$('fEmoji');if(f)f.focus();
+}
+function setErr(m){w.err=m;const e=$('wErr');if(e)e.textContent=m}
+function drawPreviewOnly(){
+  const p=document.querySelector('#wBody .preview .ic');if(p)p.innerHTML=glyph(curIcon());
+  document.querySelectorAll('#wBody .icons button').forEach(b=>b.setAttribute('aria-pressed',w.iconMode==='builtin'&&b.dataset.i===w.icon));
+}
+$('wBody').addEventListener('input',e=>{
+  if(e.target.id==='fName'){w.name=e.target.value;setErr('')}
+  if(e.target.id==='fGroup'){w.newGroup=e.target.value;setErr('')}
+  if(e.target.id==='fEmoji'){
+    const g=firstGrapheme(e.target.value);
+    w.emoji=hasEmoji(g)?g:'';w.iconMode=w.emoji?'emoji':'builtin';
+    setErr(e.target.value.trim()&&!w.emoji?'Здесь нужен эмодзи — вставьте его с клавиатуры.':'');
+    drawPreviewOnly();
+  }
+});
+$('wBody').addEventListener('click',e=>{
+  const o=e.target.closest('.opt');
+  if(o){const g=o.dataset.g;if(g==='__new')w.mode='new';else{w.mode='existing';w.group=g}w.err='';drawWiz();return}
+  const b=e.target.closest('.icons button');
+  if(b){w.icon=b.dataset.i;w.iconMode='builtin';w.emoji='';const f=$('fEmoji');if(f)f.value='';setErr('');drawPreviewOnly()}
+});
+$('wNext').onclick=()=>{
+  if(w.step===1){
+    const n=w.name.trim();
+    if(!n)return setErr('Введите название активности.');
+    if(nameTakenAny(n))return setErr('Такая активность уже есть (возможно, в архиве).');
+    w.name=n;w.err='';w.step=2;drawWiz();
+  }else if(w.step===2){
+    if(w.mode==='new'){
+      const g=w.newGroup.trim();
+      if(!g)return setErr('Введите название новой группы.');
+      if(groupTakenAny(g))return setErr('Такая группа уже есть — выберите её из списка.');
+      w.newGroup=g;
+    }
+    w.err='';w.step=3;drawWiz();
+  }else{
+    const raw=$('fEmoji').value.trim();
+    if(raw&&!w.emoji)return setErr('Здесь нужен эмодзи — вставьте его или очистите поле.');
+    const item={id:newId(),n:w.name};
+    if(w.iconMode==='emoji'&&w.emoji)item.e=w.emoji;else item.i=w.icon;
+    let grp;
+    if(w.mode==='new'){grp={id:newId(),name:w.newGroup,items:[]};DB.groups.push(grp)}
+    else grp=DB.groups.find(g=>g.id===w.group);
+    grp.items.push(item);
+    curSel().add(item.id);
+    state.query='';$('q').value='';
+    state.justAdded=item.id;
+    closeWiz();render();
+    const el=[...document.querySelectorAll('#list .chip')].find(c=>c.dataset.id===item.id);
+    if(el){el.scrollIntoView({block:'center'});el.focus()}
+    setTimeout(()=>{state.justAdded=null;const c=document.querySelector('#list .chip.new');if(c)c.classList.remove('new')},700);
+  }
+};
+$('wBack').onclick=()=>{if(w.step===1)closeWiz();else{w.step--;w.err='';drawWiz()}};
+$('wCancel').onclick=closeWiz;$('wCancel2').onclick=closeWiz;$('addBtn').onclick=openWiz;
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){if(M.sheet)closeSheet();else if(w)closeWiz();else $('result').classList.remove('open')}
+  if(e.key==='Enter'&&w&&e.target.tagName==='INPUT'){e.preventDefault();$('wNext').click()}
+  if(e.key==='Enter'&&M.sheet&&e.target.id==='mInp'){e.preventDefault();$('mSheet').querySelector('[data-s="ok"]').click()}
+});
+
+/* ===== История ===== */
+function recordItems(){return ENTRY.ids.length?allItems().filter(x=>ENTRY.ids.includes(x.id)):[]}
+function mchip(it){return `<span class="mchip${it.arch?' arch':''}"><span class="ic">${glyph(it,16)}</span><span>${esc(it.n)}</span></span>`}
+function fitRow(row,items){
+  row.classList.remove('shrink');
+  if(!row.clientWidth)return;
+  const chips=items.map(mchip);
+  for(let k=items.length;k>=1;k--){
+    const rest=items.length-k;
+    row.innerHTML=chips.slice(0,k).join('')+(rest?`<span class="mchip more">+${rest}</span>`:'');
+    if(row.scrollWidth<=row.clientWidth+0.5)return;
+  }
+  row.classList.add('shrink');
+}
+function hRender(){
+  const items=recordItems();
+  const full=items.map(i=>i.n+(i.arch?' (в архиве)':'')).join(', ')||'нет активностей';
+  $('hListBody').innerHTML=`<button type="button" class="card" id="hCard" aria-label="Запись ${esc(ENTRY.date)}. Активности: ${esc(full)}. Открыть"><span class="date">${esc(ENTRY.date)}</span><div class="mrow2" id="hRow" aria-hidden="true"></div></button>`;
+  const row=$('hRow');
+  if(items.length)fitRow(row,items);else row.innerHTML='<span class="hint" style="margin:0">Активности не выбраны</span>';
+  $('hCard').onclick=()=>hView('detail');
+  const arch=items.some(i=>i.arch);
+  $('hDetailBody').innerHTML=`<span class="hint" style="display:block;margin:8px 4px 0">${esc(ENTRY.date)}</span><h2>Активности (${items.length})</h2>`+
+  (items.length?`<div class="wrap">`+items.map(it=>`<span class="chip static"><span class="ic">${glyph(it)}</span><span>${esc(it.n)}</span>${it.arch?'<span class="badge no">В архиве</span>':''}</span>`).join('')+`</div>`:`<p class="hint">Нет активностей.</p>`)+
+  (arch?`<p class="hint" style="margin-top:12px">Активности из архива остаются в записи. Их можно оставить или снять при изменении.</p>`:'');
+}
+function hView(v){
+  $('hList').hidden=v!=='list';$('hDetail').hidden=v!=='detail';
+  hRender();
+}
+$('hBack').onclick=()=>hView('list');
+$('hEdit').onclick=()=>{
+  state.mode='edit';state.editSel=new Set(ENTRY.ids);state.editBase=new Set(ENTRY.ids);
+  state.query='';$('q').value='';
+  showScreen('A','H');
+};
+window.addEventListener('resize',()=>{if(!$('screenH').hidden&&!$('hList').hidden)hRender()});
+
+/* ===== Переключатель экранов ===== */
+function showScreen(s,tab){
+  if(w)closeWiz();
+  if(M.sheet)closeSheet();
+  $('result').classList.remove('open');
+  $('screenA').hidden=s!=='A';$('screenH').hidden=s!=='H';$('screenM').hidden=s!=='M';
+  const t=tab||s;
+  document.querySelectorAll('.switcher button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.screen===t));
+  if(s==='A')render();
+  if(s==='M')mRender();
+  if(s==='H')hView('list');
+}
+document.querySelectorAll('.switcher button').forEach(b=>b.onclick=()=>{
+  const k=b.dataset.screen;
+  state.mode='new';
+  showScreen(k);
+});
+$('mBack').onclick=()=>{state.mode='new';showScreen('A')};
+
+/* ===== Управление ===== */
+const M={tab:'active',open:null,sheet:null,focus:null,opener:null};
+const P={up:'<path d="M12 19V5M6 11l6-6 6 6"/>',down:'<path d="M12 5v14M6 13l6 6 6-6"/>',pen:'<path d="M4 20l4-1 11-11-3-3L5 16zM14 6l3 3"/>',trash:'<path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/>',chev:'<path d="M6 9l6 6 6-6"/>',lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',arch:'<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10h14V9M10 13h4"/>',rest:'<path d="M4 12a8 8 0 108-8M4 4v5h5"/>',mv:'<path d="M4 8h13M13 4l4 4-4 4M20 16H7M11 12l-4 4 4 4"/>',icon:'<circle cx="12" cy="12" r="9"/><path d="M8 14c1 2 3 3 4 3s3-1 4-3M9 9.5h.01M15 9.5h.01"/>'};
+const findItem=id=>{for(let gi=0;gi<DB.groups.length;gi++){const g=DB.groups[gi];const ix=g.items.findIndex(x=>x.id===id);if(ix>-1)return{g,gi,ix,it:g.items[ix]}}return null};
+const findGroup=id=>DB.groups.find(g=>g.id===id);
+const sel=(a,id)=>`[data-act="${a}"][data-id="${id}"]`;
+function ib(a,id,label,path,dis){return `<button type="button" class="ib" data-act="${a}" data-id="${id}" aria-label="${esc(label)}" title="${esc(label)}"${dis?' aria-disabled="true"':''}>${R(path,24)}</button>`}
+function act(a,id,label,path,extra=''){
+  return `<button type="button" class="act ${extra.includes('blocked')?'blocked':''}" data-act="${a}" data-id="${id}"${extra.includes('dis')?' aria-disabled="true"':''}${extra.includes('blocked')?' aria-label="Удалить — недоступно: активность использована"':''}>${R(path,18)}${label}</button>`;
+}
+function mRender(){
+  $('tabActive').setAttribute('aria-selected',M.tab==='active');
+  $('tabArch').setAttribute('aria-selected',M.tab==='archive');
+  $('tabArch').textContent=`Архив (${DB.archive.length})`;
+  let h='';
+  if(M.tab==='active'){
+    h=DB.groups.map((g,gi)=>{
+      const items=g.items.map((it,ix)=>{
+        const open=M.open===it.id,used=isUsed(it.id);
+        let panel='';
+        if(open){
+          panel=`<div class="panel">`+
+          act('iup',it.id,'Выше',P.up,ix===0?'dis':'')+
+          act('idown',it.id,'Ниже',P.down,ix===g.items.length-1?'dis':'')+
+          act('iren',it.id,'Переименовать',P.pen)+
+          act('iicon',it.id,'Сменить значок',P.icon)+
+          act('imv',it.id,'Перенести',P.mv)+
+          act('iarch',it.id,'В архив',P.arch)+
+          (used?act('idel',it.id,'Удалить',P.lock,'blocked'):act('idel',it.id,'Удалить',P.trash))+
+          (used?`<p class="note">Использована в записи: удалить нельзя, можно только архивировать.</p>`:`<p class="note">Не использована в записях: её можно удалить.</p>`)+
+          `</div>`;
+        }
+        return `<div class="mitem"><button type="button" class="mrow" data-act="toggle" data-id="${it.id}" aria-expanded="${open}"><span class="ic">${glyph(it)}</span><span class="nm">${esc(it.n)}</span><span class="badge${used?'':' no'}">${used?'Использована':'Не использована'}</span><span class="chev">${R(P.chev,20)}</span></button>${panel}</div>`;
+      }).join('')||`<p class="gempty">Группа пуста — её можно удалить.</p>`;
+      return `<section class="group" aria-label="${esc(g.name)}"><div class="ghead"><h2>${esc(g.name)} <span class="n">· ${g.items.length}</span></h2><div class="gact">`+
+      ib('gup',g.id,`Поднять группу «${g.name}»`,P.up,gi===0)+
+      ib('gdown',g.id,`Опустить группу «${g.name}»`,P.down,gi===DB.groups.length-1)+
+      ib('gren',g.id,`Переименовать группу «${g.name}»`,P.pen)+
+      ib('gdel',g.id,`Удалить группу «${g.name}»`,P.trash)+
+      `</div></div>${items}</section>`;
+    }).join('');
+  }else{
+    h=`<p class="hint" style="margin:4px 4px 12px">Архивные активности скрыты из нового выбора, а прежние записи с ними сохраняются.</p>`;
+    h+=DB.archive.length?`<section class="group" aria-label="Архив">`+DB.archive.map(it=>{
+      const g=findGroup(it.gid);
+      return `<div class="arow"><div class="top"><span class="ic">${glyph(it)}</span><span class="nm">${esc(it.n)}</span>${isUsed(it.id)?'<span class="badge">В записи</span>':''}</div><div class="sub">Группа: ${esc(g?g.name:'—')}</div><div style="margin-left:38px">${act('rest',it.id,'Восстановить',P.rest)}</div></div>`;
+    }).join('')+`</section>`:`<div class="empty"><b>Архив пуст</b>Здесь появятся активности, которые вы отправите в архив.</div>`;
+  }
+  const y=$('mBody').scrollTop;
+  $('mBody').innerHTML=h;$('mBody').scrollTop=y;
+  if(M.focus){const el=document.querySelector('#mBody '+M.focus);if(el)el.focus();M.focus=null}
+}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{M.tab=b.dataset.tab;M.open=null;mRender()});
+
+$('mBody').addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;
+  const a=b.dataset.act,id=b.dataset.id;
+  if(b.getAttribute('aria-disabled')==='true')return;
+  M.opener=sel(a,id);
+  if(a==='toggle'){M.open=M.open===id?null:id;M.focus=sel('toggle',id);return mRender()}
+  if(a==='iup'||a==='idown'){
+    const f=findItem(id),d=a==='iup'?-1:1,j=f.ix+d;
+    [f.g.items[f.ix],f.g.items[j]]=[f.g.items[j],f.g.items[f.ix]];
+    M.focus=(j===0&&d===-1)||(j===f.g.items.length-1&&d===1)?sel(a==='iup'?'idown':'iup',id):sel(a,id);
+    toast(`«${f.it.n}»: позиция ${j+1} из ${f.g.items.length}`);return mRender();
+  }
+  if(a==='gup'||a==='gdown'){
+    const i=DB.groups.findIndex(g=>g.id===id),d=a==='gup'?-1:1,j=i+d;
+    [DB.groups[i],DB.groups[j]]=[DB.groups[j],DB.groups[i]];
+    M.focus=(j===0&&d===-1)||(j===DB.groups.length-1&&d===1)?sel(a==='gup'?'gdown':'gup',id):sel(a,id);
+    toast(`Группа «${DB.groups[j].name}»: позиция ${j+1} из ${DB.groups.length}`);return mRender();
+  }
+  if(a==='iren'){const f=findItem(id);return openSheet({t:'ren',kind:'i',id,val:f.it.n,err:''})}
+  if(a==='gren'){const g=findGroup(id);return openSheet({t:'ren',kind:'g',id,val:g.name,err:''})}
+  if(a==='iicon'){const f=findItem(id);return openSheet({t:'icon',id,icon:f.it.i||'star',emoji:f.it.e||'',mode:f.it.e?'emoji':'builtin',err:''})}
+  if(a==='imv'){const f=findItem(id);return openSheet({t:'move',id,to:null,from:f.g.id,err:''})}
+  if(a==='iarch'){const f=findItem(id);return openSheet({t:'conf',kind:'arch',id,title:`Архивировать «${f.it.n}»?`,text:'Активность исчезнет из нового выбора, но записи, где она есть, сохранятся. Из архива её можно восстановить.',ok:'В архив'})}
+  if(a==='idel'){
+    const f=findItem(id);
+    if(isUsed(id))return openSheet({t:'info',title:`Удалить «${f.it.n}» нельзя`,text:'Эта активность уже есть в записи дневника. Удаление нарушило бы прежнюю запись, поэтому доступно только архивирование.',archId:id});
+    return openSheet({t:'conf',kind:'idel',id,title:`Удалить «${f.it.n}»?`,text:'Активность нигде не использована, поэтому её можно удалить безвозвратно.',ok:'Удалить',danger:true});
+  }
+  if(a==='gdel'){
+    const g=findGroup(id),arch=DB.archive.filter(x=>x.gid===id).length;
+    if(g.items.length||arch)return openSheet({t:'info',title:`Группа «${g.name}» не пуста`,text:`Активных активностей: ${g.items.length}, в архиве: ${arch}. Сначала освободите группу: перенесите активные в другую группу (кнопка «Перенести»), а архивные восстановите и тоже перенесите.`});
+    return openSheet({t:'conf',kind:'gdel',id,title:`Удалить группу «${g.name}»?`,text:'В группе нет активностей, поэтому её можно удалить.',ok:'Удалить',danger:true});
+  }
+  if(a==='rest'){
+    const i=DB.archive.findIndex(x=>x.id===id),it=DB.archive.splice(i,1)[0],g=findGroup(it.gid);
+    const {gid,...rest}=it;g.items.push(rest);
+    M.focus=null;toast(`«${it.n}» восстановлена в группу «${g.name}»`);return mRender();
+  }
+});
+function openSheet(s){
+  M.sheet=s;sRender();
+  $('mSheet').classList.add('open');$('mScrim').hidden=false;
+  const f=$('mSheet').querySelector('input,button');if(f)f.focus();
+}
+function closeSheet(){
+  M.sheet=null;$('mSheet').classList.remove('open');$('mScrim').hidden=true;
+  if(M.opener){M.focus=M.opener;M.opener=null}
+  mRender();
+}
+function sRender(){
+  const s=M.sheet;let h='';
+  const btns=(ok,cls='solid')=>`<div class="sbtns"><button type="button" class="btn2" data-s="cancel">Отмена</button><button type="button" class="btn2 ${cls}" data-s="ok">${ok}</button></div>`;
+  if(s.t==='ren'){
+    h=`<h3 id="mSheetT">${s.kind==='g'?'Переименовать группу':'Переименовать активность'}</h3>
+    <input class="field" id="mInp" maxlength="40" value="${esc(s.val)}" aria-label="Новое название" autocomplete="off"><p class="err" id="sErr" role="alert">${esc(s.err)}</p>`+btns('Сохранить');
+  }else if(s.t==='icon'){
+    const cur=s.mode==='emoji'&&s.emoji?{e:s.emoji}:{i:s.icon};
+    h=`<h3 id="mSheetT">Сменить значок</h3><div class="icons" role="group" aria-label="Встроенные значки">`+
+    BUILTIN.map(k=>`<button type="button" data-ic="${k}" aria-label="Значок ${k}" aria-pressed="${s.mode==='builtin'&&s.icon===k}">${svg(k,28)}</button>`).join('')+
+    `</div><label class="hint" for="mEmoji">Или свой эмодзи:</label><input class="field" id="mEmoji" value="${esc(s.emoji)}" placeholder="Вставьте эмодзи 🙂" aria-label="Эмодзи" autocomplete="off">
+    <div class="preview"><span class="chip" style="cursor:default"><span class="chk"></span><span class="ic" id="mPrev">${glyph(cur)}</span><span>${esc(findItem(s.id).it.n)}</span></span></div><p class="err" id="sErr" role="alert">${esc(s.err)}</p>`+btns('Сохранить');
+  }else if(s.t==='move'){
+    h=`<h3 id="mSheetT">Перенести в группу</h3><div role="radiogroup" aria-label="Группа">`+
+    DB.groups.filter(g=>g.id!==s.from).map(g=>`<button type="button" class="opt" role="radio" data-to="${g.id}" aria-checked="${s.to===g.id}"><span class="dot"></span>${esc(g.name)}</button>`).join('')+
+    `</div><p class="err" id="sErr" role="alert">${esc(s.err)}</p>`+btns('Перенести');
+  }else if(s.t==='conf'){
+    h=`<h3 id="mSheetT">${esc(s.title)}</h3><p>${esc(s.text)}</p>`+btns(s.ok,s.danger?'danger':'solid');
+  }else{
+    h=`<h3 id="mSheetT">${esc(s.title)}</h3><p>${esc(s.text)}</p><div class="sbtns"><button type="button" class="btn2" data-s="cancel">Понятно</button>${s.archId?`<button type="button" class="btn2 solid" data-s="arch">В архив</button>`:''}</div>`;
+  }
+  $('mSheet').innerHTML=h;
+}
+function sErr(m){M.sheet.err=m;const e=$('sErr');if(e)e.textContent=m}
+$('mScrim').onclick=closeSheet;
+$('mSheet').addEventListener('input',e=>{
+  const s=M.sheet;
+  if(e.target.id==='mInp'){s.val=e.target.value;sErr('')}
+  if(e.target.id==='mEmoji'){
+    const g=firstGrapheme(e.target.value);
+    s.emoji=hasEmoji(g)?g:'';s.mode=s.emoji?'emoji':'builtin';
+    sErr(e.target.value.trim()&&!s.emoji?'Здесь нужен эмодзи — вставьте его с клавиатуры.':'');
+    $('mPrev').innerHTML=glyph(s.emoji?{e:s.emoji}:{i:s.icon});
+    $('mSheet').querySelectorAll('[data-ic]').forEach(b=>b.setAttribute('aria-pressed',s.mode==='builtin'&&b.dataset.ic===s.icon));
+  }
+});
+function doArchive(f){
+  f.g.items.splice(f.ix,1);
+  DB.archive.push({...f.it,gid:f.g.id});
+  state.newSel.delete(f.it.id);
+  M.open=null;M.opener=null;
+  toast(`«${f.it.n}» в архиве: в новом выборе её нет, в старой записи она осталась.`);closeSheet();
+}
+$('mSheet').addEventListener('click',e=>{
+  const s=M.sheet;if(!s)return;
+  const ic=e.target.closest('[data-ic]');
+  if(ic){s.icon=ic.dataset.ic;s.mode='builtin';s.emoji='';s.err='';sRender();return}
+  const to=e.target.closest('[data-to]');
+  if(to){s.to=to.dataset.to;s.err='';sRender();return}
+  const b=e.target.closest('[data-s]');if(!b)return;
+  const k=b.dataset.s;
+  if(k==='cancel')return closeSheet();
+  if(k==='arch')return doArchive(findItem(s.archId));
+  if(s.t==='ren'){
+    const v=s.val.trim();
+    if(!v)return sErr('Введите название.');
+    if(s.kind==='g'){
+      if(groupTakenAny(v,s.id))return sErr('Группа с таким названием уже есть.');
+      findGroup(s.id).name=v;toast(`Группа переименована: «${v}»`);
+    }else{
+      if(nameTakenAny(v,s.id))return sErr('Активность с таким названием уже есть.');
+      findItem(s.id).it.n=v;toast(`Активность переименована: «${v}».`+inRec(s.id));
+    }
+    return closeSheet();
+  }
+  if(s.t==='icon'){
+    if($('mEmoji').value.trim()&&!s.emoji)return sErr('Здесь нужен эмодзи — вставьте его или очистите поле.');
+    const it=findItem(s.id).it;
+    if(s.mode==='emoji'&&s.emoji){it.e=s.emoji;delete it.i}else{it.i=s.icon;delete it.e}
+    toast(`Значок «${it.n}» изменён.`+inRec(s.id));return closeSheet();
+  }
+  if(s.t==='move'){
+    if(!s.to)return sErr('Выберите группу.');
+    const f=findItem(s.id),dst=findGroup(s.to);
+    f.g.items.splice(f.ix,1);dst.items.push(f.it);
+    toast(`«${f.it.n}» перенесена в «${dst.name}»`);return closeSheet();
+  }
+  if(s.t==='conf'){
+    if(s.kind==='arch')return doArchive(findItem(s.id));
+    if(s.kind==='idel'){const f=findItem(s.id);f.g.items.splice(f.ix,1);state.newSel.delete(s.id);M.open=null;M.opener=null;toast(`«${f.it.n}» удалена`);return closeSheet()}
+    if(s.kind==='gdel'){const i=DB.groups.findIndex(g=>g.id===s.id);const n=DB.groups[i].name;DB.groups.splice(i,1);M.opener=null;toast(`Группа «${n}» удалена`);return closeSheet()}
+  }
+  if(s.t==='info')return closeSheet();
+});
+
+render();
+</script>
+</body>
+</html>

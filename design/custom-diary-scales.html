@@ -1,0 +1,639 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>GoodMood · Шкалы дневника</title>
+<style>
+:root{color-scheme:light;font:16px/1.45 system-ui,sans-serif;color:#242824;background:#eeeae2}*{box-sizing:border-box}body{margin:0}.gm-device{max-width:400px;min-height:100dvh;margin:auto;background:#faf7f2;display:flex;flex-direction:column;box-shadow:0 0 36px #24282414}#screen{flex:1;min-height:0}.gm-nav{position:sticky;bottom:0;display:flex;justify-content:space-around;align-items:center;background:#eaf0e1;border-top:1px solid #daddd3;padding:.4rem .25rem max(.4rem,env(safe-area-inset-bottom));z-index:3}.gm-nav button{background:none;border:0;min-height:52px;min-width:48px;padding:4px;color:inherit;font:inherit;font-size:12px;cursor:pointer}.gm-nav button span{display:block;font-size:21px;line-height:1.2}.gm-nav [aria-current]{color:#315c39;font-weight:700}.gm-settings{padding:16px}.gm-settings h1{font-size:26px;margin:8px 0 20px}.gm-settings p{color:#535a53}.gm-settings button{width:100%;text-align:left;border:1px solid #daddd3;border-radius:16px;background:white;min-height:64px;padding:12px 16px;font:inherit;color:inherit;cursor:pointer}.gm-settings button b{float:right}.gm-settings small{display:block;color:#535a53}.gm-form{display:grid;gap:12px}.gm-form label{display:grid;gap:4px}.gm-form input,.gm-form textarea{font:inherit;padding:8px;border:1px solid #b9c1b4;border-radius:8px;max-width:100%}.gm-form input[type=range]{width:100%;accent-color:#315c39}.gm-form button[type=submit]{background:#315c39;color:white;text-align:center}
+</style>
+<div class="gm-device"><main id="screen"></main><nav class="gm-nav" aria-label="Разделы"><button data-page="feed"><span aria-hidden="true">⌂</span>Лента</button><button data-page="demo"><span aria-hidden="true">＋</span>Запись</button><button data-page="stats"><span aria-hidden="true">▥</span>Статистика</button><button data-page="settings"><span aria-hidden="true">⚙</span>Настройки</button></nav></div>
+<script>
+const screen = document.getElementById('screen');
+let page = 'settings';
+const scales = [
+ {id:'mood',name:'Настроение',color:'#3a7045',marker:'circle',required:true,active:true,direction:'up'},
+ {id:'energy',name:'Энергия',color:'#a35d02',marker:'triangle',required:true,active:true,direction:'up'},
+ {id:'anxiety',name:'Тревога',color:'#89529b',marker:'square',required:true,active:true,direction:'down'},
+ {id:'focus',name:'Фокус',color:'#246b89',marker:'diamond',required:false,active:true,direction:'up'},
+ {id:'aggression',name:'Агрессия',color:'#a84343',marker:'circle',required:false,active:true,direction:'down'}
+];
+const gmEsc = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function go(next){ page=next;render();window.scrollTo(0,0); }
+function render(){
+ const nav=document.querySelector('.gm-nav');
+ nav.hidden=['scales','editor','demo'].includes(page);
+ nav.style.display=nav.hidden?'none':'';
+ for(const button of nav.querySelectorAll('button')) { if(button.dataset.page===page)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current'); }
+ if(page==='scales')return renderScales();
+ if(page==='editor')return renderEditor();
+ if(page==='stats')return renderStats();
+ if(page==='feed')return renderFeed();
+ if(page==='demo')return renderDemoEntry();
+ screen.innerHTML='<section class="gm-settings"><h1>Настройки</h1><button type="button" onclick="go(\'scales\')">Шкалы дневника <b aria-hidden="true">›</b><small>Состав формы, порядок и оформление</small></button><p>Интерактивный макет · вымышленные данные</p></section>';
+}
+function renderDemoEntry(){
+ const active=scales.filter(s=>s.active);
+ screen.innerHTML=`<section class="gm-settings"><button type="button" onclick="go('feed')">‹ Назад</button><h1>Новая запись</h1><form class="gm-form">${active.map((s,i)=>`<label>${gmEsc(s.name)}${s.required?' · обязательно':''}<input type="number" name="s${i}" min="0" max="10" step="1" placeholder="0–10" ${s.required?'required':''}></label>`).join('')}<label>Заметка<textarea name="note"></textarea></label><p role="status"></p><button type="submit">Сохранить запись</button></form></section>`;
+ screen.querySelector('form').onsubmit=e=>{e.preventDefault();const data=new FormData(e.currentTarget);const values=Object.fromEntries(active.flatMap((s,i)=>data.get('s'+i)===''?[]:[[s.id,Number(data.get('s'+i))]]));if(!Object.keys(values).length&&!data.get('note').trim()){e.currentTarget.querySelector('[role=status]').textContent='Добавь оценку или заметку.';return;}(window.demoEntries ??= []).push({age:0,values});go('stats');};
+}
+document.querySelector('.gm-nav').onclick=e=>{const b=e.target.closest('[data-page]');if(b)go(b.dataset.page);};
+</script>
+
+<style>
+.gms{--gms-bg:#FAF7F2;--gms-paper:#fff;--gms-text:#242824;--gms-muted:#535A53;--gms-green:#315C39;--gms-soft:#DDEBDD;--gms-line:#E4DED1;--gms-field:#CFC9BC;--gms-error:#9B2C2C;box-sizing:border-box;position:relative;display:flex;flex:1;flex-direction:column;min-height:0;width:100%;height:100%;overflow:hidden;background:var(--gms-bg);color:var(--gms-text);text-align:left}
+.gms *, .gms *::before, .gms *::after{box-sizing:border-box}
+.gms [hidden]{display:none!important}
+.gms button,.gms input{font:inherit;color:inherit}
+.gms button{cursor:pointer}
+.gms button:disabled{cursor:default;opacity:.42}
+.gms :focus-visible{outline:3px solid var(--gms-green);outline-offset:2px}
+.gms-frame{display:flex;flex:1;flex-direction:column;min-height:0}
+.gms-head{display:flex;align-items:center;gap:4px;padding:8px 16px 4px 4px}
+.gms-head h1{font-size:22px;font-weight:500;margin:0;min-width:0;overflow-wrap:anywhere}
+.gms-icon{width:48px;height:48px;flex:none;display:grid;place-items:center;border:0;border-radius:50%;background:transparent}
+.gms-icon:hover{background:var(--gms-soft)}
+.gms-scroll{flex:1;min-height:0;overflow:auto;padding:0 16px 16px}
+.gms-hint{font-size:14px;line-height:1.4;color:var(--gms-muted);margin:0 0 12px;overflow-wrap:anywhere}
+.gms-tabs{display:flex;gap:4px;padding:4px;margin:4px 16px 12px;border:1px solid var(--gms-line);border-radius:28px;background:var(--gms-paper)}
+.gms-tabs button{flex:1;min-height:48px;min-width:0;border:0;border-radius:24px;background:transparent;font-size:14px;font-weight:500;overflow-wrap:anywhere}
+.gms-tabs button[aria-selected=true]{background:var(--gms-green);color:#fff}
+.gms-add{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;margin:0 0 12px;padding:6px 12px;border:1.5px dashed var(--gms-green);border-radius:24px;background:transparent;color:var(--gms-green)!important;font-size:15px!important;font-weight:500!important}
+.gms-card{list-style:none;padding:0 8px;margin:0;border:1px solid #ECE6DA;border-radius:16px;background:var(--gms-paper)}
+.gms-scale{position:relative;border-top:1px solid #EFE9DD}
+.gms-scale:first-child{border-top:0}
+.gms-scale.is-dragging{background:var(--gms-soft)}
+.gms-scale.drop-before::before,.gms-scale.drop-after::after{content:"";position:absolute;inset-inline:0;height:3px;border-radius:3px;background:var(--gms-green);z-index:1;pointer-events:none}
+.gms-scale.drop-before::before{top:0}.gms-scale.drop-after::after{bottom:0}
+.gms-row{display:flex;align-items:center;gap:2px;min-height:68px}
+.gms-grip{cursor:grab!important;touch-action:none;color:var(--gms-muted)!important}
+.gms-grip:active{cursor:grabbing!important}
+.gms-grip[aria-expanded=true]{background:var(--gms-soft)}
+.gms-scale-edit{display:flex;align-items:center;gap:10px;flex:1;min-width:0;min-height:64px;padding:7px 8px;border:0;border-radius:12px;background:transparent;text-align:left}
+.gms-scale-edit:hover{background:var(--gms-bg)}
+.gms-scale-edit>svg,.gms-name-line>svg{flex:none}
+.gms-row-text{display:block;flex:1;min-width:0;overflow-wrap:anywhere}
+.gms-row-text strong{display:block;font-size:16px;font-weight:500;line-height:1.25}
+.gms-row-text small{display:block;margin-top:3px;color:var(--gms-muted);font-size:13px;line-height:1.3}
+.gms-end-icon{color:var(--gms-muted)}
+.gms-move-panel{display:flex;gap:8px;flex-wrap:wrap;padding:0 8px 10px}
+.gms-restore{margin:0 8px 10px 36px}
+.gms-empty{padding:28px 16px;border:1px solid #ECE6DA;border-radius:16px;background:var(--gms-paper);text-align:center;margin:0}
+.gms-empty strong{display:block;font-weight:500;margin-bottom:8px}
+.gms-empty .gms-hint{margin:0}
+.gms-toast{position:absolute;inset:auto 16px 16px;border-radius:14px;font-size:14px;line-height:1.4;pointer-events:none;overflow-wrap:anywhere}
+.gms-toast:not(:empty){padding:12px 16px;background:#242824;color:#fff}
+.gms-form{display:flex;flex:1;flex-direction:column;min-height:0}
+.gms-fields{padding-top:8px}
+.gms-field-label,.gms-group legend{display:block;padding:0;font-size:15px;font-weight:500;margin-bottom:6px}
+.gms-name{width:100%;min-height:52px;border:1.5px solid var(--gms-field);border-radius:12px;background:var(--gms-paper);padding:0 14px;font-size:16px}
+.gms-name[aria-invalid=true]{border-color:var(--gms-error)}
+.gms-error{margin:6px 0 0;color:var(--gms-error);font-size:14px}
+.gms-required{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:58px;margin:8px 0 12px;cursor:pointer}
+.gms-required strong{display:block;font-size:15px;font-weight:500}
+.gms-required small{display:block;font-size:13px;line-height:1.35;color:var(--gms-muted);margin-top:3px}
+.gms-switch{display:grid;place-items:center;position:relative;flex:none;width:52px;min-height:48px}
+.gms-switch input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer}
+.gms-track{display:block;width:46px;height:28px;border:2px solid #7C857B;border-radius:20px;background:#EFEFE8;pointer-events:none}
+.gms-track::after{content:"";display:block;width:16px;height:16px;margin:4px;border-radius:50%;background:#666F66;transition:transform .15s}
+.gms-switch input:checked+.gms-track{background:var(--gms-green);border-color:var(--gms-green)}
+.gms-switch input:checked+.gms-track::after{background:#fff;transform:translateX(18px)}
+.gms-switch input:focus-visible+.gms-track{outline:3px solid var(--gms-green);outline-offset:2px}
+.gms-group{border:0;padding:0;margin:0 0 12px;min-inline-size:0}
+.gms-options{display:flex;flex-wrap:wrap;gap:4px}
+.gms-swatch{position:relative;display:grid;place-items:center;width:48px;min-height:48px;cursor:pointer}
+.gms-swatch input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer}
+.gms-swatch-face{display:grid;place-items:center;width:40px;height:40px;border:1.5px solid #DED8CC;border-radius:12px;background:var(--gms-paper);pointer-events:none}
+.gms-swatch input:checked+.gms-swatch-face{border:2px solid var(--gms-green);background:var(--gms-soft)}
+.gms-swatch input:focus-visible+.gms-swatch-face{outline:3px solid var(--gms-green);outline-offset:2px}
+.gms-preview{padding:12px;border-radius:16px;border:1px solid #ECE6DA;background:var(--gms-paper);margin:0 0 16px}
+.gms-preview-label{margin:0 0 7px;font-size:13px;color:var(--gms-muted)}
+.gms-name-line{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0;font-size:15px;line-height:1.3;font-weight:500;overflow-wrap:anywhere}
+.gms-name-line strong{font-weight:500;min-width:0}
+.gms-badge{padding:2px 7px;border:1px solid #D6D0C4;border-radius:10px;font-size:11px;color:var(--gms-muted);background:var(--gms-bg)}
+.gms-fixed{display:flex;align-items:center;gap:8px;margin-top:9px;color:var(--gms-muted);font-size:13px}
+.gms-fixed i{flex:1;border-top:2px solid #D8DBD0}
+.gms-preview .gms-hint{font-size:12px;margin:6px 0 0}
+.gms-choice{display:flex;align-items:center;gap:10px;min-height:50px;margin:0 0 6px;padding:7px 10px;border:1.5px solid #D6D0C4;border-radius:14px;background:var(--gms-paper);cursor:pointer}
+.gms-choice:has(input:checked){border-color:var(--gms-green);background:var(--gms-soft)}
+.gms-choice input{width:18px;height:18px;flex:none;margin:0;accent-color:var(--gms-green)}
+.gms-choice strong{display:block;font-size:14px;font-weight:500}
+.gms-choice small{display:block;font-size:12px;line-height:1.3;color:var(--gms-muted);margin-top:2px}
+.gms-foot{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--gms-line);background:var(--gms-bg)}
+.gms-foot .gms-primary{flex:1}
+.gms-action,.gms-primary{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:48px;padding:8px 14px;border:1.5px solid var(--gms-green);border-radius:24px;background:var(--gms-paper);color:var(--gms-green)!important;font-size:14px!important;font-weight:500!important;text-align:center;overflow-wrap:anywhere}
+.gms-primary{background:var(--gms-green);color:#fff!important}
+.gms-danger{border-color:var(--gms-error);color:var(--gms-error)!important}
+.gms-warning{margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#FFE1C5;color:#593819;font-size:13px;line-height:1.4}
+.gms-modal{position:absolute;inset:0;display:flex;align-items:flex-end;background:#24282466;z-index:3}
+.gms-sheet{width:100%;max-height:90%;overflow:auto;padding:20px 16px 16px;border-radius:24px 24px 0 0;background:var(--gms-paper);box-shadow:0 -4px 20px #24282433}
+.gms-sheet h2{font-size:18px;font-weight:500;margin:0 0 8px;overflow-wrap:anywhere}
+.gms-sheet p{font-size:15px;line-height:1.45;margin:0 0 16px;overflow-wrap:anywhere}
+.gms-sheet-buttons{display:flex;flex-wrap:wrap;gap:8px}
+@media(prefers-reduced-motion:reduce){.gms-track::after{transition:none}}
+</style>
+<script>
+(() => {
+  const palette = [['#4B7657','Зелёный'],['#42759F','Синий'],['#765C9D','Фиолетовый'],['#A4466A','Розовый'],['#A35B39','Терракотовый'],['#7B691C','Оливковый']];
+  const markers = {
+    circle: ['Круг','<circle cx="10" cy="10" r="7"/>'],
+    triangle: ['Треугольник','<path d="M10 2 18 17H2Z"/>'],
+    square: ['Квадрат','<rect x="3" y="3" width="14" height="14" rx="1"/>'],
+    diamond: ['Ромб','<path d="m10 1.5 8.5 8.5-8.5 8.5L1.5 10Z"/>']
+  };
+  const directions = {
+    up: ['Больше — лучше','0 → 0, 10 → 10 в формуле.'],
+    down: ['Меньше — лучше','0 → 10, 10 → 0 в формуле.'],
+    none: ['Не учитывать','Не влияет на итоговое настроение.']
+  };
+  const paths = {
+    back: '<path d="M19 12H5m6-6-6 6 6 6"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    edit: '<path d="m15 5 4 4M4 16v4h4L20 8a2.8 2.8 0 0 0-4-4Z"/>',
+    grip: '<path d="M9 5h.01M15 5h.01M9 12h.01m5.99 0h.01M9 19h.01m5.99 0h.01" stroke-width="3.4"/>',
+    up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+    down: '<path d="M12 5v14m-6-6 6 6 6-6"/>'
+  };
+  const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+  const hex = v => /^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(v) ? v.toUpperCase() : palette[0][0];
+  const icon = (key, size = 22) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${paths[key]}</svg>`;
+  const marker = (shape, color, size = 20) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 20 20" fill="${hex(color)}">${(Object.hasOwn(markers, shape) ? markers[shape] : markers.circle)[1]}</svg>`;
+  const getHost = () => document.getElementById('screen');
+  const head = (title, label) => `<header class="gms-head"><button type="button" class="gms-icon" data-gms-back aria-label="${label}">${icon('back',24)}</button><h1>${title}</h1></header>`;
+  let tab = 'active';
+  let openOrder = null;
+  let listOffset = 0;
+  let listFocus = null;
+  let announcement = '';
+  let pendingEditor = null;
+  let sequence = 0;
+
+  function startEditor(scale) {
+    pendingEditor = scale ? { original: scale, ...scale, color: hex(scale.color) } : null;
+    openOrder = null;
+    go('editor');
+    getHost().querySelector(scale ? '.gms-head h1' : '#gms-name')?.focus({preventScroll:true});
+  }
+
+  function renderScales() {
+    const host = getHost();
+    const active = tab === 'active';
+    const items = scales.filter(s => s.active === active);
+    const tabs = [['active','Активные'],['disabled','Отключённые']];
+    const row = (s, index) => {
+      const ordering = active && openOrder === s;
+      const movable = active && items.length > 1;
+      return `<li class="gms-scale" data-row="${index}">
+        <div class="gms-row">
+          ${movable ? `<button type="button" class="gms-icon gms-grip" data-order aria-label="Изменить порядок: ${esc(s.name)}" aria-describedby="gms-order-tip" aria-expanded="${ordering}" aria-controls="gms-order-${index}">${icon('grip')}</button>` : ''}
+          <button type="button" class="gms-scale-edit" data-edit aria-label="Изменить шкалу «${esc(s.name)}»" aria-describedby="gms-summary-${index}">${marker(s.marker,s.color)}<span class="gms-row-text"><strong>${esc(s.name)}</strong><small id="gms-summary-${index}">${s.required ? 'Обязательная' : 'Необязательная'} · ${directions[s.direction][0]}</small></span><span class="gms-end-icon">${icon('edit',19)}</span></button>
+        </div>
+        ${movable ? `<div id="gms-order-${index}" class="gms-move-panel" ${ordering ? '' : 'hidden'}>
+          <button type="button" class="gms-action" data-move="-1" ${index === 0 ? 'disabled' : ''}>${icon('up',16)}Выше</button>
+          <button type="button" class="gms-action" data-move="1" ${index === items.length-1 ? 'disabled' : ''}>${icon('down',16)}Ниже</button>
+        </div>` : ''}
+        ${active ? '' : '<button type="button" class="gms-action gms-restore" data-restore>Восстановить</button>'}
+      </li>`;
+    };
+    host.innerHTML = `<div class="gms">
+      ${head('Шкалы','Назад в настройки')}
+      <div class="gms-tabs" role="tablist" aria-label="Состояние шкал">${tabs.map(([id,name]) => `<button type="button" role="tab" id="gms-tab-${id}" data-tab="${id}" aria-selected="${tab===id}" aria-controls="gms-scales-panel" tabindex="${tab===id ? 0 : -1}">${name}</button>`).join('')}</div>
+      <section class="gms-scroll" id="gms-scales-panel" role="tabpanel" aria-labelledby="gms-tab-${tab}">
+        ${active ? `<button type="button" class="gms-add" data-add>${icon('plus',20)}Добавить шкалу</button>${items.length > 1 ? '<p id="gms-order-tip" class="gms-hint">Перетащите шкалу за ручку или нажмите на неё, чтобы изменить порядок.</p>' : ''}` : '<p class="gms-hint">Отключённые шкалы скрыты в новых записях. Сохранённые оценки остаются.</p>'}
+        ${items.length ? `<ul class="gms-card">${items.map(row).join('')}</ul>` : `<div class="gms-empty"><strong>${active ? 'Нет активных шкал' : 'Нет отключённых шкал'}</strong><p class="gms-hint">${active ? 'Добавьте новую шкалу или восстановите отключённую.' : 'Здесь появятся шкалы, которые вы отключите.'}</p></div>`}
+      </section>
+      <div class="gms-toast" role="status" aria-atomic="true"></div>
+    </div>`;
+    const root = host.firstElementChild;
+    const panel = root.querySelector('.gms-scroll');
+    const rows = [...root.querySelectorAll('.gms-scale')];
+    panel.scrollTop = listOffset;
+    if (listFocus) {
+      const { scale, control } = listFocus;
+      const element = scale ? rows[items.indexOf(scale)]?.querySelector(control) : root.querySelector(control);
+      (element || root.querySelector('[role="tab"][aria-selected="true"]'))?.focus({preventScroll:true});
+      if (scale && element) element.scrollIntoView({block:'nearest'});
+      listFocus = null;
+    }
+    if (announcement) {
+      const toast = root.querySelector('.gms-toast');
+      const message = announcement;
+      announcement = '';
+      requestAnimationFrame(() => { toast.textContent = message; });
+      setTimeout(() => { toast.textContent = ''; }, 3200);
+    }
+    panel.onscroll = () => { listOffset = panel.scrollTop; };
+    const rerender = () => { listOffset = panel.scrollTop; renderScales(); };
+    const selectTab = next => {
+      tab = next;
+      openOrder = null;
+      listOffset = 0;
+      listFocus = {control:`#gms-tab-${next}`};
+      renderScales();
+    };
+    function move(from, to, control = '[data-order]') {
+      if (to < 0 || to >= items.length || from === to) return;
+      const scale = items[from];
+      const indices = items.map(s => scales.indexOf(s));
+      items.splice(from, 1);
+      items.splice(to, 0, scale);
+      indices.forEach((index, i) => { scales[index] = items[i]; });
+      const keptControl = (to === 0 && control === '[data-move="-1"]') || (to === items.length-1 && control === '[data-move="1"]') ? '[data-order]' : control;
+      listFocus = {scale, control:keptControl};
+      announcement = `«${scale.name}»: позиция ${to + 1} из ${items.length}.`;
+      rerender();
+    }
+    root.onclick = event => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      if (button.hasAttribute('data-gms-back')) return go('settings');
+      if (button.dataset.tab) return selectTab(button.dataset.tab);
+      if (button.hasAttribute('data-add')) return startEditor(null);
+      const index = Number(button.closest('[data-row]')?.dataset.row);
+      const scale = items[index];
+      if (button.hasAttribute('data-edit')) return startEditor(scale);
+      if (button.hasAttribute('data-order')) {
+        openOrder = openOrder === scale ? null : scale;
+        listFocus = {scale, control:'[data-order]'};
+        return rerender();
+      }
+      if (button.dataset.move) return move(index, index + Number(button.dataset.move), `[data-move="${button.dataset.move}"]`);
+      if (button.hasAttribute('data-restore')) {
+        scale.active = true;
+        announcement = `Шкала «${scale.name}» восстановлена.`;
+        listFocus = {scale:items[index+1] || items[index-1], control:'[data-restore]'};
+        return rerender();
+      }
+    };
+    root.onkeydown = event => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      if (button.dataset.tab && ['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) {
+        event.preventDefault();
+        return selectTab(event.key === 'Home' ? 'active' : event.key === 'End' ? 'disabled' : active ? 'disabled' : 'active');
+      }
+      if (button.hasAttribute('data-order') && ['ArrowUp','ArrowDown'].includes(event.key)) {
+        event.preventDefault();
+        const index = Number(button.closest('[data-row]').dataset.row);
+        move(index, index + (event.key === 'ArrowUp' ? -1 : 1));
+      }
+    };
+    rows.forEach((origin, from) => {
+      const grip = origin.querySelector('[data-order]');
+      if (!grip) return;
+      let drag = null;
+      let suppressClick = false;
+      grip.onclick = event => {
+        if (suppressClick && event.detail > 0) event.stopPropagation();
+        suppressClick = false;
+      };
+      grip.onpointerdown = event => {
+        if (!event.isPrimary || event.button !== 0) return;
+        suppressClick = false;
+        drag = {id:event.pointerId, x:event.clientX, y:event.clientY, to:from, moving:false};
+        grip.setPointerCapture(event.pointerId);
+      };
+      grip.onpointermove = event => {
+        if (!drag || drag.id !== event.pointerId) return;
+        if (!drag.moving && Math.hypot(event.clientX-drag.x,event.clientY-drag.y) < 6) return;
+        drag.moving = true;
+        origin.classList.add('is-dragging');
+        rows[drag.to].classList.remove('drop-before','drop-after');
+        const bounds = panel.getBoundingClientRect();
+        if (event.clientY < bounds.top + 24) panel.scrollTop -= 12;
+        if (event.clientY > bounds.bottom - 24) panel.scrollTop += 12;
+        const next = rows.findIndex(row => {
+          const rect = row.getBoundingClientRect();
+          const midpoint = (rect.top + rect.bottom) / 2;
+          return event.clientY < drag.y ? event.clientY <= midpoint : event.clientY < midpoint;
+        });
+        drag.to = next < 0 ? rows.length - 1 : event.clientY < drag.y ? next : Math.max(0, next - 1);
+        if (drag.to !== from) rows[drag.to].classList.add(drag.to < from ? 'drop-before' : 'drop-after');
+      };
+      const endDrag = (event, commit) => {
+        if (!drag || drag.id !== event.pointerId) return;
+        const {to,moving} = drag;
+        drag = null;
+        origin.classList.remove('is-dragging');
+        rows[to].classList.remove('drop-before','drop-after');
+        suppressClick = moving;
+        if (commit && moving) move(from, to);
+      };
+      grip.onpointerup = event => endDrag(event, true);
+      grip.onpointercancel = grip.onlostpointercapture = event => endDrag(event, false);
+    });
+  }
+
+  function renderEditor() {
+    const host = getHost();
+    const value = pendingEditor || { original:null, name:'', required:false, color:palette[0][0], marker:'circle', direction:null };
+    pendingEditor = null;
+    const original = value.original;
+    const colors = palette.some(([color]) => color === value.color) ? palette : [...palette,[value.color,'Текущий цвет']];
+    const swatch = (field, key, label, preview) => `<label class="gms-swatch" title="${esc(label)}"><input type="radio" name="${field}" value="${key}" aria-label="${esc(label)}" ${value[field]===key ? 'checked' : ''}><span class="gms-swatch-face">${preview}</span></label>`;
+    const warning = 'Изменение направления пересчитает итоговое настроение в прошлых записях с этой шкалой. Сами оценки от 0 до 10 не изменятся.';
+    host.innerHTML = `<div class="gms"><div class="gms-frame">
+      ${head(original ? 'Изменить шкалу' : 'Новая шкала','Назад к списку шкал')}
+      <form class="gms-form" novalidate>
+        <div class="gms-scroll gms-fields">
+          <label class="gms-field-label" for="gms-name">Название</label>
+          <input class="gms-name" name="name" id="gms-name" autocomplete="off" required placeholder="Например, Сосредоточенность" value="${esc(value.name)}" aria-describedby="gms-name-error">
+          <p class="gms-error" id="gms-name-error" role="alert" hidden></p>
+          <label class="gms-required"><span><strong>Обязательная шкала</strong><small>Без оценки нельзя сохранить новую запись.</small></span><span class="gms-switch"><input type="checkbox" role="switch" name="required" aria-label="Обязательная шкала" ${value.required ? 'checked' : ''}><span class="gms-track"></span></span></label>
+          <fieldset class="gms-group"><legend>Цвет</legend><div class="gms-options">${colors.map(([color,label]) => swatch('color',color,label,marker('circle',color,27))).join('')}</div></fieldset>
+          <fieldset class="gms-group"><legend>Маркер</legend><div class="gms-options">${Object.entries(markers).map(([key,[label]]) => swatch('marker',key,label,marker(key,value.color))).join('')}</div></fieldset>
+          <section class="gms-preview" aria-label="Предпросмотр шкалы">
+            <p class="gms-preview-label">Предпросмотр</p>
+            <div class="gms-name-line"><span data-preview-marker>${marker(value.marker,value.color)}</span><strong data-preview-name>${esc(value.name.trim() || 'Название шкалы')}</strong><span class="gms-badge" data-preview-required>${value.required ? 'Обязательная' : 'Необязательная'}</span></div>
+            <div class="gms-fixed" aria-hidden="true"><span>0</span><i></i><span>10</span></div>
+            <p class="gms-hint">Фиксированный диапазон 0–10</p>
+          </section>
+          <fieldset class="gms-group" aria-describedby="gms-direction-hint gms-direction-error">
+            <legend>Направление в формуле</legend>
+            <p class="gms-hint" id="gms-direction-hint">Как эта шкала влияет на итоговое настроение.</p>
+            ${Object.entries(directions).map(([key,[label,desc]]) => `<label class="gms-choice"><input type="radio" name="direction" value="${key}" required ${value.direction===key ? 'checked' : ''}><span><strong>${label}</strong><small>${desc}</small></span></label>`).join('')}
+            <p class="gms-error" id="gms-direction-error" role="alert" hidden></p>
+          </fieldset>
+          ${original ? `<p class="gms-warning" data-gms-warning ${value.direction===original.direction ? 'hidden' : ''}>${warning}</p>` : ''}
+          ${original?.active ? '<button type="button" class="gms-action gms-danger" data-disable>Отключить шкалу</button>' : ''}
+        </div>
+        <div class="gms-foot"><button type="button" class="gms-action" data-cancel>Отмена</button><button type="submit" class="gms-primary">${original ? 'Сохранить' : 'Добавить шкалу'}</button></div>
+      </form>
+    </div><div class="gms-modal" hidden></div></div>`;
+    const root = host.firstElementChild;
+    const frame = root.querySelector('.gms-frame');
+    const form = root.querySelector('form');
+    const modal = root.querySelector('.gms-modal');
+    const name = form.elements.namedItem('name');
+    const nameError = root.querySelector('#gms-name-error');
+    const directionError = root.querySelector('#gms-direction-error');
+    const warningBox = root.querySelector('[data-gms-warning]');
+    root.querySelector('h1').tabIndex = -1;
+    const goList = (scale, control, message) => {
+      listFocus = {scale,control};
+      announcement = message;
+      go('scales');
+    };
+    const cancel = () => goList(original,'[data-edit]','');
+    root.querySelector('[data-gms-back]').onclick = root.querySelector('[data-cancel]').onclick = original ? cancel : () => goList(null,'[data-add]','');
+    function confirm(title, text, action, run, danger = false) {
+      const opener = document.activeElement;
+      modal.innerHTML = `<section class="gms-sheet" role="dialog" aria-modal="true" aria-labelledby="gms-sheet-title" aria-describedby="gms-sheet-text"><h2 id="gms-sheet-title">${esc(title)}</h2><p id="gms-sheet-text">${esc(text)}</p><div class="gms-sheet-buttons"><button type="button" class="gms-action" data-dismiss>Отмена</button><button type="button" class="${danger ? 'gms-action gms-danger' : 'gms-primary'}" data-confirm>${action}</button></div></section>`;
+      frame.inert = true;
+      modal.hidden = false;
+      const dismiss = modal.querySelector('[data-dismiss]');
+      const accept = modal.querySelector('[data-confirm]');
+      const close = () => {
+        modal.hidden = true;
+        frame.inert = false;
+        opener?.focus({preventScroll:true});
+      };
+      dismiss.onclick = close;
+      accept.onclick = run;
+      modal.onclick = event => { if (event.target === modal) close(); };
+      modal.onkeydown = event => {
+        if (event.key === 'Escape') { event.preventDefault(); close(); }
+        if (event.key === 'Tab') { event.preventDefault(); (document.activeElement === dismiss ? accept : dismiss).focus(); }
+      };
+      dismiss.focus();
+    }
+    form.oninput = event => {
+      if (event.target !== name) return;
+      value.name = name.value;
+      nameError.hidden = true;
+      name.removeAttribute('aria-invalid');
+      root.querySelector('[data-preview-name]').textContent = value.name.trim() || 'Название шкалы';
+    };
+    form.onchange = event => {
+      const field = event.target;
+      if (field.name === 'required') {
+        value.required = field.checked;
+        root.querySelector('[data-preview-required]').textContent = value.required ? 'Обязательная' : 'Необязательная';
+      } else if (field.name === 'color' || field.name === 'marker') {
+        value[field.name] = field.value;
+        root.querySelector('[data-preview-marker]').innerHTML = marker(value.marker,value.color);
+        if (field.name === 'color') form.querySelectorAll('input[name=marker]').forEach(input => {
+          input.nextElementSibling.innerHTML = marker(input.value,value.color);
+        });
+      } else if (field.name === 'direction') {
+        value.direction = field.value;
+        directionError.hidden = true;
+        if (warningBox) warningBox.hidden = value.direction === original.direction;
+      }
+    };
+    function save() {
+      const properties = {name:value.name.trim(),required:value.required,color:value.color,marker:value.marker,direction:value.direction};
+      if (original) {
+        Object.assign(original,properties);
+        goList(original,'[data-edit]',`Шкала «${original.name}» сохранена.`);
+      } else {
+        let id;
+        do { id = `custom-${++sequence}`; } while (scales.some(scale => scale.id === id));
+        const scale = {id, ...properties, active:true};
+        scales.push(scale);
+        tab = 'active';
+        goList(scale,'[data-edit]',`Шкала «${scale.name}» добавлена.`);
+      }
+    }
+    form.onsubmit = event => {
+      event.preventDefault();
+      if (!value.name.trim()) {
+        nameError.textContent = 'Введите название шкалы.';
+        nameError.hidden = false;
+        name.setAttribute('aria-invalid','true');
+        return name.focus();
+      }
+      if (!value.direction) {
+        directionError.textContent = 'Выберите, как шкала участвует в формуле.';
+        directionError.hidden = false;
+        return form.querySelector('input[name=direction]').focus();
+      }
+      if (original && original.direction !== value.direction) return confirm('Изменить направление?',warning,'Изменить и сохранить',save);
+      save();
+    };
+    const disable = root.querySelector('[data-disable]');
+    if (disable) disable.onclick = () => confirm(`Отключить «${original.name}»?`,'Шкала исчезнет из новых записей, но сохранённые оценки останутся. Восстановить её можно во вкладке «Отключённые».','Отключить',() => {
+      original.active = false;
+      tab = 'disabled';
+      listOffset = 0;
+      goList(original,'[data-restore]',`Шкала «${original.name}» отключена.`);
+    },true);
+  }
+
+  window.renderScales = renderScales;
+  window.renderEditor = renderEditor;
+})();
+</script>
+
+<style>
+.gmc-view{flex:1;min-height:0;display:flex;flex-direction:column;color:#242824}
+.gmc-view h1{font-size:22px;font-weight:500;margin:0;padding:16px 16px 10px}
+.gmc-body{flex:1;min-height:0;overflow:auto;padding:4px 16px 16px}
+.gmc-period{display:flex;gap:4px;margin:0 16px 8px;padding:4px;background:#fff;border:1px solid #e4ded1;border-radius:28px}
+.gmc-period button{flex:1;min-height:48px;border:0;border-radius:24px;background:transparent;color:#242824;font-family:inherit;font-size:14px;font-weight:500;cursor:pointer}
+.gmc-period button[aria-pressed=true]{background:#315C39;color:#fff}
+.gmc-card{background:#fff;border:1px solid #ece6da;border-radius:16px;padding:12px;margin-bottom:12px}
+.gmc-card h2{margin:0 0 8px;font-size:16px;font-weight:500}
+.gmc-card p{margin:8px 0 0;font-size:14px;color:#4a4f4a}
+.gmc-chart{display:block;width:100%;height:auto;overflow:visible}
+.gmc-axis{font:10px system-ui,sans-serif;fill:#4a4f4a}
+.gmc-filters,.gmc-values{display:flex;flex-wrap:wrap;gap:6px}
+.gmc-filter,.gmc-value{display:inline-flex;align-items:center;gap:6px;max-width:100%;overflow-wrap:anywhere;border:1.5px solid #d6d0c4;background:#FAF7F2;color:#242824;border-radius:24px;padding:4px 10px;font-family:inherit;font-size:13px;text-align:left}
+.gmc-filter{min-height:48px;cursor:pointer}
+.gmc-filter[aria-pressed=true]{background:#DDEBDD;border-color:#315C39}
+.gmc-filter[aria-pressed=false]{color:#4a4f4a;text-decoration:line-through}
+.gmc-archived{border-style:dashed}
+.gmc-value{min-height:32px}
+.gmc-mark{flex:none;vertical-align:middle}
+.gmc-pin{margin:0 16px 8px;background:#F1F6F1}
+.gmc-pin .gmc-chart{max-height:112px}
+.gmc-pin-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.gmc-pin-head h2{margin:0}
+.gmc-link{min-height:40px;border:0;background:transparent;color:#315C39;font:inherit;font-size:14px;font-weight:500;cursor:pointer}
+.gmc-date{display:block;margin-bottom:8px;font-size:14px;color:#4a4f4a}
+.gmc-empty{padding:20px 4px;text-align:center;color:#4a4f4a;font-size:14px}
+</style>
+<script>
+(() => {
+  const defaultEntries = [
+    {age:0,values:{mood:7,energy:6,anxiety:3,aggression:2}},
+    {age:0,values:{mood:8,energy:7,anxiety:4}},
+    {age:1,values:{mood:6,energy:5,anxiety:5,aggression:4}},
+    {age:2,values:{mood:8,energy:6,anxiety:3,aggression:2}},
+    {age:3,values:{mood:5,energy:4,anxiety:6}},
+    {age:4,values:{mood:7,energy:8,anxiety:4,aggression:3}},
+    {age:6,values:{mood:6,energy:7,anxiety:3}},
+    {age:8,values:{mood:6,energy:5,anxiety:5,focus:7,aggression:3}},
+    {age:11,values:{mood:8,energy:7,anxiety:3,focus:6}},
+    {age:14,values:{mood:6,energy:6,anxiety:5,focus:8,aggression:6}},
+    {age:17,values:{mood:5,energy:4,anxiety:0,focus:5}},
+    {age:20,values:{mood:7,energy:5,anxiety:4,focus:6}},
+    {age:25,values:{mood:6,energy:7,anxiety:4,aggression:2}},
+    {age:28,values:{mood:7,energy:5,anxiety:5}}
+  ];
+  const entries = () => [...defaultEntries, ...(window.demoEntries ?? [])].filter(e => Number.isInteger(e.age) && e.age >= 0);
+  const storageKey = 'goodmood.scale-charts.hidden';
+  const scoreKey = 'score';
+  const scaleKey = id => `scale:${id}`;
+  let hidden = new Set();
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(storageKey));
+    if (Array.isArray(saved)) hidden = new Set(saved);
+  } catch {}
+  const toggleHidden = key => {
+    if (hidden.has(key)) hidden.delete(key);
+    else hidden.add(key);
+    try { window.localStorage.setItem(storageKey, JSON.stringify([...hidden])); } catch {}
+  };
+  let days = 7;
+  const esc = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+  const palette = {green:'#315C39',blue:'#386BA1',purple:'#78589C',orange:'#A55A2A',red:'#A74747',teal:'#237970',yellow:'#8C6C1D',pink:'#A64D78'};
+  const colorOf = color => /^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i.test(color) ? color : Object.hasOwn(palette,color) ? palette[color] : '#315C39';
+  const valueOf = (entry, scale) => {
+    const v = Object.hasOwn(entry.values, scale.id) ? entry.values[scale.id] : undefined;
+    return Number.isFinite(v) && v >= 0 && v <= 10 ? v : undefined;
+  };
+  const average = values => values.length ? values.reduce((sum,v) => sum+v,0)/values.length : undefined;
+  const scoreOf = entry => average(scales.flatMap(scale => {
+    if (scale.direction !== 'up' && scale.direction !== 'down') return [];
+    const v = valueOf(entry,scale);
+    return v === undefined ? [] : [scale.direction === 'down' ? 10-v : v];
+  }));
+  const formatScore = new Intl.NumberFormat('ru', {maximumFractionDigits:1});
+  const formatDay = new Intl.DateTimeFormat('ru',{day:'numeric',month:'short'});
+  const dayLabel = age => {
+    const date = new Date();
+    date.setDate(date.getDate()-age);
+    return formatDay.format(date);
+  };
+  const dataFor = (rows, read) => {
+    const daily = new Map();
+    for (const entry of rows) {
+      const v = read(entry);
+      if (v === undefined) continue;
+      if (!daily.has(entry.age)) daily.set(entry.age, []);
+      daily.get(entry.age).push(v);
+    }
+    return [...daily].sort(([a],[b]) => b-a).map(([age,vs]) => [age,average(vs)]);
+  };
+  const marker = (type, color, x, y) => {
+    const shape = type === 'triangle' ? '<path d="M0 -5 4.6 3.8 -4.6 3.8Z"/>' : type === 'square' ? '<rect x="-3.8" y="-3.8" width="7.6" height="7.6" rx=".6"/>' : type === 'diamond' ? '<path d="M0 -5 5 0 0 5 -5 0Z"/>' : '<circle r="4"/>';
+    return `<g transform="translate(${x} ${y})" fill="${color}" stroke="#fff" stroke-width="1">${shape}</g>`;
+  };
+  const markerIcon = scale => `<svg class="gmc-mark" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">${marker(scale.marker,colorOf(scale.color),7,7)}</svg>`;
+  const chart = (series, title, days) => {
+    const x = age => 27+(days-1-age)*258/(days-1);
+    const y = value => 118-value*106/10;
+    const ticks = [days-1,Math.floor(days/2),0];
+    return `<svg class="gmc-chart" viewBox="0 0 296 143" role="img" aria-label="${esc(title)}">
+      ${[10,5,0].map(v => `<text class="gmc-axis" x="20" y="${y(v)+3}" text-anchor="end">${v}</text><path d="M27 ${y(v)}H285" stroke="#e4ded1"/>`).join('')}
+      ${ticks.map(age => `<text class="gmc-axis" x="${x(age)}" y="138" text-anchor="${age === 0 ? 'end' : age === days-1 ? 'start' : 'middle'}">${esc(dayLabel(age))}</text>`).join('')}
+      ${series.map(({points,color,shape,name}) => {
+        const path = points.map(([age,v], i) => `${i && points[i-1][0] === age+1 ? 'L' : 'M'}${x(age)} ${y(v)}`).join(' ');
+        return `<g><title>${esc(name)}</title><path d="${path}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${points.map(([age,v]) => `<g><title>${esc(`${name}, ${dayLabel(age)}: ${formatScore.format(v)}`)}</title>${marker(shape,color,x(age),y(v))}</g>`).join('')}</g>`;
+      }).join('')}
+    </svg>`;
+  };
+  const scoreName = 'Сводный балл';
+  const scoreChart = (points, period) => points.length
+    ? chart([{points,color:'#315C39',shape:'circle',name:scoreName}],`${scoreName} по дням`,period)
+    : '<div class="gmc-empty">Нет баллов за этот период</div>';
+  const mount = html => { document.getElementById('screen').innerHTML = html; };
+  window.renderStats = () => {
+    const rows = entries().filter(entry => entry.age < days);
+    const series = scales.map(scale => ({scale,points:dataFor(rows,entry => valueOf(entry,scale))})).filter(({points}) => points.length);
+    const visible = series.filter(({scale}) => !hidden.has(scaleKey(scale.id))).map(({scale,points}) => ({points,color:colorOf(scale.color),shape:scale.marker,name:scale.name}));
+    const scores = dataFor(rows,scoreOf);
+    mount(`<section class="gmc-view" aria-label="Статистика">
+      <h1>Статистика</h1>
+      <div class="gmc-period" role="group" aria-label="Период">${[3,7,30].map(n => `<button type="button" data-gmc-days="${n}" aria-pressed="${days === n}">${n} ${n === 3 ? 'дня' : 'дней'}</button>`).join('')}</div>
+      <div class="gmc-body">
+        <section class="gmc-card"><h2>Показывать на графиках</h2>
+          <div class="gmc-filters" role="group" aria-label="Показывать на графиках">
+            <button type="button" class="gmc-filter" data-gmc-index="score" aria-pressed="${!hidden.has(scoreKey)}">${scoreName}</button>
+            ${series.map(({scale},index) => `<button type="button" class="gmc-filter${scale.active ? '' : ' gmc-archived'}" data-gmc-index="${index}" aria-pressed="${!hidden.has(scaleKey(scale.id))}">${markerIcon(scale)}${esc(scale.name)}${scale.active ? '' : ' · архив'}</button>`).join('')}
+          </div>
+        </section>
+        ${hidden.has(scoreKey) ? '' : `<section class="gmc-card"><h2>${scoreName}</h2>${scoreChart(scores,days)}<p>Сначала среднее по шкалам в записи, затем среднее по записям за день.</p></section>`}
+        <section class="gmc-card"><h2>Шкалы</h2>
+          ${visible.length ? chart(visible,'Значения шкал по дням',days) : `<div class="gmc-empty">${series.length ? 'Все шкалы с данными скрыты' : 'Нет данных по шкалам за этот период'}</div>`}
+        </section>
+      </div>
+    </section>`);
+    const view = document.querySelector('#screen .gmc-view');
+    view.addEventListener('click',event => {
+      const range = event.target.closest('[data-gmc-days]');
+      const filter = event.target.closest('[data-gmc-index]');
+      if (!range && !filter) return;
+      const scroll = view.querySelector('.gmc-body').scrollTop;
+      if (range) days = Number(range.dataset.gmcDays);
+      else {
+        const index = filter.dataset.gmcIndex;
+        toggleHidden(index === 'score' ? scoreKey : scaleKey(series[Number(index)].scale.id));
+      }
+      window.renderStats();
+      const next = document.querySelector('#screen .gmc-view');
+      next.querySelector('.gmc-body').scrollTop = scroll;
+      const selector = range ? `[data-gmc-days="${days}"]` : `[data-gmc-index="${filter.dataset.gmcIndex}"]`;
+      next.querySelector(selector).focus({preventScroll:true});
+    });
+  };
+  window.renderFeed = () => {
+    const rows = entries().sort((a,b) => a.age-b.age);
+    const scores = dataFor(rows.filter(({age}) => age < 7),scoreOf);
+    mount(`<section class="gmc-view" aria-label="Лента"><h1>Лента</h1>
+      <section class="gmc-card gmc-pin" aria-label="${scoreName} за 7 дней">
+        <div class="gmc-pin-head"><h2>${scoreName} · 7 дней</h2><button class="gmc-link" type="button" data-gmc-open-stats>Статистика →</button></div>
+        ${scoreChart(scores,7)}
+      </section>
+      <div class="gmc-body">${rows.map(entry => {
+      return `<article class="gmc-card"><span class="gmc-date">${entry.age === 0 ? 'Сегодня' : entry.age === 1 ? 'Вчера' : esc(dayLabel(entry.age))}</span><div class="gmc-values">
+        ${scales.map(scale => {
+          const v = valueOf(entry,scale);
+          return v === undefined ? '' : `<span class="gmc-value${scale.active ? '' : ' gmc-archived'}">${markerIcon(scale)}${esc(scale.name)}: ${formatScore.format(v)}${scale.active ? '' : ' · архив'}</span>`;
+        }).join('')}
+      </div></article>`;
+    }).join('') || '<p class="gmc-empty">Записей пока нет</p>'}</div></section>`);
+    document.querySelector('#screen [data-gmc-open-stats]').addEventListener('click',() => go('stats'));
+  };
+})();
+</script>
+
+<script>render();</script>
+</html>

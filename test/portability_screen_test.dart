@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:goodmood_mobile/activities/activity_schema.dart';
 import 'package:goodmood_mobile/entries/entry.dart';
 import 'package:goodmood_mobile/entries/entry_repository.dart';
 import 'package:goodmood_mobile/l10n/app_localizations.dart';
@@ -28,10 +29,18 @@ class _Repository implements EntryRepository {
     restores++;
     return true;
   }
-  MobileBackup backup() => MobileBackup(tables: {
-    for (final name in MobileBackup.tableColumns.keys) name: <Map<String, Object?>>[],
-  }..['preferences'] = [{'id': 1, 'language': 'system', 'theme': 'system'}]
-   ..['reminder_settings'] = [for (var i = 0; i < 4; i++) {'slot': i, 'minute': null, 'enabled': 0}], archive: []);
+  MobileBackup backup() => MobileBackup(
+    tables: {
+      for (final name in MobileBackup.tableColumns.keys) name: [],
+      'preferences': [{'id': 1, 'language': 'system', 'theme': 'system'}],
+      'reminder_settings': [
+        for (var i = 0; i < 4; i++) {'slot': i, 'minute': null, 'enabled': 0},
+      ],
+      'activity_groups': ActivitySchema.starterGroupRows,
+      'activities': ActivitySchema.starterActivityRows,
+    },
+    archive: [],
+  );
   @override
   Future<List<LegacyArchiveItem>> listLegacyArchive({String? table, int limit = 50, int offset = 0, LegacyIdentity? parent}) async {
     archiveReads++;
@@ -204,7 +213,10 @@ void main() {
     await showScreen(tester);
     await tester.tap(find.text('Create backup'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Anyone with the file can read your notes and archive'), findsOneWidget);
+    expect(find.textContaining(
+      'Anyone with the file can read your notes and archive, '
+      'personal group and activity names, and activity choices.',
+    ), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
     await tester.tap(find.text('Save backup'));
     await tester.pumpAndSettle();
@@ -224,7 +236,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Choose and check backup file'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Anyone with the file can read your notes and archive'), findsOneWidget);
+    expect(find.textContaining(
+      'Anyone with the file can read your notes and archive, '
+      'personal group and activity names, and activity choices.',
+    ), findsOneWidget);
     expect(find.textContaining('do not overwrite the backup to restore'), findsOneWidget);
     await tester.ensureVisible(find.text('Save and verify safety copy'));
     await tester.tap(find.text('Save and verify safety copy'));

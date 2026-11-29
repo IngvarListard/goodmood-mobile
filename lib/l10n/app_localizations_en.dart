@@ -28,6 +28,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get date => 'Date';
 
   @override
+  String get eventTime => 'Time';
+
+  @override
+  String get eventNow => 'Now';
+
+  @override
+  String get pastTimeRequired => 'Choose a time for a past date.';
+
+  @override
+  String get futureTime => 'Choose a time no later than the current minute.';
+
+  @override
+  String get eventMorning => 'Morning · ≈09:00';
+
+  @override
+  String get eventDay => 'Day · ≈14:00';
+
+  @override
+  String get eventEvening => 'Evening · ≈20:00';
+
+  @override
   String get mood => 'Mood';
 
   @override
@@ -58,6 +79,90 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get note => 'Note';
+
+  @override
+  String get entryNext => 'Next';
+
+  @override
+  String get activityTitle => 'Activities';
+
+  @override
+  String get activitySearch => 'Search by name';
+
+  @override
+  String get activityClearSearch => 'Clear search';
+
+  @override
+  String get activitySave => 'Save';
+
+  @override
+  String get activitySelected => 'selected';
+
+  @override
+  String activitySelectionCount(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '$countString selected';
+  }
+
+  @override
+  String get activityReadError => 'Could not load activities.';
+
+  @override
+  String get activityEmpty => 'No activities yet.';
+
+  @override
+  String get activityNoResults => 'No matching activities.';
+
+  @override
+  String get activityGroupMovement => 'Movement';
+
+  @override
+  String get activityGroupSocial => 'Social';
+
+  @override
+  String get activityGroupTasks => 'Tasks';
+
+  @override
+  String get activityGroupRest => 'Rest';
+
+  @override
+  String get activityWalk => 'Walk';
+
+  @override
+  String get activityGym => 'Workout';
+
+  @override
+  String get activityBike => 'Cycling';
+
+  @override
+  String get activityFamily => 'Family';
+
+  @override
+  String get activityFriends => 'Friends';
+
+  @override
+  String get activityMeet => 'Meetup';
+
+  @override
+  String get activityWork => 'Work';
+
+  @override
+  String get activityStudy => 'Study';
+
+  @override
+  String get activityHome => 'Housework';
+
+  @override
+  String get activityRead => 'Reading';
+
+  @override
+  String get activityMovie => 'Movie or series';
+
+  @override
+  String get activityGames => 'Games';
 
   @override
   String get save => 'Save entry';
@@ -251,6 +356,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get feedTitle => 'Feed';
+
+  @override
+  String get statsTab => 'Statistics';
 
   @override
   String get insightsSubtitle => 'Your advice to yourself';
@@ -606,7 +714,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backupCleartextWarning =>
-      'This backup is not encrypted or password-protected. Anyone with the file can read your notes and archive. Store it somewhere safe.';
+      'This backup is not encrypted or password-protected. Anyone with the file can read your notes and archive, personal group and activity names, and activity choices. Store it somewhere safe.';
 
   @override
   String get backupSave => 'Save backup';
@@ -701,4 +809,257 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get backupArchiveError =>
       'The protected archive key is unavailable or the archive could not be opened. No data was changed.';
+
+  @override
+  String get activityEditorNewTitle => 'New activity';
+
+  @override
+  String get activityEditorEditTitle => 'Edit activity';
+
+  @override
+  String activityEditorStep(int step) {
+    return 'Step $step of 3';
+  }
+
+  @override
+  String get activityEditorNameLabel => 'Name';
+
+  @override
+  String get activityEditorNameHint => 'What is the activity called?';
+
+  @override
+  String get activityEditorNameRequired => 'Enter an activity name.';
+
+  @override
+  String get activityEditorNameTaken =>
+      'This activity already exists (possibly in the archive).';
+
+  @override
+  String get activityEditorGroupLabel => 'Group';
+
+  @override
+  String get activityEditorGroupHint =>
+      'Choose an existing group or create a new one.';
+
+  @override
+  String get activityEditorGroupRequired => 'Choose a group.';
+
+  @override
+  String get activityEditorNewGroup => 'New group…';
+
+  @override
+  String get activityEditorGroupNameRequired =>
+      'Enter a name for the new group.';
+
+  @override
+  String get activityEditorGroupNameTaken =>
+      'This group already exists — choose it from the list.';
+
+  @override
+  String get activityEditorGroupNewTitle => 'New group';
+
+  @override
+  String get activityEditorGroupRenameTitle => 'Rename group';
+
+  @override
+  String get activityEditorGroupNameLabel => 'Group name';
+
+  @override
+  String get activityEditorIconLabel => 'Icon';
+
+  @override
+  String get activityEditorIconHint =>
+      'A built-in icon or an emoji from the keyboard.';
+
+  @override
+  String get activityEditorIconSearch => 'Search icons';
+
+  @override
+  String get activityEditorIconSearchEmpty => 'No matching icons.';
+
+  @override
+  String get activityEditorEmojiLabel => 'Or your own emoji:';
+
+  @override
+  String get activityEditorEmojiHint => 'Paste an emoji 🙂';
+
+  @override
+  String get activityEditorEmojiInvalid =>
+      'An emoji is required here — paste one from the keyboard or clear the field.';
+
+  @override
+  String get activityEditorNext => 'Next';
+
+  @override
+  String get activityEditorSave => 'Save';
+
+  @override
+  String get activityEditorCancel => 'Cancel';
+
+  @override
+  String get activityEditorWriteError =>
+      'Could not save the activity. No data was changed.';
+
+  @override
+  String get catalogTitle => 'Manage activities';
+
+  @override
+  String get catalogActiveTab => 'Active';
+
+  @override
+  String catalogArchiveTab(int count) {
+    return 'Archive ($count)';
+  }
+
+  @override
+  String get catalogAdd => 'Add activity';
+
+  @override
+  String get catalogActivityAdded => 'Activity added to your selection.';
+
+  @override
+  String get catalogUsed => 'Used';
+
+  @override
+  String get catalogUnused => 'Not used';
+
+  @override
+  String get catalogInEntry => 'In entry';
+
+  @override
+  String get catalogGroupLabel => 'Group';
+
+  @override
+  String get catalogGroupEmpty => 'The group is empty — you can delete it.';
+
+  @override
+  String get catalogArchiveHint =>
+      'Archived activities are hidden from the new selection, while past entries keep them.';
+
+  @override
+  String get catalogArchiveEmptyTitle => 'Archive is empty';
+
+  @override
+  String get catalogArchiveEmptyText =>
+      'Activities you archive will appear here.';
+
+  @override
+  String get catalogMoveUp => 'Move up';
+
+  @override
+  String get catalogMoveDown => 'Move down';
+
+  @override
+  String get catalogRenameTooltip => 'Rename';
+
+  @override
+  String get catalogChangeIconTooltip => 'Change icon';
+
+  @override
+  String get catalogMoveTooltip => 'Move to another group';
+
+  @override
+  String get catalogRenameGroupTooltip => 'Rename group';
+
+  @override
+  String get catalogDeleteGroupTooltip => 'Delete group';
+
+  @override
+  String get catalogArchiveTooltip => 'Archive';
+
+  @override
+  String get catalogRestoreTooltip => 'Restore';
+
+  @override
+  String get catalogDeleteTooltip => 'Delete';
+
+  @override
+  String catalogArchiveTitle(String name) {
+    return 'Archive \"$name\"?';
+  }
+
+  @override
+  String get catalogArchiveText =>
+      'The activity disappears from the new selection, but entries that use it are kept. You can restore it from the archive.';
+
+  @override
+  String catalogDeleteTitle(String name) {
+    return 'Delete \"$name\"?';
+  }
+
+  @override
+  String get catalogDeleteUnusedText =>
+      'The activity is not used in any entry, so it can be deleted permanently.';
+
+  @override
+  String catalogDeleteUsedTitle(String name) {
+    return 'Cannot delete \"$name\"';
+  }
+
+  @override
+  String get catalogDeleteUsedText =>
+      'This activity is used in diary entries, including entries in the trash until they are purged. Deleting it would break those entries, so only archiving is available.';
+
+  @override
+  String get catalogUnderstood => 'Got it';
+
+  @override
+  String catalogDeleteGroupTitle(String name) {
+    return 'Delete group \"$name\"?';
+  }
+
+  @override
+  String get catalogDeleteGroupText =>
+      'The group has no activities, so it can be deleted.';
+
+  @override
+  String catalogGroupNotEmptyTitle(String name) {
+    return 'Group \"$name\" is not empty';
+  }
+
+  @override
+  String catalogGroupNotEmptyText(int active, int archived) {
+    return 'Active activities: $active, archived: $archived. Move the active ones to another group and restore the archived ones first.';
+  }
+
+  @override
+  String get catalogWriteErrorActivityInUse =>
+      'The activity is used in an entry, so it cannot be deleted.';
+
+  @override
+  String get catalogWriteErrorGroupNotEmpty =>
+      'The group still has activities, so it cannot be deleted.';
+
+  @override
+  String get catalogWriteError =>
+      'Could not save the change. No data was changed.';
+
+  @override
+  String get activityArchivedBadge => 'Archived';
+
+  @override
+  String entryActivitiesTitle(int count) {
+    return 'Activities ($count)';
+  }
+
+  @override
+  String get entryActivitiesEmpty => 'No activities.';
+
+  @override
+  String get entryActivitiesArchivedHint =>
+      'Archived activities stay in this entry. You can keep or remove them when editing.';
+
+  @override
+  String get entryEditActivities => 'Edit activities';
+
+  @override
+  String entryActivitiesOverflow(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '+$count',
+      one: '+1',
+    );
+    return '$_temp0';
+  }
 }

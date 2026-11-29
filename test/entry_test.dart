@@ -2,6 +2,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:goodmood_mobile/entries/entry.dart';
 
 void main() {
+  test('event time and historical period preserve only valid values', () {
+    Entry make(int? minute, String? period) => Entry(
+      date: DateTime(2020), mood: 5, energy: 5, anxiety: 5,
+      eventMinuteOfDay: minute, historicalEventPeriod: period,
+    );
+    expect(make(null, null).eventMinuteOfDay, isNull);
+    expect(make(0, 'morning').eventMinuteOfDay, 0);
+    expect(make(1439, 'evening').historicalEventPeriod, 'evening');
+    expect(make(500, 'day').historicalEventPeriod, 'day');
+    expect(() => make(-1, null), throwsArgumentError);
+    expect(() => make(1440, null), throwsArgumentError);
+    expect(() => make(null, 'night'), throwsArgumentError);
+  });
+
   Entry entry({DateTime? date, int mood = 0, int? focus, int? sleepMinutes}) =>
       Entry(
         date: date ?? DateTime(2020),

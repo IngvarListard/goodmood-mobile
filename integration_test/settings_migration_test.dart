@@ -36,7 +36,7 @@ void main() {
     final repository = await EntryRepository.open(databasePath: entries);
     await repository.close();
     final db = await openDatabase(entries, singleInstance: false);
-    expect(await db.getVersion(), 10);
+    expect(await db.getVersion(), 12);
     expect(await db.query('preferences'), [
       {'id': 1, 'language': 'system', 'theme': 'system'},
     ]);

@@ -49,3 +49,8 @@ app.*.map.json
 
 # Project-local documentation tooling
 /node_modules/
+
+# Local reference captures with potentially personal diary content
+/design/references/4c030789-c16f-4dcc-bcd4-abb8d34b4d97.png
+/design/references/c9a28f7b-2d31-45c5-a1ea-078f1710ecd3.png
+/design/references/photo_2026-11-28_14-57-00.jpg

@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:goodmood_mobile/activities/activity.dart';
+import 'package:goodmood_mobile/activities/activity_schema.dart';
 import 'package:goodmood_mobile/entries/entry.dart';
 import 'package:goodmood_mobile/entries/entry_repository.dart';
 import 'package:goodmood_mobile/portability/mobile_backup.dart';
@@ -17,12 +19,20 @@ final document = Uint8List.fromList(utf8.encode(jsonEncode({
   'version': 1,
   'hash': '0' * 64,
   'values': {
-    'id': 42, 'user_id': 1, 'activity': 'synthetic', 'effect': 'synthetic',
+    'id': 42, 'user_id': 1,
+    'activity': 'Synthetic historical activity',
+    'effect': 'Synthetic historical effect',
     'template': null, 'state_label': null, 'state_period_id': null,
     'sleep_hours': 7.21,
   },
   'links': {},
 })));
+
+Uint8List _payloadBytes(Map<String, dynamic> json) =>
+    Uint8List.fromList(utf8.encode(jsonEncode(json)));
+
+Matcher _backupError(String code) =>
+    isA<MobileBackupException>().having((e) => e.code, 'code', code);
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -50,7 +60,8 @@ void main() {
     await source.importLegacyBatch([
       LegacyImportRow(identity: identity, ciphertext: document,
           entry: Entry(date: DateTime(2020, 1, 2), mood: 4, energy: null,
-              anxiety: null, sleepMinutes: 433, note: 'synthetic')),
+              anxiety: null, sleepMinutes: 433, note: 'synthetic',
+              eventMinuteOfDay: 1439, historicalEventPeriod: 'evening')),
       LegacyImportRow(
         identity: LegacyIdentity(identity.sourceId, 1, 'ai_chat_messages', '7'),
         groupKey: '3',
@@ -61,6 +72,22 @@ void main() {
         }))),
       ),
     ]);
+    final catalog = source.activityCatalog;
+    final group = await catalog.createGroup('Synthetic group');
+    await catalog.moveGroup(group, -100);
+    await catalog.renameGroup(1, 'Synthetic movement');
+    const icon = ActivityIcon(activityEmojiIconKind, '👩🏽‍💻');
+    final custom = await catalog.createActivity(
+      groupId: group, name: 'Synthetic activity', icon: icon,
+    );
+    await catalog.updateActivity(1, groupId: group);
+    await source.replaceActivities(1, {2});
+    final trashId = await source.create(
+      Entry(date: DateTime(2020, 1, 3), mood: 5, energy: 5, anxiety: 5),
+      activityIds: {custom, 1},
+    );
+    await catalog.setArchived(custom, archived: true);
+    await source.moveToTrash(trashId);
     final db = await openDatabase(sourcePath, singleInstance: false);
     await db.insert('insights', {
       'id': 1, 'context': 'synthetic', 'category': 'general',
@@ -75,6 +102,12 @@ void main() {
     await db.close();
     final backup = await source.createMobileBackup(openArchive: copyArchive);
     final decoded = MobileBackup.parse(backup.encode());
+    expect(decoded.tables['entry_activities'], [
+      {'entry_id': 1, 'activity_id': 2},
+      {'entry_id': trashId, 'activity_id': 1},
+      {'entry_id': trashId, 'activity_id': custom},
+    ]);
+    expect((await target.previewMobileRestore(decoded)).hasUserData, isFalse);
     expect(await target.restoreMobileBackup(decoded, sealArchive: copyArchive), isTrue);
     final restored = await target.createMobileBackup(openArchive: copyArchive);
     expect(restored.tables, {
@@ -85,10 +118,27 @@ void main() {
     });
     expect(restored.archive.map((item) => item.toJson()),
         backup.archive.map((item) => item.toJson()));
+    final restoredCatalog = await target.activityCatalog.readCatalog();
+    expect(restoredCatalog.groups.first.id, group);
+    expect(restoredCatalog.groups[1].name, 'Synthetic movement');
+    final trash = (await target.readTrash()).single;
+    expect(trash.id, trashId);
+    expect(trash.activities.map((item) => (item.id, item.archived)),
+        [(custom, true), (1, false)]);
+    expect(trash.activities.first.icon.kind, icon.kind);
+    expect(trash.activities.first.icon.value, icon.value);
 
     await expectLater(target.restoreMobileBackup(decoded, sealArchive: copyArchive),
         throwsA(isA<MobileBackupException>().having((e) => e.code, 'code', 'changed')));
-    final stale = MobileBackup.parse(restored.encode());
+    final staleLinks = MobileBackup.parse(restored.encode());
+    await target.replaceActivities(1, {3});
+    await expectLater(
+      target.restoreMobileBackup(decoded, safetyCopy: staleLinks, sealArchive: copyArchive),
+      throwsA(_backupError('changed')),
+    );
+    final stale = MobileBackup.parse(
+      (await target.createMobileBackup(openArchive: copyArchive)).encode(),
+    );
     await target.create(Entry(date: DateTime(2021), mood: 5, energy: 5, anxiety: 5));
     await expectLater(target.restoreMobileBackup(decoded, safetyCopy: stale, sealArchive: copyArchive),
         throwsA(isA<MobileBackupException>().having((e) => e.code, 'code', 'changed')));
@@ -101,6 +151,11 @@ void main() {
     expect(after.tables, safety.tables);
     expect(after.archive.map((item) => item.toJson()),
         safety.archive.map((item) => item.toJson()));
+
+    await target.restoreFromTrash(trashId);
+    final rehydrated = (await target.readById(trashId))!;
+    expect(rehydrated.activities.map((item) => (item.id, item.archived)),
+        [(custom, true), (1, false)]);
   });
 
   testWidgets('D28 uses stable and legacy identities, not colliding local ids', (_) async {
@@ -142,6 +197,153 @@ void main() {
         throwsA(isA<MobileBackupException>().having((e) => e.code, 'code', 'deleted')));
   });
 
+  for (final (version, schemaVersion) in [(1, 10), (2, 11)]) {
+    testWidgets('v$version restores the starter catalog without inventing history', (_) async {
+      await source.importLegacyBatch([
+        LegacyImportRow(
+          identity: identity,
+          ciphertext: document,
+          entry: Entry(
+            date: DateTime(2020), mood: 4, energy: 4, anxiety: 4,
+            eventMinuteOfDay: 600, historicalEventPeriod: 'day',
+          ),
+        ),
+      ]);
+      final backup = await source.createMobileBackup(openArchive: copyArchive);
+      final raw = jsonDecode(utf8.decode(backup.encode())) as Map<String, dynamic>;
+      raw['version'] = version;
+      raw['schemaVersion'] = schemaVersion;
+      final tables = raw['tables'] as Map<String, dynamic>;
+      tables.remove('activity_groups');
+      tables.remove('activities');
+      tables.remove('entry_activities');
+      final row = (tables['entries'] as List).single as Map<String, dynamic>;
+      if (version == 1) {
+        row.remove('event_minute_of_day');
+        row.remove('historical_event_period');
+      }
+      final old = MobileBackup.parse(_payloadBytes(raw));
+
+      await target.activityCatalog.renameGroup(1, 'Synthetic replacement');
+      final safety = MobileBackup.parse(
+        (await target.createMobileBackup(openArchive: copyArchive)).encode(),
+      );
+      expect(await target.restoreMobileBackup(old, safetyCopy: safety, sealArchive: copyArchive),
+          isTrue);
+      final restored = (await target.readAll()).single;
+      expect(restored.entry.eventMinuteOfDay, version == 1 ? null : 600);
+      expect(restored.entry.historicalEventPeriod, version == 1 ? null : 'day');
+      expect(restored.activities, isEmpty);
+      final restoredBackup = await target.createMobileBackup(openArchive: copyArchive);
+      expect(restoredBackup.tables['activity_groups'], ActivitySchema.starterGroupRows);
+      expect(restoredBackup.tables['activities'], ActivitySchema.starterActivityRows);
+      expect(restoredBackup.tables['entry_activities'], isEmpty);
+      expect(
+        jsonDecode(utf8.decode((await target.readLegacyArchive(identity))!)),
+        jsonDecode(utf8.decode(document)),
+      );
+
+      if (version == 1) {
+        row['event_minute_of_day'] = null;
+        expect(() => MobileBackup.parse(_payloadBytes(raw)), throwsA(_backupError('invalid')));
+      } else {
+        for (final invalid in [-1, 1440, '600']) {
+          row['event_minute_of_day'] = invalid;
+          expect(() => MobileBackup.parse(_payloadBytes(raw)), throwsA(_backupError('invalid')));
+        }
+        row['event_minute_of_day'] = 600;
+        row['historical_event_period'] = 'night';
+        expect(() => MobileBackup.parse(_payloadBytes(raw)), throwsA(_backupError('invalid')));
+      }
+    });
+  }
+
+  testWidgets('an intentionally empty catalog is restored and needs a safety copy', (_) async {
+    final starter = await target.createMobileBackup(openArchive: copyArchive);
+    final catalog = source.activityCatalog;
+    final snapshot = await catalog.readCatalog();
+    for (final activity in snapshot.activities) {
+      await catalog.deleteActivity(activity.id);
+    }
+    for (final group in snapshot.groups) {
+      await catalog.deleteGroup(group.id);
+    }
+    final empty = MobileBackup.parse(
+      (await source.createMobileBackup(openArchive: copyArchive)).encode(),
+    );
+    expect((await target.previewMobileRestore(empty)).hasUserData, isFalse);
+    expect(await target.restoreMobileBackup(empty, sealArchive: copyArchive), isTrue);
+    final restored = await target.activityCatalog.readCatalog();
+    expect(restored.groups, isEmpty);
+    expect(restored.activities, isEmpty);
+    expect((await target.previewMobileRestore(starter)).hasUserData, isTrue);
+    await expectLater(
+      target.restoreMobileBackup(starter, sealArchive: copyArchive),
+      throwsA(_backupError('changed')),
+    );
+  });
+
+  testWidgets('catalog-only edits need a current safety copy', (_) async {
+    final starter = await source.createMobileBackup(openArchive: copyArchive);
+    final catalog = target.activityCatalog;
+    for (final change in <Future<void> Function()>[
+      () => catalog.moveGroup(2, -1),
+      () => catalog.setArchived(1, archived: true),
+    ]) {
+      expect((await target.previewMobileRestore(starter)).hasUserData, isFalse);
+      final stale = MobileBackup.parse(
+        (await target.createMobileBackup(openArchive: copyArchive)).encode(),
+      );
+      await change();
+      expect((await target.previewMobileRestore(starter)).hasUserData, isTrue);
+      await expectLater(
+        target.restoreMobileBackup(starter, safetyCopy: stale, sealArchive: copyArchive),
+        throwsA(_backupError('changed')),
+      );
+      final safety = MobileBackup.parse(
+        (await target.createMobileBackup(openArchive: copyArchive)).encode(),
+      );
+      expect(await target.restoreMobileBackup(starter, safetyCopy: safety, sealArchive: copyArchive),
+          isTrue);
+    }
+  });
+
+  testWidgets('invalid catalog references and duplicate keys are rejected before replacement', (_) async {
+    await source.create(
+      Entry(date: DateTime(2020), mood: 4, energy: 4, anxiety: 4),
+      activityIds: {1},
+    );
+    final input = (await source.createMobileBackup(openArchive: copyArchive)).encode();
+    await target.create(
+      Entry(date: DateTime(2021), mood: 5, energy: 5, anxiety: 5),
+      activityIds: {2},
+    );
+    await target.activityCatalog.renameGroup(1, 'Synthetic target group');
+    final safety = MobileBackup.parse(
+      (await target.createMobileBackup(openArchive: copyArchive)).encode(),
+    );
+    for (final mutate in <void Function(MobileBackup)>[
+      (backup) => backup.tables['activities']!.first['group_id'] = 999,
+      (backup) => backup.tables['entry_activities']!.single['entry_id'] = 999,
+      (backup) => backup.tables['entry_activities']!.single['activity_id'] = 999,
+      for (final table in ['activity_groups', 'activities', 'entry_activities'])
+        (backup) {
+          final rows = backup.tables[table]!;
+          rows.add({...rows.first});
+        },
+    ]) {
+      final malformed = MobileBackup.parse(input);
+      mutate(malformed);
+      expect(() => target.previewMobileRestore(malformed), throwsA(_backupError('invalid')));
+      await expectLater(
+        target.restoreMobileBackup(malformed, safetyCopy: safety, sealArchive: copyArchive),
+        throwsA(_backupError('invalid')),
+      );
+    }
+    final after = await target.createMobileBackup(openArchive: copyArchive);
+    expect(after.tables, safety.tables);
+  });
+
   testWidgets('rejects unknown tables, types and duplicate keys', (_) async {
     final backup = await source.createMobileBackup(openArchive: copyArchive);
     final raw = jsonDecode(utf8.decode(backup.encode())) as Map<String, dynamic>;
@@ -150,7 +352,8 @@ void main() {
     (raw['tables'] as Map<String, dynamic>).remove('unknown');
     ((raw['tables'] as Map<String, dynamic>)['preferences'] as List).single['id'] = '1';
     expect(() => MobileBackup.parse(Uint8List.fromList(utf8.encode(jsonEncode(raw)))), throwsA(isA<MobileBackupException>()));
-    final duplicate = utf8.decode(backup.encode()).replaceFirst('"version":1', '"version":1,"version":1');
+    const version = '"version":${MobileBackup.formatVersion}';
+    final duplicate = utf8.decode(backup.encode()).replaceFirst(version, '$version,$version');
     expect(() => MobileBackup.parse(Uint8List.fromList(utf8.encode(duplicate))), throwsA(isA<MobileBackupException>()));
   });
 }

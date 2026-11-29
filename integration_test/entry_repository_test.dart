@@ -70,6 +70,85 @@ void main() {
     await deleteDatabase(testPath);
   });
   tearDown(() async => deleteDatabase(testPath));
+  testWidgets('v10 migration retains data and leaves event time unknown', (_) async {
+    var repository = await EntryRepository.open(databasePath: testPath);
+    final id = await repository.create(Entry(
+      date: DateTime(2020), mood: 1, energy: 2, anxiety: 3,
+      note: 'synthetic migration',
+    ));
+    await repository.close();
+    var db = await openDatabase(testPath);
+    await removeActivityCatalog(db);
+    final schema = (await db.rawQuery(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'entries'",
+    )).single['sql'] as String;
+    await db.execute('ALTER TABLE entries RENAME TO entries_v11_fixture');
+    await db.execute('${schema.substring(0, schema.indexOf(', event_minute_of_day'))})');
+    await db.execute('''
+      INSERT INTO entries (id, date, created_at, mood, energy, anxiety, focus,
+        aggression, sleep_minutes, note, deleted_at, state_label, historical_created_at, stable_id)
+      SELECT id, date, created_at, mood, energy, anxiety, focus,
+        aggression, sleep_minutes, note, deleted_at, state_label, historical_created_at, stable_id
+      FROM entries_v11_fixture
+    ''');
+    await db.execute('DROP TABLE entries_v11_fixture');
+    final before = (await db.query('entries')).single;
+    await db.setVersion(10);
+    await db.close();
+    repository = await EntryRepository.open(databasePath: testPath);
+    final entry = (await repository.readById(id))!;
+    expect(entry.entry.eventMinuteOfDay, isNull);
+    expect(entry.entry.historicalEventPeriod, isNull);
+    await repository.close();
+    db = await openDatabase(testPath);
+    expect(await db.getVersion(), 12);
+    expect((await db.query('entries')).single, {
+      ...before, 'event_minute_of_day': null, 'historical_event_period': null,
+    });
+    await expectLater(db.update('entries', {'event_minute_of_day': 1440}), throwsA(anything));
+    await expectLater(db.update('entries', {'historical_event_period': 'night'}), throwsA(anything));
+    await db.close();
+  });
+
+  testWidgets('v10 incompatible schema fails without changing data or version', (_) async {
+    var repository = await EntryRepository.open(databasePath: testPath);
+    await repository.create(Entry(date: DateTime(2020), mood: 1, energy: 2, anxiety: 3));
+    await repository.close();
+    var db = await openDatabase(testPath);
+    await removeActivityCatalog(db);
+    final before = await db.query('entries');
+    await db.setVersion(10);
+    await db.close();
+    await expectLater(EntryRepository.open(databasePath: testPath), throwsA(anything));
+    db = await openDatabase(testPath);
+    expect(await db.getVersion(), 10);
+    expect(await db.query('entries'), before);
+    await db.close();
+  });
+
+  testWidgets('event fields and supplied creation instant survive updates and trash', (_) async {
+    final savedAt = DateTime.utc(2024, 1, 2, 3, 4);
+    final repository = await EntryRepository.open(databasePath: testPath);
+    final id = await repository.create(Entry(
+      date: DateTime(2020), mood: 1, energy: 2, anxiety: 3,
+      eventMinuteOfDay: 0, historicalEventPeriod: 'morning',
+    ), savedAt: savedAt);
+    final saved = (await repository.readById(id))!;
+    expect(saved.createdAt, savedAt);
+    await repository.update(saved, Entry(
+      date: saved.entry.date, mood: 2, energy: 2, anxiety: 3,
+      eventMinuteOfDay: saved.entry.eventMinuteOfDay,
+      historicalEventPeriod: saved.entry.historicalEventPeriod,
+    ));
+    await repository.moveToTrash(id);
+    await repository.restoreFromTrash(id);
+    final restored = (await repository.readById(id))!;
+    expect(restored.createdAt, savedAt);
+    expect(restored.entry.eventMinuteOfDay, 0);
+    expect(restored.entry.historicalEventPeriod, 'morning');
+    await repository.close();
+  });
+
   testWidgets('v8 migration preserves data, tombstones and entry indexes', (_) async {
     var repository = await EntryRepository.open(databasePath: testPath);
     final id = await repository.create(Entry(
@@ -90,7 +169,7 @@ void main() {
     expect((await repository.readById(id))!.entry.note, 'synthetic');
     await repository.close();
     db = await openDatabase(testPath);
-    expect(await db.getVersion(), 10);
+    expect(await db.getVersion(), 12);
     expect(await db.query('entry_tombstones'), [
       {'id': 99, 'stable_id': isA<String>()},
     ]);
@@ -144,7 +223,7 @@ void main() {
     repository = await EntryRepository.open(databasePath: testPath);
     await repository.close();
     db = await openDatabase(testPath);
-    expect(await db.getVersion(), 10);
+    expect(await db.getVersion(), 12);
     final entries = await db.query('entries', orderBy: 'id');
     final tombstones = await db.query('entry_tombstones', orderBy: 'id');
     final activeId = entries[0]['stable_id'] as String;
@@ -155,8 +234,8 @@ void main() {
     expect(tombstones[0], {'id': 43, 'stable_id': trashedId});
     expect(tombstones[1]['id'], 44);
     expect(entries, [
-      {...originalEntries[0], 'stable_id': activeId},
-      {...originalEntries[1], 'stable_id': trashedId},
+      {...originalEntries[0], 'stable_id': activeId, 'event_minute_of_day': null, 'historical_event_period': null},
+      {...originalEntries[1], 'stable_id': trashedId, 'event_minute_of_day': null, 'historical_event_period': null},
     ]);
     expect(await db.query('legacy_provenance'), [provenance]);
     final savedArchive = (await db.query('legacy_archive')).single;
@@ -770,7 +849,7 @@ void main() {
     );
     await repository.close();
     db = await openDatabase(testPath);
-    expect(await db.getVersion(), 10);
+    expect(await db.getVersion(), 12);
     expect((await db.query('entries')).single['note'], legacyEntry['note']);
     expect((await db.query('insights')).single['entry_id'], 42);
     await db.close();
@@ -1314,9 +1393,9 @@ void main() {
     expect(await repository.readTrash(), isEmpty);
     await repository.close();
     db = await openDatabase(testPath);
-    expect(await db.getVersion(), 10);
+    expect(await db.getVersion(), 12);
     expect(await db.query('entries'), [
-      {...legacyEntry, 'deleted_at': null, 'state_label': null, 'historical_created_at': null, 'stable_id': isA<String>()},
+      {...legacyEntry, 'deleted_at': null, 'state_label': null, 'historical_created_at': null, 'stable_id': isA<String>(), 'event_minute_of_day': null, 'historical_event_period': null},
     ]);
     expect(await db.query('entry_tombstones'), isEmpty);
     await db.close();

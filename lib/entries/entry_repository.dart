@@ -7,6 +7,9 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
 
+import '../activities/activity.dart';
+import '../activities/activity_catalog.dart';
+import '../activities/activity_schema.dart';
 import '../insights/insight_repository.dart';
 import '../portability/mobile_backup.dart';
 import '../preferences/preferences_store.dart';
@@ -74,8 +77,14 @@ class LegacyImportException implements Exception {
 
 
 abstract interface class EntryStore {
-  Future<int> create(Entry entry);
+  ActivityCatalog get activityCatalog;
+  Future<int> create(
+    Entry entry, {
+    DateTime? savedAt,
+    Set<int> activityIds = const {},
+  });
   Future<SavedEntry> update(SavedEntry saved, Entry entry);
+  Future<SavedEntry> replaceActivities(int entryId, Set<int> activityIds);
   Future<SavedEntry?> readById(int id);
   Future<List<SavedEntry>> readPage({DateTime? before});
   Future<HistorySummary> readSummary({
@@ -98,6 +107,9 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
   Digest? _safetyDigest;
   Digest? _safetyTables;
   List<(LegacyIdentity, Uint8List)>? _safetyArchive;
+  @override
+  late final ActivityCatalog activityCatalog = SqliteActivityCatalog(_database);
+
   static const _retention = Duration(hours: 720);
   static const _legacyWhere =
       'source_id = ? AND owner_id = ? AND entity_table = ? AND entity_key = ?';
@@ -241,23 +253,23 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
   Future<List<LegacyImportStatus>> previewLegacyImport(List<LegacyImportRow> rows) =>
       _database.transaction((txn) => _previewLegacy(txn, rows));
 
-  static const _mobileTableOrder = [
-    'entries', 'entry_tombstones', 'insights', 'state_periods', 'preferences',
-    'reminder_settings', 'legacy_provenance',
-  ];
-
   Future<Map<String, List<Map<String, Object?>>>> _readMobileTables(
     DatabaseExecutor db,
   ) async {
     final result = <String, List<Map<String, Object?>>>{};
-    for (final table in _mobileTableOrder) {
-      final order = table == 'legacy_provenance'
-          ? 'source_id, owner_id, entity_table, entity_key'
-          : table == 'reminder_settings' ? 'slot' : 'id';
-      final rows = await db.rawQuery('SELECT * FROM "$table" ORDER BY $order');
-      result[table] = rows
-          .map((row) => Map<String, Object?>.from(row))
-          .toList();
+    for (final MapEntry(key: table, value: columns)
+        in MobileBackup.tableColumns.entries) {
+      final order = switch (table) {
+        'legacy_provenance' => 'source_id, owner_id, entity_table, entity_key',
+        'reminder_settings' => 'slot',
+        'entry_activities' => 'entry_id, activity_id',
+        _ => 'id',
+      };
+      final rows = await db.query(table, columns: columns, orderBy: order);
+      result[table] = [
+        for (final row in rows)
+          {for (final column in columns) column: row[column]},
+      ];
     }
     return result;
   }
@@ -313,7 +325,26 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
       SELECT 1 FROM reminder_settings
       WHERE enabled = 1 OR minute IS NOT NULL LIMIT 1
     ''');
-    return preferences.isNotEmpty || reminders.isNotEmpty;
+    if (preferences.isNotEmpty || reminders.isNotEmpty) return true;
+    return !(await _matchesStarterRows(
+          db, 'activity_groups', ActivitySchema.starterGroupRows,
+        ) &&
+        await _matchesStarterRows(
+          db, 'activities', ActivitySchema.starterActivityRows,
+        ));
+  }
+
+  Future<bool> _matchesStarterRows(
+    DatabaseExecutor db,
+    String table,
+    List<Map<String, Object?>> starter,
+  ) async {
+    final rows = await db.query(table, orderBy: 'id', limit: starter.length + 1);
+    if (rows.length != starter.length) return false;
+    for (var i = 0; i < rows.length; i++) {
+      if (!mapEquals(rows[i], starter[i])) return false;
+    }
+    return true;
   }
 
   Future<void> _checkMobileRestore(
@@ -436,6 +467,7 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
       ''');
       final oldMarkers = await txn.query('entry_tombstones');
       for (final table in const [
+        'entry_activities', 'activities', 'activity_groups',
         'entries', 'entry_tombstones', 'insights', 'state_periods', 'preferences',
         'reminder_settings', 'legacy_archive', 'legacy_provenance',
       ]) {
@@ -443,6 +475,7 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
       }
       for (final table in const [
         'entries', 'entry_tombstones', 'insights', 'state_periods',
+        'activity_groups', 'activities', 'entry_activities',
       ]) {
         for (final row in backup.tables[table]!) {
           await txn.insert(table, row, conflictAlgorithm: ConflictAlgorithm.abort);
@@ -644,6 +677,16 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
         .replaceFirst('energy INTEGER NOT NULL', 'energy INTEGER')
         .replaceFirst('anxiety INTEGER NOT NULL', 'anxiety INTEGER')
         .replaceFirst(RegExp(r'\)$'), ', historical_created_at TEXT)');
+    final v10EntrySchema = v9EntrySchema.replaceFirst(
+      RegExp(r'\)$'), ', stable_id TEXT)');
+    const minuteColumn = 'event_minute_of_day INTEGER CHECK (event_minute_of_day IS NULL OR (typeof(event_minute_of_day) = \'integer\' AND event_minute_of_day BETWEEN 0 AND 1439))';
+    const periodColumn = "historical_event_period TEXT CHECK (historical_event_period IS NULL OR historical_event_period IN ('morning', 'day', 'evening'))";
+    final v11EntrySchema = v10EntrySchema.replaceFirst(
+      RegExp(r'\)$'), ', $minuteColumn, $periodColumn)');
+    Future<void> addEventTime(DatabaseExecutor db) async {
+      await db.execute('ALTER TABLE entries ADD COLUMN $minuteColumn');
+      await db.execute('ALTER TABLE entries ADD COLUMN $periodColumn');
+    }
     const uuid = "lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))), 2) || '-' || substr('89ab', (random() & 3) + 1, 1) || substr(lower(hex(randomblob(2))), 2) || '-' || lower(hex(randomblob(6)))";
     Future<void> addStableIdentities(DatabaseExecutor db) async {
       await db.execute('ALTER TABLE entries ADD COLUMN stable_id TEXT');
@@ -722,6 +765,36 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
         throw StateError('Incompatible entries schema');
       }
     }
+    final currentTombstoneSchema =
+        tombstoneSchema.replaceFirst(RegExp(r'\)$'), ', stable_id TEXT)');
+    Future<void> validateCurrentSchema(DatabaseExecutor db) async {
+      await validate(db, v11EntrySchema);
+      final tables = await db.rawQuery(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'entry_tombstones'",
+      );
+      if (tables.length != 1 || tables.single['sql'] != currentTombstoneSchema) {
+        throw StateError('Incompatible tombstone schema');
+      }
+      final insights = await db.rawQuery(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'insights'",
+      );
+      if (insights.length != 1 || insights.single['sql'] != currentInsightSchema) {
+        throw StateError('Incompatible insights schema');
+      }
+      final periods = await db.rawQuery(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'state_periods'",
+      );
+      if (periods.length != 1 || periods.single['sql'] != periodSchema.trim()) {
+        throw StateError('Incompatible periods schema');
+      }
+      final indexes = await db.rawQuery(
+        "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'state_periods_one_open'",
+      );
+      if (indexes.length != 1 || indexes.single['sql'] != periodIndex) {
+        throw StateError('Incompatible periods index');
+      }
+    }
+
     final databaseDirectory = databasePath == null ? await getDatabasesPath() : null;
     Future<void> migrateSettings(DatabaseExecutor db) async {
       final preferences = databasePath != null && legacyPreferencesPath == null
@@ -777,12 +850,24 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
         });
       }
     }
+    var validatedDuringMigration = false;
+    Future<void> installActivitySchema(DatabaseExecutor db) async {
+      await validateCurrentSchema(db);
+      for (final statement in ActivitySchema.statements) {
+        await db.execute(statement);
+      }
+      await ActivitySchema.seedStarterCatalog(db);
+      validatedDuringMigration = true;
+    }
 
 
     final db = await openDatabase(
       databasePath ?? path.join(databaseDirectory!, 'entries.db'),
-      version: 10,
+      version: ActivitySchema.version,
       singleInstance: false,
+      // sqflite invokes this before the schema transaction. SQLite ignores
+      // changes to foreign_keys while a transaction is in progress.
+      onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, version) async {
         final existingTables = await db.rawQuery('''
           SELECT name FROM sqlite_master
@@ -804,8 +889,14 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
         await migrateSettings(db);
         await upgradeEntries(db);
         await addStableIdentities(db);
+        await addEventTime(db);
+        await installActivitySchema(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion == 11) {
+          await installActivitySchema(db);
+          return;
+        }
         if (oldVersion < 9) {
         if (oldVersion == 1) {
           await validate(db, schema.trim());
@@ -879,7 +970,7 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
         }
         if (oldVersion < 8) await migrateSettings(db);
           await upgradeEntries(db);
-        } else {
+        } else if (oldVersion == 9) {
           await validate(db, v9EntrySchema);
           final tables = await db.rawQuery(
             "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'entry_tombstones'",
@@ -888,37 +979,25 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
             throw StateError('Incompatible tombstone schema');
           }
         }
-        await addStableIdentities(db);
+        if (oldVersion < 10) {
+          await addStableIdentities(db);
+        } else {
+          await validate(db, v10EntrySchema);
+          final tables = await db.rawQuery(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'entry_tombstones'",
+          );
+          if (tables.length != 1 || tables.single['sql'] != currentTombstoneSchema) {
+            throw StateError('Incompatible tombstone schema');
+          }
+        }
+        await addEventTime(db);
+        await installActivitySchema(db);
+      },
+      onDowngrade: (db, oldVersion, newVersion) async {
+        throw StateError('Unsupported entries schema version: $oldVersion');
       },
       onOpen: (db) async {
-        await validate(db, v9EntrySchema.replaceFirst(RegExp(r'\)$'), ', stable_id TEXT)'));
-        final tables = await db.rawQuery(
-          "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'entry_tombstones'",
-        );
-        if (tables.length != 1 || tables.single['sql'] !=
-            tombstoneSchema.replaceFirst(RegExp(r'\)$'), ', stable_id TEXT)')) {
-          throw StateError('Incompatible tombstone schema');
-        }
-        final insights = await db.rawQuery(
-          "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'insights'",
-        );
-        if (insights.length != 1 ||
-            insights.single['sql'] != currentInsightSchema) {
-          throw StateError('Incompatible insights schema');
-        }
-        final periods = await db.rawQuery(
-          "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'state_periods'",
-        );
-        if (periods.length != 1 ||
-            periods.single['sql'] != periodSchema.trim()) {
-          throw StateError('Incompatible periods schema');
-        }
-        final indexes = await db.rawQuery(
-          "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'state_periods_one_open'",
-        );
-        if (indexes.length != 1 || indexes.single['sql'] != periodIndex) {
-          throw StateError('Incompatible periods index');
-        }
+        if (!validatedDuringMigration) await validateCurrentSchema(db);
       },
     );
     if (databasePath == null && !kIsWeb &&
@@ -1233,36 +1312,107 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
     'sleep_minutes': entry.sleepMinutes,
     'note': entry.note,
     'state_label': entry.stateLabel?.name,
+    'event_minute_of_day': entry.eventMinuteOfDay,
+    'historical_event_period': entry.historicalEventPeriod,
   };
 
+  static const _activeEntryById = 'id = ? AND deleted_at IS NULL';
+  static const _activeEntriesOrder = 'date DESC, created_at DESC, id DESC';
+
+  Future<T> _writeEntry<T>(Future<T> Function(Transaction) write) =>
+      _database.transaction((txn) async {
+        try {
+          return await write(txn);
+        } catch (error, stack) {
+          try {
+            await txn.execute('ROLLBACK');
+          } catch (_) {
+            Error.throwWithStackTrace(error, stack);
+          }
+          throw EntryWriteRolledBack(error);
+        }
+      });
+
+  void _addActivityLink(Batch batch, int entryId, int activityId) {
+    // An unavailable activity produces NULL and fails the link's constraint.
+    batch.rawInsert('''
+      INSERT INTO entry_activities (entry_id, activity_id)
+      VALUES (?, (SELECT id FROM activities WHERE id = ? AND archived = 0))
+    ''', [entryId, activityId]);
+  }
+
   @override
-  Future<int> create(Entry entry) async {
+  Future<int> create(
+    Entry entry, {
+    DateTime? savedAt,
+    Set<int> activityIds = const {},
+  }) async {
     entry.validateForCreation();
-    return _database.transaction((txn) async {
-      try {
-        final maximum = Sqflite.firstIntValue(
-          await txn.rawQuery('''
+    final selected = activityIds.isEmpty ? const <int>{} : Set.of(activityIds);
+    return _writeEntry((txn) async {
+      final maximum = Sqflite.firstIntValue(
+        await txn.rawQuery('''
           SELECT MAX(id) FROM (
             SELECT id FROM entries UNION ALL SELECT id FROM entry_tombstones
           )
         '''),
-        );
-        if (maximum == 9223372036854775807) {
-          throw StateError('Entry identifiers exhausted');
-        }
-        return await txn.insert('entries', {
-          'id': maximum == null || maximum < 0 ? 1 : maximum + 1,
-          ..._values(entry),
-          'created_at': DateTime.now().toUtc().microsecondsSinceEpoch,
-        });
-      } catch (error, stack) {
-        try {
-          await txn.execute('ROLLBACK');
-        } catch (_) {
-          Error.throwWithStackTrace(error, stack);
-        }
-        throw EntryWriteRolledBack(error);
+      );
+      if (maximum == 9223372036854775807) {
+        throw StateError('Entry identifiers exhausted');
       }
+      final id = await txn.insert('entries', {
+        'id': maximum == null || maximum < 0 ? 1 : maximum + 1,
+        ..._values(entry),
+        'created_at': (savedAt ?? _now()).toUtc().microsecondsSinceEpoch,
+      });
+      if (selected.isNotEmpty) {
+        final batch = txn.batch();
+        for (final activityId in selected) {
+          _addActivityLink(batch, id, activityId);
+        }
+        await batch.commit(noResult: true);
+      }
+      return id;
+    });
+  }
+
+  @override
+  Future<SavedEntry> replaceActivities(int entryId, Set<int> activityIds) {
+    final selected = activityIds.isEmpty ? const <int>{} : Set.of(activityIds);
+    return _writeEntry((txn) async {
+      final args = [entryId];
+      final rows = await txn.query(
+        'entries',
+        where: _activeEntryById,
+        whereArgs: args,
+      );
+      if (rows.isEmpty) throw StateError('Entry $entryId is no longer present');
+
+      final existing = await txn.query(
+        'entry_activities',
+        columns: ['activity_id'],
+        where: 'entry_id = ?',
+        whereArgs: args,
+      );
+      final previous = {for (final link in existing) link['activity_id'] as int};
+      final batch = txn.batch();
+      for (final activityId in previous) {
+        if (!selected.contains(activityId)) {
+          batch.delete(
+            'entry_activities',
+            where: 'entry_id = ? AND activity_id = ?',
+            whereArgs: [entryId, activityId],
+          );
+        }
+      }
+      for (final activityId in selected) {
+        if (!previous.contains(activityId)) {
+          _addActivityLink(batch, entryId, activityId);
+        }
+      }
+      if (batch.length != 0) await batch.commit(noResult: true);
+      final activities = await _readEntryActivities(txn, _activeEntryById, args);
+      return _entryFromRow(rows.single, activities[entryId] ?? const []);
     });
   }
 
@@ -1280,68 +1430,61 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
         entry.date.isAfter(DateTime(today.year, today.month, today.day))) {
       throw ArgumentError('Invalid edited date');
     }
-    return _database.transaction((txn) async {
-      try {
-        final changed = await txn.update(
-          'entries',
-          _values(entry),
-          where: 'id = ? AND deleted_at IS NULL',
-          whereArgs: [saved.id],
-        );
-        if (changed != 1) {
-          throw StateError('Entry ${saved.id} is no longer present');
-        }
-        return SavedEntry(
-          id: saved.id,
-          createdAt: saved.createdAt,
-          entry: entry,
-          historicalCreatedAt: saved.historicalCreatedAt,
-        );
-      } catch (error, stack) {
-        try {
-          await txn.execute('ROLLBACK');
-        } catch (_) {
-          Error.throwWithStackTrace(error, stack);
-        }
-        throw EntryWriteRolledBack(error);
+    return _writeEntry((txn) async {
+      final args = [saved.id];
+      final changed = await txn.update(
+        'entries',
+        _values(entry),
+        where: _activeEntryById,
+        whereArgs: args,
+      );
+      if (changed != 1) {
+        throw StateError('Entry ${saved.id} is no longer present');
       }
+      final activities = await _readEntryActivities(txn, _activeEntryById, args);
+      return SavedEntry(
+        id: saved.id,
+        createdAt: saved.createdAt,
+        historicalCreatedAt: saved.historicalCreatedAt,
+        entry: entry,
+        activities: activities[saved.id] ?? const [],
+      );
     });
   }
 
   @override
-  Future<SavedEntry?> readById(int id) async {
-    final rows = await _database.query(
-      'entries',
-      where: 'id = ? AND deleted_at IS NULL',
-      whereArgs: [id],
-      limit: 1,
-    );
-    return rows.isEmpty ? null : _entriesFromRows(rows).single;
-  }
+  Future<SavedEntry?> readById(int id) => _database.transaction((txn) async {
+    final entries = await _readEntries(txn, _activeEntryById, [id]);
+    return entries.isEmpty ? null : entries.single;
+  });
 
-  Future<List<SavedEntry>> readAll() async {
-    final rows = await _database.query(
-      'entries',
-      where: 'deleted_at IS NULL',
-      orderBy: 'date DESC, created_at DESC, id DESC',
-    );
-    return _entriesFromRows(rows);
-  }
+  Future<List<SavedEntry>> readAll() => _database.transaction(
+    (txn) => _readEntries(
+      txn,
+      'deleted_at IS NULL',
+      const [],
+      orderBy: _activeEntriesOrder,
+    ),
+  );
 
   @override
-  Future<List<SavedEntry>> readPage({DateTime? before}) async {
+  Future<List<SavedEntry>> readPage({DateTime? before}) {
     final beforeDate = before == null ? null : _calendarDate(before);
-    final rows = await _database.rawQuery(
-      '''
-      SELECT * FROM entries WHERE deleted_at IS NULL AND date IN (
+    final where = '''
+      deleted_at IS NULL AND date IN (
         SELECT DISTINCT date FROM entries
         WHERE deleted_at IS NULL ${beforeDate == null ? '' : 'AND date < ?'}
         ORDER BY date DESC LIMIT 7
-      ) ORDER BY date DESC, created_at DESC, id DESC
-    ''',
-      [?beforeDate],
+      )
+    ''';
+    return _database.transaction(
+      (txn) => _readEntries(
+        txn,
+        where,
+        [?beforeDate],
+        orderBy: _activeEntriesOrder,
+      ),
     );
-    return _entriesFromRows(rows);
   }
 
   @override
@@ -1398,15 +1541,16 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
   }
 
   @override
-  Future<List<SavedEntry>> readTrash() async {
+  Future<List<SavedEntry>> readTrash() {
     final cutoff = _utcNow - _retention.inMicroseconds;
-    final rows = await _database.query(
-      'entries',
-      where: 'deleted_at IS NOT NULL AND deleted_at > ?',
-      whereArgs: [cutoff],
-      orderBy: 'deleted_at DESC, id DESC',
+    return _database.transaction(
+      (txn) => _readEntries(
+        txn,
+        'deleted_at IS NOT NULL AND deleted_at > ?',
+        [cutoff],
+        orderBy: 'deleted_at DESC, id DESC',
+      ),
     );
-    return _entriesFromRows(rows);
   }
 
   @override
@@ -1458,32 +1602,71 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
     });
   }
 
-  List<SavedEntry> _entriesFromRows(List<Map<String, Object?>> rows) {
-    return rows
-        .map(
-          (row) => SavedEntry(
-            id: row['id'] as int,
-            createdAt: row['created_at'] == null ? null : DateTime.fromMicrosecondsSinceEpoch(
-              row['created_at'] as int,
-              isUtc: true,
-            ),
-            historicalCreatedAt: row['historical_created_at'] as String?,
-            entry: Entry(
-              date: DateTime.parse(row['date'] as String),
-              mood: row['mood'] as int,
-              energy: row['energy'] as int?,
-              anxiety: row['anxiety'] as int?,
-              focus: row['focus'] as int?,
-              aggression: row['aggression'] as int?,
-              sleepMinutes: row['sleep_minutes'] as int?,
-              note: row['note'] as String?,
-              stateLabel: row['state_label'] == null
-                  ? null
-                  : StateLabel.values.byName(row['state_label'] as String),
-            ),
-          ),
-        )
-        .toList();
+  Future<List<SavedEntry>> _readEntries(
+    DatabaseExecutor db,
+    String where,
+    List<Object> args, {
+    String? orderBy,
+  }) async {
+    final rows = await db.query(
+      'entries',
+      where: where,
+      whereArgs: args,
+      orderBy: orderBy,
+    );
+    if (rows.isEmpty) return const [];
+    final activities = await _readEntryActivities(db, where, args);
+    return [
+      for (final row in rows) _entryFromRow(row, activities[row['id']] ?? const []),
+    ];
+  }
+
+  Future<Map<int, List<Activity>>> _readEntryActivities(
+    DatabaseExecutor db,
+    String entryWhere,
+    List<Object> args,
+  ) async {
+    // Repeat the entry selection in SQL instead of binding an ID per entry.
+    final rows = await db.rawQuery('''
+      SELECT links.entry_id, a.*
+      FROM entry_activities links
+      JOIN activities a ON a.id = links.activity_id
+      JOIN activity_groups g ON g.id = a.group_id
+      WHERE links.entry_id IN (SELECT id FROM entries WHERE $entryWhere)
+      ORDER BY links.entry_id, g.position, g.id, a.position, a.id
+    ''', args);
+    final byEntry = <int, List<Activity>>{};
+    for (final row in rows) {
+      (byEntry[row['entry_id'] as int] ??= []).add(Activity.fromRow(row));
+    }
+    return byEntry;
+  }
+
+  SavedEntry _entryFromRow(Map<String, Object?> row, List<Activity> activities) {
+    final createdAt = row['created_at'] as int?;
+    return SavedEntry(
+      id: row['id'] as int,
+      createdAt: createdAt == null
+          ? null
+          : DateTime.fromMicrosecondsSinceEpoch(createdAt, isUtc: true),
+      historicalCreatedAt: row['historical_created_at'] as String?,
+      entry: Entry(
+        date: DateTime.parse(row['date'] as String),
+        mood: row['mood'] as int,
+        energy: row['energy'] as int?,
+        anxiety: row['anxiety'] as int?,
+        focus: row['focus'] as int?,
+        aggression: row['aggression'] as int?,
+        sleepMinutes: row['sleep_minutes'] as int?,
+        note: row['note'] as String?,
+        eventMinuteOfDay: row['event_minute_of_day'] as int?,
+        historicalEventPeriod: row['historical_event_period'] as String?,
+        stateLabel: row['state_label'] == null
+            ? null
+            : StateLabel.values.byName(row['state_label'] as String),
+      ),
+      activities: activities,
+    );
   }
 
   SavedInsight _insightFromRow(Map<String, Object?> row) => SavedInsight(

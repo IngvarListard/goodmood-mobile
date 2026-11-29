@@ -134,6 +134,48 @@ abstract class AppLocalizations {
   /// **'Date'**
   String get date;
 
+  /// No description provided for @eventTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Time'**
+  String get eventTime;
+
+  /// No description provided for @eventNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Now'**
+  String get eventNow;
+
+  /// No description provided for @pastTimeRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a time for a past date.'**
+  String get pastTimeRequired;
+
+  /// No description provided for @futureTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a time no later than the current minute.'**
+  String get futureTime;
+
+  /// No description provided for @eventMorning.
+  ///
+  /// In en, this message translates to:
+  /// **'Morning · ≈09:00'**
+  String get eventMorning;
+
+  /// No description provided for @eventDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Day · ≈14:00'**
+  String get eventDay;
+
+  /// No description provided for @eventEvening.
+  ///
+  /// In en, this message translates to:
+  /// **'Evening · ≈20:00'**
+  String get eventEvening;
+
   /// No description provided for @mood.
   ///
   /// In en, this message translates to:
@@ -193,6 +235,162 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Note'**
   String get note;
+
+  /// No description provided for @entryNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get entryNext;
+
+  /// No description provided for @activityTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Activities'**
+  String get activityTitle;
+
+  /// No description provided for @activitySearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search by name'**
+  String get activitySearch;
+
+  /// No description provided for @activityClearSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search'**
+  String get activityClearSearch;
+
+  /// No description provided for @activitySave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get activitySave;
+
+  /// No description provided for @activitySelected.
+  ///
+  /// In en, this message translates to:
+  /// **'selected'**
+  String get activitySelected;
+
+  /// No description provided for @activitySelectionCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} selected'**
+  String activitySelectionCount(int count);
+
+  /// No description provided for @activityReadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load activities.'**
+  String get activityReadError;
+
+  /// No description provided for @activityEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No activities yet.'**
+  String get activityEmpty;
+
+  /// No description provided for @activityNoResults.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching activities.'**
+  String get activityNoResults;
+
+  /// No description provided for @activityGroupMovement.
+  ///
+  /// In en, this message translates to:
+  /// **'Movement'**
+  String get activityGroupMovement;
+
+  /// No description provided for @activityGroupSocial.
+  ///
+  /// In en, this message translates to:
+  /// **'Social'**
+  String get activityGroupSocial;
+
+  /// No description provided for @activityGroupTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks'**
+  String get activityGroupTasks;
+
+  /// No description provided for @activityGroupRest.
+  ///
+  /// In en, this message translates to:
+  /// **'Rest'**
+  String get activityGroupRest;
+
+  /// No description provided for @activityWalk.
+  ///
+  /// In en, this message translates to:
+  /// **'Walk'**
+  String get activityWalk;
+
+  /// No description provided for @activityGym.
+  ///
+  /// In en, this message translates to:
+  /// **'Workout'**
+  String get activityGym;
+
+  /// No description provided for @activityBike.
+  ///
+  /// In en, this message translates to:
+  /// **'Cycling'**
+  String get activityBike;
+
+  /// No description provided for @activityFamily.
+  ///
+  /// In en, this message translates to:
+  /// **'Family'**
+  String get activityFamily;
+
+  /// No description provided for @activityFriends.
+  ///
+  /// In en, this message translates to:
+  /// **'Friends'**
+  String get activityFriends;
+
+  /// No description provided for @activityMeet.
+  ///
+  /// In en, this message translates to:
+  /// **'Meetup'**
+  String get activityMeet;
+
+  /// No description provided for @activityWork.
+  ///
+  /// In en, this message translates to:
+  /// **'Work'**
+  String get activityWork;
+
+  /// No description provided for @activityStudy.
+  ///
+  /// In en, this message translates to:
+  /// **'Study'**
+  String get activityStudy;
+
+  /// No description provided for @activityHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Housework'**
+  String get activityHome;
+
+  /// No description provided for @activityRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading'**
+  String get activityRead;
+
+  /// No description provided for @activityMovie.
+  ///
+  /// In en, this message translates to:
+  /// **'Movie or series'**
+  String get activityMovie;
+
+  /// No description provided for @activityGames.
+  ///
+  /// In en, this message translates to:
+  /// **'Games'**
+  String get activityGames;
 
   /// No description provided for @save.
   ///
@@ -541,6 +739,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Feed'**
   String get feedTitle;
+
+  /// No description provided for @statsTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Statistics'**
+  String get statsTab;
 
   /// No description provided for @insightsSubtitle.
   ///
@@ -1211,7 +1415,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupCleartextWarning.
   ///
   /// In en, this message translates to:
-  /// **'This backup is not encrypted or password-protected. Anyone with the file can read your notes and archive. Store it somewhere safe.'**
+  /// **'This backup is not encrypted or password-protected. Anyone with the file can read your notes and archive, personal group and activity names, and activity choices. Store it somewhere safe.'**
   String get backupCleartextWarning;
 
   /// No description provided for @backupSave.
@@ -1375,6 +1579,426 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The protected archive key is unavailable or the archive could not be opened. No data was changed.'**
   String get backupArchiveError;
+
+  /// No description provided for @activityEditorNewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New activity'**
+  String get activityEditorNewTitle;
+
+  /// No description provided for @activityEditorEditTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit activity'**
+  String get activityEditorEditTitle;
+
+  /// No description provided for @activityEditorStep.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {step} of 3'**
+  String activityEditorStep(int step);
+
+  /// No description provided for @activityEditorNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get activityEditorNameLabel;
+
+  /// No description provided for @activityEditorNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'What is the activity called?'**
+  String get activityEditorNameHint;
+
+  /// No description provided for @activityEditorNameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an activity name.'**
+  String get activityEditorNameRequired;
+
+  /// No description provided for @activityEditorNameTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'This activity already exists (possibly in the archive).'**
+  String get activityEditorNameTaken;
+
+  /// No description provided for @activityEditorGroupLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Group'**
+  String get activityEditorGroupLabel;
+
+  /// No description provided for @activityEditorGroupHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an existing group or create a new one.'**
+  String get activityEditorGroupHint;
+
+  /// No description provided for @activityEditorGroupRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a group.'**
+  String get activityEditorGroupRequired;
+
+  /// No description provided for @activityEditorNewGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'New group…'**
+  String get activityEditorNewGroup;
+
+  /// No description provided for @activityEditorGroupNameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a name for the new group.'**
+  String get activityEditorGroupNameRequired;
+
+  /// No description provided for @activityEditorGroupNameTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'This group already exists — choose it from the list.'**
+  String get activityEditorGroupNameTaken;
+
+  /// No description provided for @activityEditorGroupNewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New group'**
+  String get activityEditorGroupNewTitle;
+
+  /// No description provided for @activityEditorGroupRenameTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename group'**
+  String get activityEditorGroupRenameTitle;
+
+  /// No description provided for @activityEditorGroupNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Group name'**
+  String get activityEditorGroupNameLabel;
+
+  /// No description provided for @activityEditorIconLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Icon'**
+  String get activityEditorIconLabel;
+
+  /// No description provided for @activityEditorIconHint.
+  ///
+  /// In en, this message translates to:
+  /// **'A built-in icon or an emoji from the keyboard.'**
+  String get activityEditorIconHint;
+
+  /// No description provided for @activityEditorIconSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search icons'**
+  String get activityEditorIconSearch;
+
+  /// No description provided for @activityEditorIconSearchEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching icons.'**
+  String get activityEditorIconSearchEmpty;
+
+  /// No description provided for @activityEditorEmojiLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Or your own emoji:'**
+  String get activityEditorEmojiLabel;
+
+  /// No description provided for @activityEditorEmojiHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste an emoji 🙂'**
+  String get activityEditorEmojiHint;
+
+  /// No description provided for @activityEditorEmojiInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'An emoji is required here — paste one from the keyboard or clear the field.'**
+  String get activityEditorEmojiInvalid;
+
+  /// No description provided for @activityEditorNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get activityEditorNext;
+
+  /// No description provided for @activityEditorSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get activityEditorSave;
+
+  /// No description provided for @activityEditorCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get activityEditorCancel;
+
+  /// No description provided for @activityEditorWriteError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the activity. No data was changed.'**
+  String get activityEditorWriteError;
+
+  /// No description provided for @catalogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage activities'**
+  String get catalogTitle;
+
+  /// No description provided for @catalogActiveTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get catalogActiveTab;
+
+  /// No description provided for @catalogArchiveTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive ({count})'**
+  String catalogArchiveTab(int count);
+
+  /// No description provided for @catalogAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add activity'**
+  String get catalogAdd;
+
+  /// No description provided for @catalogActivityAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Activity added to your selection.'**
+  String get catalogActivityAdded;
+
+  /// No description provided for @catalogUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Used'**
+  String get catalogUsed;
+
+  /// No description provided for @catalogUnused.
+  ///
+  /// In en, this message translates to:
+  /// **'Not used'**
+  String get catalogUnused;
+
+  /// No description provided for @catalogInEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'In entry'**
+  String get catalogInEntry;
+
+  /// No description provided for @catalogGroupLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Group'**
+  String get catalogGroupLabel;
+
+  /// No description provided for @catalogGroupEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'The group is empty — you can delete it.'**
+  String get catalogGroupEmpty;
+
+  /// No description provided for @catalogArchiveHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Archived activities are hidden from the new selection, while past entries keep them.'**
+  String get catalogArchiveHint;
+
+  /// No description provided for @catalogArchiveEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive is empty'**
+  String get catalogArchiveEmptyTitle;
+
+  /// No description provided for @catalogArchiveEmptyText.
+  ///
+  /// In en, this message translates to:
+  /// **'Activities you archive will appear here.'**
+  String get catalogArchiveEmptyText;
+
+  /// No description provided for @catalogMoveUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Move up'**
+  String get catalogMoveUp;
+
+  /// No description provided for @catalogMoveDown.
+  ///
+  /// In en, this message translates to:
+  /// **'Move down'**
+  String get catalogMoveDown;
+
+  /// No description provided for @catalogRenameTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename'**
+  String get catalogRenameTooltip;
+
+  /// No description provided for @catalogChangeIconTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Change icon'**
+  String get catalogChangeIconTooltip;
+
+  /// No description provided for @catalogMoveTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to another group'**
+  String get catalogMoveTooltip;
+
+  /// No description provided for @catalogRenameGroupTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename group'**
+  String get catalogRenameGroupTooltip;
+
+  /// No description provided for @catalogDeleteGroupTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete group'**
+  String get catalogDeleteGroupTooltip;
+
+  /// No description provided for @catalogArchiveTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive'**
+  String get catalogArchiveTooltip;
+
+  /// No description provided for @catalogRestoreTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore'**
+  String get catalogRestoreTooltip;
+
+  /// No description provided for @catalogDeleteTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get catalogDeleteTooltip;
+
+  /// No description provided for @catalogArchiveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive \"{name}\"?'**
+  String catalogArchiveTitle(String name);
+
+  /// No description provided for @catalogArchiveText.
+  ///
+  /// In en, this message translates to:
+  /// **'The activity disappears from the new selection, but entries that use it are kept. You can restore it from the archive.'**
+  String get catalogArchiveText;
+
+  /// No description provided for @catalogDeleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete \"{name}\"?'**
+  String catalogDeleteTitle(String name);
+
+  /// No description provided for @catalogDeleteUnusedText.
+  ///
+  /// In en, this message translates to:
+  /// **'The activity is not used in any entry, so it can be deleted permanently.'**
+  String get catalogDeleteUnusedText;
+
+  /// No description provided for @catalogDeleteUsedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot delete \"{name}\"'**
+  String catalogDeleteUsedTitle(String name);
+
+  /// No description provided for @catalogDeleteUsedText.
+  ///
+  /// In en, this message translates to:
+  /// **'This activity is used in diary entries, including entries in the trash until they are purged. Deleting it would break those entries, so only archiving is available.'**
+  String get catalogDeleteUsedText;
+
+  /// No description provided for @catalogUnderstood.
+  ///
+  /// In en, this message translates to:
+  /// **'Got it'**
+  String get catalogUnderstood;
+
+  /// No description provided for @catalogDeleteGroupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete group \"{name}\"?'**
+  String catalogDeleteGroupTitle(String name);
+
+  /// No description provided for @catalogDeleteGroupText.
+  ///
+  /// In en, this message translates to:
+  /// **'The group has no activities, so it can be deleted.'**
+  String get catalogDeleteGroupText;
+
+  /// No description provided for @catalogGroupNotEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Group \"{name}\" is not empty'**
+  String catalogGroupNotEmptyTitle(String name);
+
+  /// No description provided for @catalogGroupNotEmptyText.
+  ///
+  /// In en, this message translates to:
+  /// **'Active activities: {active}, archived: {archived}. Move the active ones to another group and restore the archived ones first.'**
+  String catalogGroupNotEmptyText(int active, int archived);
+
+  /// No description provided for @catalogWriteErrorActivityInUse.
+  ///
+  /// In en, this message translates to:
+  /// **'The activity is used in an entry, so it cannot be deleted.'**
+  String get catalogWriteErrorActivityInUse;
+
+  /// No description provided for @catalogWriteErrorGroupNotEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'The group still has activities, so it cannot be deleted.'**
+  String get catalogWriteErrorGroupNotEmpty;
+
+  /// No description provided for @catalogWriteError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the change. No data was changed.'**
+  String get catalogWriteError;
+
+  /// No description provided for @activityArchivedBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Archived'**
+  String get activityArchivedBadge;
+
+  /// No description provided for @entryActivitiesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Activities ({count})'**
+  String entryActivitiesTitle(int count);
+
+  /// No description provided for @entryActivitiesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No activities.'**
+  String get entryActivitiesEmpty;
+
+  /// No description provided for @entryActivitiesArchivedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Archived activities stay in this entry. You can keep or remove them when editing.'**
+  String get entryActivitiesArchivedHint;
+
+  /// No description provided for @entryEditActivities.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit activities'**
+  String get entryEditActivities;
+
+  /// No description provided for @entryActivitiesOverflow.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{+1} other{+{count}}}'**
+  String entryActivitiesOverflow(int count);
 }
 
 class _AppLocalizationsDelegate

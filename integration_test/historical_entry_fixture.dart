@@ -1,12 +1,20 @@
 import 'package:sqflite/sqflite.dart';
 
+// Latest-schema fixtures must remove the catalog before rebuilding entries.
+Future<void> removeActivityCatalog(Database db) async {
+  await db.execute('DROP TABLE entry_activities');
+  await db.execute('DROP TABLE activities');
+  await db.execute('DROP TABLE activity_groups');
+}
+
 // Remove v10 identities while retaining the exact v9 table definitions.
 Future<void> restoreV9Entries(Database db) async {
+  await removeActivityCatalog(db);
   final schema = (await db.rawQuery(
     "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'entries'",
   )).single['sql'] as String;
   await db.execute('ALTER TABLE entries RENAME TO entries_v10_fixture');
-  await db.execute(schema.replaceFirst(RegExp(r', stable_id TEXT\)$'), ')'));
+  await db.execute('${schema.substring(0, schema.indexOf(', stable_id TEXT'))})');
   await db.execute('''
     INSERT INTO entries (id, date, created_at, mood, energy, anxiety, focus,
       aggression, sleep_minutes, note, deleted_at, state_label, historical_created_at)

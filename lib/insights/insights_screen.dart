@@ -584,6 +584,7 @@ class _InsightFormState extends State<_InsightForm> {
                         label: l.insightContext,
                         child: TextFormField(
                           controller: contextField,
+                          textCapitalization: TextCapitalization.sentences,
                           decoration: InputDecoration(
                             labelText: l.insightContext,
                           ),
@@ -632,6 +633,7 @@ class _InsightFormState extends State<_InsightForm> {
                                 child: TextFormField(
                                   key: ObjectKey(advice[i]),
                                   controller: advice[i],
+                                  textCapitalization: TextCapitalization.sentences,
                                   decoration: InputDecoration(
                                     labelText: '${l.insightAdvice} ${i + 1}',
                                   ),
@@ -669,6 +671,7 @@ class _InsightFormState extends State<_InsightForm> {
                         label: l.insightIdentity,
                         child: TextFormField(
                           controller: identity,
+                          textCapitalization: TextCapitalization.sentences,
                           decoration: InputDecoration(
                             labelText: l.insightIdentity,
                           ),

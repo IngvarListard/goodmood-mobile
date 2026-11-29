@@ -3,6 +3,11 @@ import 'dart:async';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:goodmood_mobile/activities/activity.dart';
+import 'package:goodmood_mobile/activities/activity_catalog.dart';
+import 'package:goodmood_mobile/activities/activity_catalog_screen.dart';
+import 'package:goodmood_mobile/activities/activity_picker.dart';
+import 'package:goodmood_mobile/activities/activity_schema.dart';
 import 'package:goodmood_mobile/entries/entry.dart';
 import 'package:goodmood_mobile/entries/entry_repository.dart';
 import 'package:goodmood_mobile/entries/history_summary.dart';
@@ -14,7 +19,273 @@ import 'package:goodmood_mobile/insights/insights_screen.dart';
 import 'package:goodmood_mobile/main.dart';
 import 'package:goodmood_mobile/preferences/preferences_store.dart';
 
+class FakeActivityCatalog implements ActivityCatalog {
+  static final groups = ActivitySchema.starterGroupRows
+      .map(ActivityGroup.fromRow)
+      .toList(growable: false);
+  static final activities = ActivitySchema.starterActivityRows
+      .map(Activity.fromRow)
+      .toList(growable: false);
+
+  final _groups = List.of(groups);
+  final _activities = List.of(activities);
+  final usedIds = <int>{};
+  final deletedActivityIds = <int>[];
+  final deletedGroupIds = <int>[];
+  final updatedActivityIds = <int>[];
+  var _nextGroupId =
+      groups.fold<int>(0, (max, group) => group.id > max ? group.id : max) +
+      1;
+  var _nextActivityId =
+      activities.fold<int>(0, (max, a) => a.id > max ? a.id : max) + 1;
+
+  List<Activity> get currentActivities => List.of(_activities);
+
+  void markUsed(Iterable<int> ids) => usedIds.addAll(ids);
+
+  @override
+  Future<ActivityCatalogSnapshot> readCatalog() async {
+    final groupList = List.of(_groups)
+      ..sort((a, b) => a.position.compareTo(b.position));
+    final groupPosition = {
+      for (final group in groupList) group.id: group.position,
+    };
+    final activityList = List.of(_activities)
+      ..sort((a, b) {
+        final byGroup =
+            groupPosition[a.groupId]!.compareTo(groupPosition[b.groupId]!);
+        if (byGroup != 0) return byGroup;
+        final byPosition = a.position.compareTo(b.position);
+        if (byPosition != 0) return byPosition;
+        return a.id.compareTo(b.id);
+      });
+    return ActivityCatalogSnapshot(
+      groups: List.unmodifiable(groupList),
+      activities: List.unmodifiable(activityList),
+      usedIds: Set.of(usedIds),
+    );
+  }
+
+  int _groupIndex(int id) {
+    final index = _groups.indexWhere((group) => group.id == id);
+    if (index < 0) throw const ActivityCatalogException('group_not_found');
+    return index;
+  }
+
+  int _activityIndex(int id) {
+    final index = _activities.indexWhere((activity) => activity.id == id);
+    if (index < 0) {
+      throw const ActivityCatalogException('activity_not_found');
+    }
+    return index;
+  }
+
+  Activity _copy(
+    Activity activity, {
+    ActivityIcon? icon,
+    int? groupId,
+    int? position,
+    bool? archived,
+  }) => Activity(
+    id: activity.id,
+    groupId: groupId ?? activity.groupId,
+    name: activity.name,
+    nameKey: activity.nameKey,
+    icon: icon ?? activity.icon,
+    position: position ?? activity.position,
+    archived: archived ?? activity.archived,
+  );
+
+  void _normalizeGroups() {
+    for (var i = 0; i < _groups.length; i++) {
+      final group = _groups[i];
+      if (group.position != i) {
+        _groups[i] = ActivityGroup(
+          id: group.id,
+          name: group.name,
+          nameKey: group.nameKey,
+          position: i,
+        );
+      }
+    }
+  }
+
+  void _normalizeActivities() {
+    final next = <int, int>{};
+    for (var i = 0; i < _activities.length; i++) {
+      final activity = _activities[i];
+      final position = next[activity.groupId] ?? 0;
+      next[activity.groupId] = position + 1;
+      if (activity.position != position) {
+        _activities[i] = _copy(activity, position: position);
+      }
+    }
+  }
+
+  @override
+  Future<int> createGroup(String name) async {
+    if (!isValidActivityName(name)) {
+      throw const ActivityCatalogException('invalid_name');
+    }
+    final id = _nextGroupId++;
+    _groups.add(
+      ActivityGroup(
+        id: id,
+        name: name.trim(),
+        nameKey: null,
+        position: _groups.length,
+      ),
+    );
+    return id;
+  }
+
+  @override
+  Future<void> renameGroup(int id, String name) async {
+    if (!isValidActivityName(name)) {
+      throw const ActivityCatalogException('invalid_name');
+    }
+    final index = _groupIndex(id);
+    final group = _groups[index];
+    _groups[index] = ActivityGroup(
+      id: group.id,
+      name: name.trim(),
+      nameKey: null,
+      position: group.position,
+    );
+  }
+
+  @override
+  Future<void> deleteGroup(int id) async {
+    _groupIndex(id);
+    if (_activities.any((activity) => activity.groupId == id)) {
+      throw const ActivityCatalogException('group_not_empty');
+    }
+    _groups.removeWhere((group) => group.id == id);
+    deletedGroupIds.add(id);
+    _normalizeGroups();
+  }
+
+  @override
+  Future<void> moveGroup(int id, int offset) async {
+    final current = _groupIndex(id);
+    final target = (current + offset).clamp(0, _groups.length - 1).toInt();
+    if (target == current) return;
+    _groups.insert(target, _groups.removeAt(current));
+    _normalizeGroups();
+  }
+
+  @override
+  Future<int> createActivity({
+    required int groupId,
+    required String name,
+    required ActivityIcon icon,
+  }) async {
+    if (!isValidActivityName(name)) {
+      throw const ActivityCatalogException('invalid_name');
+    }
+    if (!isValidActivityIcon(icon.kind, icon.value)) {
+      throw const ActivityCatalogException('invalid_icon');
+    }
+    _groupIndex(groupId);
+    final id = _nextActivityId++;
+    _activities.add(
+      Activity(
+        id: id,
+        groupId: groupId,
+        name: name.trim(),
+        nameKey: null,
+        icon: icon,
+        position: 0,
+        archived: false,
+      ),
+    );
+    _normalizeActivities();
+    return id;
+  }
+
+  @override
+  Future<void> updateActivity(
+    int id, {
+    String? name,
+    ActivityIcon? icon,
+    int? groupId,
+  }) async {
+    if (name != null && !isValidActivityName(name)) {
+      throw const ActivityCatalogException('invalid_name');
+    }
+    if (icon != null && !isValidActivityIcon(icon.kind, icon.value)) {
+      throw const ActivityCatalogException('invalid_icon');
+    }
+    final index = _activityIndex(id);
+    var next = _activities[index];
+    if (name != null) {
+      next = Activity(
+        id: next.id,
+        groupId: next.groupId,
+        name: name.trim(),
+        nameKey: null,
+        icon: next.icon,
+        position: next.position,
+        archived: next.archived,
+      );
+    }
+    if (icon != null) {
+      next = _copy(next, icon: icon);
+    }
+    if (groupId != null && groupId != next.groupId) {
+      _groupIndex(groupId);
+      _activities
+        ..removeWhere((activity) => activity.id == id)
+        ..add(_copy(next, groupId: groupId));
+      _normalizeActivities();
+    } else {
+      _activities[index] = next;
+    }
+    updatedActivityIds.add(id);
+  }
+
+  @override
+  Future<void> moveActivity(int id, int offset) async {
+    final index = _activityIndex(id);
+    final group = _activities[index].groupId;
+    final members = [
+      for (final activity in _activities)
+        if (activity.groupId == group) activity,
+    ];
+    final current = members.indexWhere((activity) => activity.id == id);
+    final target = (current + offset).clamp(0, members.length - 1).toInt();
+    if (target == current) return;
+    members.insert(target, members.removeAt(current));
+    _activities.removeWhere((activity) => activity.groupId == group);
+    _activities.addAll(members);
+    _normalizeActivities();
+  }
+
+  @override
+  Future<void> setArchived(int id, {required bool archived}) async {
+    final index = _activityIndex(id);
+    _activities[index] = _copy(_activities[index], archived: archived);
+  }
+
+  @override
+  Future<void> deleteActivity(int id) async {
+    _activityIndex(id);
+    if (usedIds.contains(id)) {
+      throw const ActivityCatalogException('activity_in_use');
+    }
+    _activities.removeWhere((activity) => activity.id == id);
+    deletedActivityIds.add(id);
+    _normalizeActivities();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class FakeStore implements EntryStore {
+  @override
+  final FakeActivityCatalog activityCatalog = FakeActivityCatalog();
+
   final entries = <SavedEntry>[];
   final trash = <SavedEntry>[];
   bool failTrashRead = false;
@@ -71,21 +342,38 @@ class FakeStore implements EntryStore {
   int attempts = 0;
   bool fail = false;
   bool unknown = false;
-  bool failRead = false;
-  int pageReads = 0;
   bool failUpdate = false;
   SavedEntry? updated;
   Completer<void>? pending;
+  final pageResults = <DateTime, List<SavedEntry>>{};
+  final pendingPages = <DateTime, Completer<List<SavedEntry>>>{};
+  final pendingOpenPages = <Completer<List<SavedEntry>>>[];
+  bool failRead = false;
+  bool failNextPage = false;
+  int pageReads = 0;
 
   @override
-  Future<int> create(Entry entry) async {
+  Future<int> create(
+    Entry entry, {
+    DateTime? savedAt,
+    Set<int> activityIds = const {},
+  }) async {
     attempts++;
     if (pending != null) await pending!.future;
     if (fail) throw EntryWriteRolledBack(StateError('synthetic failure'));
     entries.insert(
       0,
-      SavedEntry(id: attempts, createdAt: DateTime.now(), entry: entry),
+      SavedEntry(
+        id: attempts,
+        createdAt: (savedAt ?? DateTime.now()).toUtc(),
+        entry: entry,
+        activities: [
+          for (final activity in activityCatalog.currentActivities)
+            if (activityIds.contains(activity.id)) activity,
+        ],
+      ),
     );
+    activityCatalog.markUsed(activityIds);
     if (unknown) throw StateError('synthetic unknown outcome');
     return attempts;
   }
@@ -98,6 +386,7 @@ class FakeStore implements EntryStore {
       createdAt: saved.createdAt,
       historicalCreatedAt: saved.historicalCreatedAt,
       entry: entry,
+      activities: saved.activities,
     );
     final index = entries.indexWhere((item) => item.id == saved.id);
     if (index < 0) {
@@ -105,6 +394,34 @@ class FakeStore implements EntryStore {
     }
     entries[index] = fresh;
     updated = fresh;
+    return fresh;
+  }
+
+  final replaceEntryIds = <int>[];
+  final replacedActivityIds = <Set<int>>[];
+
+  @override
+  Future<SavedEntry> replaceActivities(
+    int entryId,
+    Set<int> activityIds,
+  ) async {
+    final index = entries.indexWhere((saved) => saved.id == entryId);
+    if (index < 0) throw StateError('missing entry');
+    final saved = entries[index];
+    final fresh = SavedEntry(
+      id: saved.id,
+      createdAt: saved.createdAt,
+      historicalCreatedAt: saved.historicalCreatedAt,
+      entry: saved.entry,
+      activities: [
+        for (final activity in activityCatalog.currentActivities)
+          if (activityIds.contains(activity.id)) activity,
+      ],
+    );
+    entries[index] = fresh;
+    replaceEntryIds.add(entryId);
+    replacedActivityIds.add(Set.of(activityIds));
+    activityCatalog.markUsed(activityIds);
     return fresh;
   }
 
@@ -119,18 +436,33 @@ class FakeStore implements EntryStore {
   @override
   Future<List<SavedEntry>> readPage({DateTime? before}) async {
     pageReads++;
-    if (failRead) throw StateError('synthetic read failure');
-    return before == null ? List.of(entries) : [];
+    if (failRead || (before != null && failNextPage)) {
+      failNextPage = false;
+      throw StateError('synthetic read failure');
+    }
+    if (before == null) {
+      return pendingOpenPages.isNotEmpty
+          ? pendingOpenPages.removeAt(0).future
+          : List.of(entries);
+    }
+    if (pendingPages.containsKey(before)) return pendingPages[before]!.future;
+    return List.of(pageResults[before] ?? const []);
   }
 
   @override
   Future<void> close() async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class FakePeriodStore extends FakeStore implements PeriodStore {
   StatePeriod? period;
   bool failPeriodWrite = false;
 
+  @override
+  Future<List<StatePeriod>> readPeriods() async =>
+      period == null ? [] : [period!];
   @override
   Future<StatePeriod?> readCurrentPeriod() async => period;
   @override
@@ -168,9 +500,17 @@ class FakePeriodStore extends FakeStore implements PeriodStore {
   Future<void> finishPeriod(int currentId, DateTime end) async {
     period = null;
   }
+}
+
+/// A [FakeStore] that satisfies the `store is EntryRepository` check the
+/// settings screen uses to show the catalog and data tiles, with the period
+/// and insight reads the root tabs perform on startup.
+class FakeRepository extends FakePeriodStore implements EntryRepository {
+  final insights = <SavedInsight>[];
 
   @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  Future<List<SavedInsight>> readInsights({bool trashed = false}) async =>
+      trashed ? [] : List.of(insights);
 }
 
 class FakeInsightStore implements InsightStore {
@@ -258,12 +598,19 @@ void expectNoHorizontalPageScroll(WidgetTester tester, Finder scope) {
 
 Finder badge(String label, String value) => find.text('$label  $value');
 
-Future<void> enterCore(WidgetTester tester) async {
-  for (final pair in [
-    ('Mood (0–10)', '0'),
-    ('Energy (0–10)', '10'),
-    ('Anxiety (0–10)', '5'),
-  ]) {
+Future<void> enterCore(WidgetTester tester, {bool ru = false}) async {
+  final scores = ru
+      ? [
+          ('Настроение (0–10)', '0'),
+          ('Энергия (0–10)', '10'),
+          ('Тревога (0–10)', '5'),
+        ]
+      : [
+          ('Mood (0–10)', '0'),
+          ('Energy (0–10)', '10'),
+          ('Anxiety (0–10)', '5'),
+        ];
+  for (final pair in scores) {
     await tester.scrollUntilVisible(
       entryField(pair.$1),
       150,
@@ -275,20 +622,142 @@ Future<void> enterCore(WidgetTester tester) async {
   }
 }
 
-Future<void> tapSave(WidgetTester tester, [String label = 'Save entry']) async {
+Finder get entryNext => find.byKey(const ValueKey('entry-next'));
+Finder get activitiesSave => find.byKey(const ValueKey('activities-save'));
+Finder activityButton(int id) => find.byKey(ValueKey('activity-$id'));
+
+void expectActivitySelection(WidgetTester tester, Set<int> ids) {
+  final picker = tester.widget<ActivityPicker>(find.byType(ActivityPicker));
+  expect(picker.selection, unorderedEquals(ids));
+}
+
+Future<void> tapFormAction(WidgetTester tester, Finder action) async {
   await tester.scrollUntilVisible(
-    find.text(label),
+    action,
     250,
     scrollable: find
         .descendant(of: find.byType(Form), matching: find.byType(Scrollable))
         .first,
   );
   await tester.pumpAndSettle();
-  await tester.ensureVisible(find.text(label));
-  await tester.tap(find.text(label));
+  await tester.ensureVisible(action);
+  await tester.tap(action);
   await tester.pump();
 }
 
+Future<void> tapNext(WidgetTester tester) => tapFormAction(tester, entryNext);
+
+Future<void> tapActivitySave(WidgetTester tester) async {
+  await tester.tap(activitiesSave);
+  await tester.pump();
+}
+
+Future<void> tapSave(WidgetTester tester, [String? label]) async {
+  if (label != null) {
+    await tapFormAction(tester, find.text(label));
+    return;
+  }
+  await tapNext(tester);
+  await tester.pumpAndSettle();
+  await tapActivitySave(tester);
+}
+
+Finder get activityAdd => find.byKey(const ValueKey('activity-add'));
+
+Finder get catalogNewActivity =>
+    find.byKey(const ValueKey('catalog-new-activity'));
+
+Finder get editorNameField => find.byKey(const ValueKey('activity-editor-name'));
+
+Finder get editorNext => find.byKey(const ValueKey('activity-editor-next'));
+
+Finder get editorSave => find.byKey(const ValueKey('activity-editor-save'));
+
+Finder get editorEmojiField =>
+    find.byKey(const ValueKey('activity-editor-emoji'));
+
+Finder get newGroupTile =>
+    find.byKey(const ValueKey('activity-editor-new-group'));
+
+Finder get groupNameField => find.byKey(const ValueKey('activity-group-name'));
+
+Finder get groupSaveButton =>
+    find.byKey(const ValueKey('activity-group-save'));
+
+Finder editorGroupTile(int id) =>
+    find.byKey(ValueKey('activity-editor-group-$id'));
+
+Finder editorBuiltinIcon(String key) =>
+    find.byKey(ValueKey('activity-editor-builtin-$key'));
+
+void tallSurface(WidgetTester tester) {
+  tester.view.physicalSize = const Size(800, 1600);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+Future<void> openEntryPicker(WidgetTester tester, {bool ru = false}) async {
+  await tester.tap(
+    find.widgetWithText(FilledButton, ru ? 'Новая запись' : 'New entry'),
+  );
+  await tester.pumpAndSettle();
+  await enterCore(tester, ru: ru);
+  await tapNext(tester);
+  await tester.pumpAndSettle();
+}
+
+Future<void> openSettingsCatalog(WidgetTester tester) async {
+  await tester.tap(find.text('Settings'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Activities'));
+  await tester.pumpAndSettle();
+  expect(find.byType(ActivityCatalogScreen), findsOneWidget);
+}
+
+Future<void> fillWizard(
+  WidgetTester tester, {
+  required String name,
+  int? groupId,
+  String? newGroupName,
+  String emoji = '',
+  String builtinKey = '',
+}) async {
+  await tester.enterText(editorNameField, name);
+  await tester.tap(editorNext);
+  await tester.pumpAndSettle();
+  if (newGroupName != null) {
+    await tester.tap(newGroupTile);
+    await tester.pumpAndSettle();
+    await tester.enterText(groupNameField, newGroupName);
+    await tester.tap(groupSaveButton);
+    await tester.pumpAndSettle();
+  } else {
+    final tile = editorGroupTile(groupId!);
+    await tester.ensureVisible(tile);
+    await tester.pump();
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+  }
+  await tester.tap(editorNext);
+  await tester.pumpAndSettle();
+  if (emoji.isNotEmpty) {
+    await tester.enterText(editorEmojiField, emoji);
+    await tester.pump();
+  } else if (builtinKey.isNotEmpty) {
+    final icon = editorBuiltinIcon(builtinKey);
+    await tester.ensureVisible(icon);
+    await tester.pump();
+    await tester.tap(icon);
+    await tester.pumpAndSettle();
+  }
+}
+
+SavedEntry pageEntry(int id, DateTime date) => SavedEntry(
+  id: id,
+  createdAt: date.toUtc(),
+  entry: Entry(date: date, mood: 4, energy: 5, anxiety: 6),
+);
 void main() {
   testWidgets(
     'period-only advice updates and stays hidden across change and undo',
@@ -635,7 +1104,7 @@ void main() {
     );
     await tester.drag(scroll, const Offset(0, 2000));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('New entry'));
+    await tester.tap(find.widgetWithText(FilledButton, 'New entry'));
     await tester.pumpAndSettle();
     expect(find.byType(NavigationBar), findsNothing);
     await tester.enterText(entryField('Mood (0–10)'), '5');
@@ -651,6 +1120,144 @@ void main() {
       '5',
     );
   });
+
+  testWidgets('nav plus is an action and statistics is a tab', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final store = FakeStore();
+    await store.create(
+      Entry(date: DateTime(2026, 1, 20), mood: 5, energy: 5, anxiety: 5),
+    );
+    await tester.pumpWidget(
+      GoodMoodApp(
+        openStore: () async => store,
+        insightStore: FakeInsightStore(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Finder slot(String label) => find.descendant(
+      of: find.byType(NavigationBar),
+      matching: find.text(label),
+    );
+    int selected() =>
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
+
+    // «+» — действие поверх вкладки: панель скрыта, вкладка не меняется.
+    for (final (label, index) in [('Insights', 1), ('Statistics', 2)]) {
+      await tester.tap(slot(label));
+      await tester.pumpAndSettle();
+      expect(selected(), index);
+      await tester.tap(find.byKey(const ValueKey('root-new-entry')));
+      await tester.pumpAndSettle();
+      expect(entryField('Mood (0–10)'), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(selected(), index);
+    }
+
+    // «Статистика» — вкладка: панель остаётся, сводка внутри стека.
+    for (final (label, index) in [
+      ('Feed', 0),
+      ('Insights', 1),
+      ('Settings', 3),
+    ]) {
+      await tester.tap(slot(label));
+      await tester.pumpAndSettle();
+      expect(selected(), index);
+      await tester.tap(slot('Statistics'));
+      await tester.pumpAndSettle();
+      expect(selected(), 2);
+      expect(find.byType(SummaryScreen).hitTestable(), findsOneWidget);
+      expect(find.byType(NavigationBar), findsOneWidget);
+    }
+  });
+
+  for (final locale in [const Locale('en'), const Locale('ru')]) {
+    testWidgets('nav slots are labelled ${locale.languageCode}', (
+      tester,
+    ) async {
+      tester.platformDispatcher.localesTestValue = [locale];
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+      final ru = locale.languageCode == 'ru';
+      await tester.pumpWidget(
+        GoodMoodApp(
+          openStore: () async => FakeStore(),
+          insightStore: FakeInsightStore(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final bar = find.byType(NavigationBar);
+      expect(tester.widget<NavigationBar>(bar).destinations.length, 4);
+      for (final label in [
+        ru ? 'Лента' : 'Feed',
+        ru ? 'Инсайты' : 'Insights',
+        ru ? 'Настройки' : 'Settings',
+        ru ? 'Статистика' : 'Statistics',
+      ]) {
+        expect(
+          find.descendant(of: bar, matching: find.text(label)),
+          findsOneWidget,
+        );
+      }
+      final plus = find.byKey(const ValueKey('root-new-entry'));
+      expect(plus, findsOneWidget);
+      expect(
+        tester.widget<IconButton>(plus).tooltip,
+        ru ? 'Новая запись' : 'New entry',
+      );
+      final buttonRect = tester.getRect(plus);
+      final barRect = tester.getRect(bar);
+      expect(buttonRect.size, const Size(48, 48));
+      expect(buttonRect.center.dx, closeTo(barRect.center.dx, 0.1));
+      expect(buttonRect.center.dy, closeTo(barRect.top - 10, 0.1));
+      final bodyRect = tester.getRect(find.byType(IndexedStack).first);
+      expect(buttonRect.top, greaterThanOrEqualTo(bodyRect.bottom));
+      final material = tester.widget<Material>(
+        find.ancestor(of: plus, matching: find.byType(Material)).first,
+      );
+      expect(material.shape, isA<CircleBorder>());
+      expect(material.color, const Color(0xff28542e));
+    });
+
+    testWidgets('nav remains operable with large text ${locale.languageCode}', (
+      tester,
+    ) async {
+      tester.platformDispatcher.localesTestValue = [locale];
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        GoodMoodApp(
+          openStore: () async => FakeStore(),
+          insightStore: FakeInsightStore(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final ru = locale.languageCode == 'ru';
+      final bar = find.byType(NavigationBar);
+      final settings = find.descendant(
+        of: bar,
+        matching: find.text(ru ? 'Настройки' : 'Settings'),
+      );
+      await tester.tap(settings);
+      await tester.pumpAndSettle();
+      expect(tester.widget<NavigationBar>(bar).selectedIndex, 3);
+      await tester.tap(find.byKey(const ValueKey('root-new-entry')));
+      await tester.pumpAndSettle();
+      expect(find.byType(Form), findsOneWidget);
+    });
+  }
 
   testWidgets('settings remains available while entry store opens or fails', (
     tester,
@@ -677,7 +1284,10 @@ void main() {
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     expect(attempts, 2);
-    expect(find.text('New entry'), findsOneWidget);
+    expect(
+      find.widgetWithText(FilledButton, 'New entry'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('summary routing, filters, windows, retry and pinned table', (
@@ -695,7 +1305,8 @@ void main() {
     tester.view.physicalSize = const Size(600, 800);
     await tester.pumpAndSettle();
     expect(tester.getSize(preview).width, 568);
-    expect(store.summaryWindows, [7]);
+    // Лента (превью) и невидимая вкладка сводки читают по умолчанию 7 дней.
+    expect(store.summaryWindows, [7, 7]);
     await tester.tap(find.byKey(const ValueKey('summary-preview-chart')));
     await tester.pumpAndSettle();
     expect(find.byType(SummaryScreen), findsOneWidget);
@@ -707,7 +1318,7 @@ void main() {
     tester.view.physicalSize = const Size(360, 800);
     await tester.pumpAndSettle();
     expect(tester.getSize(summaryList).width, 360);
-    expect(store.summaryWindows, [7, 7]);
+    expect(store.summaryWindows, [7, 7, 7]);
     expect(find.byType(FilterChip), findsNWidgets(5));
     final metrics = find.byKey(const ValueKey('summary-metrics-scroll'));
     expect(find.text('Date'), findsOneWidget);
@@ -790,7 +1401,7 @@ void main() {
       GoodMoodApp(openStore: () async => FakeStore(), preferencesStore: prefs),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('New entry'));
+    await tester.tap(find.widgetWithText(FilledButton, 'New entry'));
     await tester.pumpAndSettle();
     await enterCore(tester);
     await tester.scrollUntilVisible(
@@ -860,7 +1471,14 @@ void main() {
       findsOneWidget,
     );
     prefs.failWrite = false;
-    await tester.ensureVisible(find.text('Retry'));
+    await tester.scrollUntilVisible(
+      find.text('Retry'),
+      150,
+      scrollable: find.descendant(
+        of: find.byType(Scaffold).last,
+        matching: find.byType(Scrollable),
+      ).first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
@@ -893,6 +1511,144 @@ void main() {
       expect(find.text('Diary'), findsOneWidget);
     },
   );
+  testWidgets('paging request response after dispose does not surface', (
+    tester,
+  ) async {
+    final pending = Completer<List<SavedEntry>>();
+    final store = FakeStore()..pendingOpenPages.add(pending);
+    await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox());
+    pending.complete([pageEntry(9, DateTime(2026, 11, 27))]);
+    await tester.pump();
+    expect(find.byType(HistoryScreen), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('history paging continues through short content', (tester) async {
+    final store = FakeStore()
+      ..entries.add(pageEntry(1, DateTime(2026, 11, 28)))
+      ..pageResults[DateTime(2026, 11, 28)] = [
+        pageEntry(2, DateTime(2026, 11, 27)),
+      ];
+    await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+    await tester.pumpAndSettle();
+    expect(store.pageReads, 3);
+    expect(find.text('Mood  4'), findsNWidgets(2));
+  });
+
+  testWidgets('history paging fills short viewport and guards requests', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    final next = Completer<List<SavedEntry>>();
+    final store = FakeStore()
+      ..entries.add(pageEntry(3, DateTime(2026, 11, 28)))
+      ..pendingPages[DateTime(2026, 11, 28)] = next;
+    await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+    await tester.pump();
+    expect(store.pageReads, 2);
+    await tester.pump();
+    expect(store.pageReads, 2);
+    next.complete([pageEntry(4, DateTime(2026, 11, 27))]);
+    await tester.pumpAndSettle();
+    expect(find.text('Mood  4'), findsNWidgets(2));
+  });
+
+  testWidgets('history paging appends a whole earlier day in order', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    final today = DateTime(2026, 11, 28);
+    final earlier = DateTime(2026, 11, 26);
+    SavedEntry dayEntry(int id, DateTime date, String note) => SavedEntry(
+      id: id,
+      createdAt: DateTime(date.year, date.month, date.day, 20, id),
+      entry: Entry(date: date, mood: 4, energy: 5, anxiety: 6, note: note),
+    );
+    final store = FakeStore()
+      ..entries.addAll([
+        for (var id = 10; id >= 1; id--) dayEntry(id, today, 'today-note-$id'),
+      ])
+      ..pageResults[today] = [
+        for (var id = 20; id >= 11; id--) dayEntry(id, earlier, 'old-note-$id'),
+      ];
+    await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+    await tester.pumpAndSettle();
+    final scrollable = find
+        .descendant(
+          of: find.byType(HistoryScreen),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('today-note-1'),
+      200,
+      scrollable: scrollable,
+    );
+    await tester.pumpAndSettle();
+    final offset = tester.state<ScrollableState>(scrollable).position.pixels;
+    expect(offset, greaterThan(0));
+    // Целый предыдущий день подгружен одной порцией.
+    expect(store.pageReads, 2);
+    // Позиция прокрутки сохранена: содержимое добавлено вниз без скачка.
+    expect(tester.state<ScrollableState>(scrollable).position.pixels, offset);
+    // Порядок внутри дня и отсутствие дублей: сверху новые записи, ниже
+    // старые; леничный список строит карточки только у видимой области.
+    for (var id = 20; id >= 11; id--) {
+      await tester.scrollUntilVisible(
+        find.text('old-note-$id'),
+        200,
+        scrollable: scrollable,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('old-note-$id'), findsOneWidget);
+    }
+  });
+
+  testWidgets('paging failure stays visible and explicit retry resumes', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    final store = FakeStore()
+      ..entries.add(pageEntry(1, DateTime(2026, 11, 28)))
+      ..failNextPage = true;
+    await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+    await tester.pumpAndSettle();
+    expect(find.text('Mood  4'), findsOneWidget);
+    expect(
+      find.text('Could not open or read the diary. Your data was not deleted.'),
+      findsOneWidget,
+    );
+    expect(store.pageReads, 2);
+    // Граница после сбоя не перезапускает чтение автоматически.
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(store.pageReads, 2);
+    store.failRead = false;
+    store.pageResults[DateTime(2026, 11, 28)] = [
+      pageEntry(2, DateTime(2026, 11, 27)),
+    ];
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mood  4'), findsNWidgets(2));
+    expect(store.pageReads, 4);
+  });
+
   testWidgets('trash confirmation, restoration and read errors', (
     tester,
   ) async {
@@ -1046,10 +1802,11 @@ void main() {
     await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
     await tester.pumpAndSettle();
     expect(find.text('No entries yet.'), findsOneWidget);
-    await tester.tap(find.text('New entry'));
+    await tester.tap(find.widgetWithText(FilledButton, 'New entry'));
     await tester.pumpAndSettle();
-    await tapSave(tester);
+    await tapNext(tester);
     expect(store.attempts, 0);
+    expect(activitiesSave, findsNothing);
     await tester.scrollUntilVisible(
       entryField('Mood (0–10)'),
       -250,
@@ -1084,7 +1841,144 @@ void main() {
           .first,
     );
     expect(find.text(note), findsOneWidget);
-    expect(find.textContaining('Added:'), findsOneWidget);
+    final detailContext = tester.element(find.byType(EntryDetail));
+    final material = MaterialLocalizations.of(detailContext);
+    final created = store.entries.single.createdAt!.toLocal();
+    final added =
+        'Added: ${material.formatFullDate(created)} ${material.formatTimeOfDay(TimeOfDay.fromDateTime(created))}';
+    final detailScroll = find
+        .descendant(
+          of: find.byType(EntryDetail),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.text(added),
+      200,
+      scrollable: detailScroll,
+    );
+    expect(find.text(added), findsOneWidget);
+  });
+
+  testWidgets('activities search and back retain a same-day entry draft', (
+    tester,
+  ) async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final existing = pageEntry(99, today);
+    final store = FakeStore()..entries.add(existing);
+    await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('root-new-entry')));
+    await tester.pumpAndSettle();
+    await enterCore(tester);
+    await tester.ensureVisible(entryField('Note'));
+    await tester.enterText(entryField('Note'), 'synthetic activities draft');
+    await tapNext(tester);
+    await tester.pumpAndSettle();
+    expect(store.attempts, 0);
+    expect(store.entries, [existing]);
+
+    await tester.tap(activityButton(1));
+    await tester.pumpAndSettle();
+    final search = find.byKey(const ValueKey('activities-search'));
+    await tester.enterText(search, 'read');
+    await tester.pumpAndSettle();
+    expect(activityButton(1), findsNothing);
+    await tester.tap(activityButton(10));
+    await tester.pumpAndSettle();
+    expectActivitySelection(tester, {1, 10});
+    await tester.enterText(search, '');
+    await tester.pumpAndSettle();
+    expect(activityButton(1), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Discard this entry?'), findsNothing);
+    expect(find.text('synthetic activities draft'), findsOneWidget);
+    final mood = entryField('Mood (0–10)');
+    await tester.ensureVisible(mood);
+    await tester.enterText(mood, '7');
+    await tapNext(tester);
+    await tester.pumpAndSettle();
+    expectActivitySelection(tester, {1, 10});
+    expect(store.attempts, 0);
+    await tapActivitySave(tester);
+    await tester.pumpAndSettle();
+
+    expect(store.entries, hasLength(2));
+    final saved = store.entries.first;
+    expect(saved.entry.date, today);
+    expect(saved.entry.mood, 7);
+    expect(saved.entry.note, 'synthetic activities draft');
+    expect(saved.activities.map((activity) => activity.id), unorderedEquals([1, 10]));
+    expect(store.entries.last, same(existing));
+    expect(existing.activities, isEmpty);
+    expect(find.byType(EntryForm), findsNothing);
+    expect(find.byType(NavigationBar), findsOneWidget);
+  });
+
+  testWidgets('activities save with no selection uses the final save time', (
+    tester,
+  ) async {
+    final store = FakeStore();
+    await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'New entry'));
+    await tester.pumpAndSettle();
+    await enterCore(tester);
+    await tapNext(tester);
+    await tester.pumpAndSettle();
+    expectActivitySelection(tester, {});
+    expect(store.attempts, 0);
+    final beforeSave = DateTime.now().toUtc();
+    await tapActivitySave(tester);
+    await tester.pumpAndSettle();
+
+    final saved = store.entries.single;
+    final createdAt = saved.createdAt!;
+    expect(createdAt.isBefore(beforeSave), isFalse);
+    expect(createdAt.isAfter(DateTime.now().toUtc()), isFalse);
+    final eventTime = createdAt.toLocal();
+    expect(saved.entry.date, DateUtils.dateOnly(eventTime));
+    expect(saved.entry.eventMinuteOfDay, eventTime.hour * 60 + eventTime.minute);
+    expect(saved.activities, isEmpty);
+  });
+
+  testWidgets('activities system back and discard leave no entry or selection', (
+    tester,
+  ) async {
+    final store = FakeStore();
+    await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+    await tester.pumpAndSettle();
+    final newEntry = find.widgetWithText(FilledButton, 'New entry');
+    await tester.tap(newEntry);
+    await tester.pumpAndSettle();
+    await enterCore(tester);
+    await tapNext(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(activityButton(1));
+    await tester.pumpAndSettle();
+    expectActivitySelection(tester, {1});
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(entryNext, findsOneWidget);
+    expect(find.text('Discard this entry?'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Discard this entry?'), findsOneWidget);
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect(find.text('No entries yet.'), findsOneWidget);
+    expect(store.attempts, 0);
+    expect(store.entries, isEmpty);
+
+    await tester.tap(newEntry);
+    await tester.pumpAndSettle();
+    await enterCore(tester);
+    await tapNext(tester);
+    await tester.pumpAndSettle();
+    expectActivitySelection(tester, {});
   });
 
   testWidgets(
@@ -1093,7 +1987,7 @@ void main() {
       final store = FakeStore()..fail = true;
       await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('New entry'));
+      await tester.tap(find.widgetWithText(FilledButton, 'New entry'));
       await tester.pumpAndSettle();
       await enterCore(tester);
       final scroll = find
@@ -1121,14 +2015,30 @@ void main() {
         scrollable: scroll,
       );
       await tester.enterText(entryField('Note'), 'synthetic input');
-      await tapSave(tester);
+      await tapNext(tester);
+      await tester.pumpAndSettle();
+      await tester.tap(activityButton(1));
+      await tester.pumpAndSettle();
+      await tapActivitySave(tester);
       await tester.pumpAndSettle();
       expect(find.textContaining('Could not save'), findsOneWidget);
       expect(store.entries, isEmpty);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Discard this entry?'), findsNothing);
+      expect(find.text('synthetic input'), findsOneWidget);
+      await tapNext(tester);
+      await tester.pumpAndSettle();
+      expectActivitySelection(tester, {1});
       store.fail = false;
       store.pending = Completer<void>();
-      await tapSave(tester);
-      await tapSave(tester);
+      await tester.tap(activitiesSave);
+      await tester.tap(activitiesSave);
+      await tester.pump();
+      expect(tester.widget<FilledButton>(activitiesSave).onPressed, isNull);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(activitiesSave, findsOneWidget);
       expect(store.attempts, 2);
       expect(store.entries, isEmpty);
       store.pending!.complete();
@@ -1138,6 +2048,8 @@ void main() {
       expect(store.entries.single.entry.focus, 0);
       expect(store.entries.single.entry.sleepMinutes, 422);
       expect(store.entries.single.entry.note, 'synthetic input');
+      expect(store.entries.single.activities.single.id, 1);
+      expect(find.byType(EntryForm), findsNothing);
     },
   );
 
@@ -1153,10 +2065,10 @@ void main() {
     final store = FakeStore();
     await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('New entry'));
+    await tester.tap(find.widgetWithText(FilledButton, 'New entry'));
     await tester.pumpAndSettle();
     expect(find.text('—'), findsNWidgets(5));
-    await tapSave(tester);
+    await tapNext(tester);
     expect(store.attempts, 0);
     final scroll = find
         .descendant(of: find.byType(Form), matching: find.byType(Scrollable))
@@ -1289,10 +2201,9 @@ void main() {
       tester.testTextInput.hide();
       await tester.pumpAndSettle();
     }
-    final save = find.widgetWithText(FilledButton, 'Save entry');
-    await tester.scrollUntilVisible(save, 200, scrollable: scroll);
+    await tester.scrollUntilVisible(entryNext, 200, scrollable: scroll);
     await tester.pumpAndSettle();
-    check(save, 'Save entry', 'Save entry');
+    check(entryNext, 'Next', 'Next');
     await tester.enterText(entryField('Note'), 'synthetic');
     tester.testTextInput.hide();
     await tester.pumpAndSettle();
@@ -1304,35 +2215,11 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, 'Keep editing'));
     await tester.pumpAndSettle();
     await enterCore(tester);
-    await tapSave(tester);
+    await tapNext(tester);
     await tester.pumpAndSettle();
-    final row = find
-        .ancestor(of: find.text('Mood  0'), matching: find.byType(InkWell))
-        .first;
-    check(row, 'history row', 'Mood');
-    final loadMore = find.widgetWithText(TextButton, 'Load more');
-    await tester.ensureVisible(loadMore);
+    check(activitiesSave, 'Save', 'Save');
+    await tapActivitySave(tester);
     await tester.pumpAndSettle();
-    check(loadMore, 'Load more', 'Load more');
-    store.failRead = true;
-    await tester.tap(loadMore);
-    await tester.pumpAndSettle();
-    final retryMore = find.widgetWithText(TextButton, 'Retry');
-    check(retryMore, 'load more Retry', 'Retry');
-    store.failRead = false;
-    await tester.tap(retryMore);
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(row);
-    await tester.tap(row);
-    await tester.pumpAndSettle();
-    check(
-      find.descendant(
-        of: find.byType(BackButton),
-        matching: find.byType(IconButton),
-      ),
-      'detail Back',
-      'Back',
-    );
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(
       GoodMoodApp(openStore: () async => FakeStore()..failRead = true),
@@ -1354,7 +2241,7 @@ void main() {
     final semantics = tester.ensureSemantics();
     await tester.pumpWidget(GoodMoodApp(openStore: () async => FakeStore()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('New entry'));
+    await tester.tap(find.widgetWithText(FilledButton, 'New entry'));
     await tester.pumpAndSettle();
     final scroll = find
         .descendant(of: find.byType(Form), matching: find.byType(Scrollable))
@@ -1429,7 +2316,7 @@ void main() {
     final store = FakeStore();
     await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('New entry'));
+    await tester.tap(find.widgetWithText(FilledButton, 'New entry'));
     await tester.pumpAndSettle();
     final scroll = find
         .descendant(of: find.byType(Form), matching: find.byType(Scrollable))
@@ -1503,7 +2390,7 @@ void main() {
     final store = FakeStore();
     await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('New entry'));
+    await tester.tap(find.widgetWithText(FilledButton, 'New entry'));
     await tester.pumpAndSettle();
     await tester.enterText(entryField('Mood (0–10)'), '7');
     await tester.pageBack();
@@ -1566,7 +2453,9 @@ void main() {
         await tester.pumpAndSettle();
         expect(empty, findsOneWidget);
         expectNoHorizontalPageScroll(tester, find.byType(HistoryScreen));
-        await tester.tap(find.text(ru ? 'Новая запись' : 'New entry'));
+        await tester.tap(
+          find.widgetWithText(FilledButton, ru ? 'Новая запись' : 'New entry'),
+        );
         await tester.pumpAndSettle();
         expect(
           find.text(
@@ -1613,14 +2502,19 @@ void main() {
         }
         await tester.scrollUntilVisible(note, 200, scrollable: scroll);
         expect(note.hitTestable(), findsOneWidget);
-        final save = find.text(
-          locale.languageCode == 'ru' ? 'Сохранить запись' : 'Save entry',
-        );
-        await tester.scrollUntilVisible(save, 200, scrollable: scroll);
-        expect(save.hitTestable(), findsOneWidget);
+        final nextLabel = ru ? 'Далее' : 'Next';
+        await tester.scrollUntilVisible(entryNext, 200, scrollable: scroll);
+        expect(entryNext.hitTestable(), findsOneWidget);
+        expect(find.widgetWithText(FilledButton, nextLabel), findsOneWidget);
+        await tapNext(tester);
         await tester.pumpAndSettle();
-        await tester.ensureVisible(save);
-        await tester.tap(save);
+        expect(store.attempts, 0);
+        expect(activitiesSave.hitTestable(), findsOneWidget);
+        expect(
+          find.widgetWithText(FilledButton, ru ? 'Сохранить' : 'Save'),
+          findsOneWidget,
+        );
+        await tapActivitySave(tester);
         await tester.pumpAndSettle();
         expect(store.entries, hasLength(1));
         expect(store.entries.single.entry.mood, 5);
@@ -1646,7 +2540,9 @@ void main() {
         await tester.pumpAndSettle();
         final empty = find.text(ru ? 'Записей пока нет.' : 'No entries yet.');
         expect(empty, findsOneWidget);
-        await tester.tap(find.text(ru ? 'Новая запись' : 'New entry'));
+        await tester.tap(
+          find.widgetWithText(FilledButton, ru ? 'Новая запись' : 'New entry'),
+        );
         await tester.pumpAndSettle();
         final scroll = find
             .descendant(
@@ -1662,11 +2558,7 @@ void main() {
           await tester.scrollUntilVisible(field, 150, scrollable: scroll);
           await tester.enterText(field, '5');
         }
-        final save = find.text(ru ? 'Сохранить запись' : 'Save entry');
-        await tester.scrollUntilVisible(save, 200, scrollable: scroll);
-        await tester.pumpAndSettle();
-        await tester.ensureVisible(save);
-        await tester.tap(save);
+        await tapSave(tester);
         await tester.pumpAndSettle();
         expect(
           find.text(
@@ -1678,6 +2570,13 @@ void main() {
         );
         expect(store.attempts, 1);
         expect(store.entries, isEmpty);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(entryNext, findsOneWidget);
+        expect(
+          find.text(ru ? 'Отбросить запись?' : 'Discard this entry?'),
+          findsNothing,
+        );
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         expect(
@@ -1704,7 +2603,7 @@ void main() {
       final store = FakeStore();
       await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('New entry'));
+      await tester.tap(find.widgetWithText(FilledButton, 'New entry'));
       await tester.pumpAndSettle();
       await enterCore(tester);
       final formScroll = find
@@ -1720,7 +2619,7 @@ void main() {
         find.widgetWithText(TextFormField, 'Minutes'),
         '1',
       );
-      await tapSave(tester);
+      await tapNext(tester);
       await tester.pumpAndSettle();
       expect(find.textContaining('up to 24 hours total'), findsWidgets);
       expect(store.attempts, 0);
@@ -1774,6 +2673,7 @@ void main() {
                 focus: 6,
                 aggression: 8,
                 sleepMinutes: 437,
+                eventMinuteOfDay: 14 * 60 + 37,
                 note: note,
               ),
             ),
@@ -1815,10 +2715,9 @@ void main() {
             TimeOfDay.fromDateTime(created),
             alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
           );
-          final added = locale.languageCode == 'ru' ? 'Добавлено' : 'Added';
-          final timestamp = find.text('$added: $time');
-          expect(timestamp, findsOneWidget);
-          await tester.tap(timestamp);
+          expect(find.text('Added'), findsNothing);
+          expect(find.text(time), findsOneWidget);
+          await tester.tap(find.text(time));
           await tester.pumpAndSettle();
           final duration = ru ? '7 ч 17 мин' : '7 h 17 min';
           expect(
@@ -1918,7 +2817,7 @@ void main() {
       final store = FakeStore();
       await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('New entry'));
+      await tester.tap(find.widgetWithText(FilledButton, 'New entry'));
       await tester.pumpAndSettle();
       await tester.tap(find.byIcon(Icons.calendar_today));
       await tester.pumpAndSettle();
@@ -1928,6 +2827,17 @@ void main() {
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
       await enterCore(tester);
+      await tapNext(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('Choose a time for a past date.'), findsOneWidget);
+      expect(activitiesSave, findsNothing);
+      expect(store.attempts, 0);
+      await tester.ensureVisible(find.byKey(const ValueKey('event-time')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('event-time')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
       await tapSave(tester);
       await tester.pumpAndSettle();
       final now = DateTime.now();
@@ -1935,7 +2845,8 @@ void main() {
         store.entries.single.entry.date,
         DateTime(now.year, now.month - 1, 15),
       );
-      expect(store.entries.single.createdAt!.day, now.day);
+      expect(store.entries.single.entry.eventMinuteOfDay, isNotNull);
+      expect(store.entries.single.createdAt!.toLocal().day, now.day);
     },
   );
   testWidgets(
@@ -1944,7 +2855,7 @@ void main() {
       final store = FakeStore()..unknown = true;
       await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('New entry'));
+      await tester.tap(find.widgetWithText(FilledButton, 'New entry'));
       await tester.pumpAndSettle();
       await enterCore(tester);
       final scroll = find
@@ -1956,22 +2867,14 @@ void main() {
         scrollable: scroll,
       );
       await tester.enterText(entryField('Note'), 'preserved synthetic input');
-      await tapSave(tester);
+      await tapNext(tester);
+      await tester.pumpAndSettle();
+      await tester.tap(activityButton(1));
+      await tester.pumpAndSettle();
+      await tapActivitySave(tester);
       await tester.pumpAndSettle();
       expect(find.textContaining('Could not confirm'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Save entry'),
-        200,
-        scrollable: scroll,
-      );
-      expect(
-        tester
-            .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'Save entry'),
-            )
-            .onPressed,
-        isNull,
-      );
+      expect(tester.widget<FilledButton>(activitiesSave).onPressed, isNull);
       expect(store.attempts, 1);
       await tester.tap(find.text('Check history'));
       await tester.pumpAndSettle();
@@ -1979,15 +2882,20 @@ void main() {
       expect(find.text('New entry'), findsNothing);
       await tester.pageBack();
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        entryField('Note'),
-        -200,
-        scrollable: scroll,
-      );
+      expect(activitiesSave, findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Discard this entry?'), findsNothing);
       expect(
         tester.widget<TextFormField>(entryField('Note')).controller!.text,
         'preserved synthetic input',
       );
+      await tapNext(tester);
+      await tester.pumpAndSettle();
+      expectActivitySelection(tester, {1});
+      expect(tester.widget<FilledButton>(activitiesSave).onPressed, isNull);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       expect(store.attempts, 1);
       await tester.pageBack();
       await tester.pumpAndSettle();
@@ -2014,6 +2922,7 @@ void main() {
             sleepMinutes: 437,
             note: 'synthetic note',
           ),
+          activities: [FakeActivityCatalog.activities.first],
         ),
       );
     await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
@@ -2048,7 +2957,7 @@ void main() {
       ));
     await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
     await tester.pumpAndSettle();
-    expect(find.textContaining(raw), findsOneWidget);
+    expect(find.textContaining(raw), findsNothing);
     expect(badge('Energy', '—'), findsOneWidget);
     expect(badge('Anxiety', '—'), findsOneWidget);
     expect(badge('Sleep', '25 h 2 min'), findsOneWidget);
@@ -2106,6 +3015,7 @@ void main() {
     final saved = store.updated!;
     expect(saved.id, 7);
     expect(saved.createdAt, DateTime.utc(2026, 11, 20, 9, 30));
+    expect(saved.activities.single.id, 1);
     expect(saved.entry.mood, 9);
     expect(saved.entry.energy, 6);
     expect(saved.entry.focus, 5);
@@ -2208,4 +3118,1306 @@ void main() {
       findsOneWidget,
     );
   });
+
+  for (final locale in [const Locale('en'), const Locale('ru')]) {
+    testWidgets(
+      'activity picker renders starter and user items ${locale.languageCode}',
+      (tester) async {
+        tallSurface(tester);
+        tester.platformDispatcher.localesTestValue = [locale];
+        addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+        final ru = locale.languageCode == 'ru';
+        final store = FakeStore();
+        await store.activityCatalog.createActivity(
+          groupId: 2,
+          name: 'Yoga',
+          icon: const ActivityIcon(activityEmojiIconKind, '🧘'),
+        );
+        await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+        await tester.pumpAndSettle();
+        await openEntryPicker(tester, ru: ru);
+        expect(find.text(ru ? 'Активности' : 'Activities'), findsOneWidget);
+        expect(find.text(ru ? 'Движение' : 'Movement'), findsOneWidget);
+        expect(find.text(ru ? 'Общение' : 'Social'), findsOneWidget);
+        expect(find.text(ru ? 'Прогулка' : 'Walk'), findsOneWidget);
+        expect(find.text(ru ? 'Чтение' : 'Reading'), findsOneWidget);
+        expect(find.text('Yoga'), findsOneWidget);
+        expectNoHorizontalPageScroll(tester, find.byType(ActivityPicker));
+      },
+    );
+  }
+
+  testWidgets('catalog keeps the manual order of groups and activities', (
+    tester,
+  ) async {
+    tallSurface(tester);
+    final store = FakeRepository();
+    final catalog = store.activityCatalog;
+    final alphaId = await catalog.createActivity(
+      groupId: 1,
+      name: 'Alpha',
+      icon: const ActivityIcon(activityBuiltinIconKind, 'games'),
+    );
+    await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+    await tester.pumpAndSettle();
+    await openSettingsCatalog(tester);
+    expect(find.text('Walk'), findsOneWidget);
+    expect(find.text('Alpha'), findsOneWidget);
+    expect(find.text('Movement · 4'), findsOneWidget);
+
+    await tester.tap(find.text('Alpha'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('catalog-activity-up-$alphaId')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Walk'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('catalog-activity-down-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('catalog-group-down-1')));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.getTopLeft(find.text('Social · 3')).dy,
+      lessThan(tester.getTopLeft(find.text('Movement · 4')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('Workout')).dy,
+      lessThan(tester.getTopLeft(find.text('Walk')).dy),
+    );
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Activities'));
+    await tester.pumpAndSettle();
+    final snapshot = await catalog.readCatalog();
+    expect(snapshot.groups.map((group) => group.id), [2, 1, 3, 4]);
+    final movement = snapshot.activities
+        .where((activity) => activity.groupId == 1)
+        .toList();
+    expect(movement.map((activity) => activity.id), [2, 1, alphaId, 3]);
+    expect(movement.map((activity) => activity.position), [0, 1, 2, 3]);
+  });
+
+  testWidgets('wizard stores compound emoji and builtin icons across reopen', (
+    tester,
+  ) async {
+    tallSurface(tester);
+    final store = FakeRepository();
+    final catalog = store.activityCatalog;
+    await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+    await tester.pumpAndSettle();
+    await openSettingsCatalog(tester);
+
+    await tester.tap(catalogNewActivity);
+    await tester.pumpAndSettle();
+    await fillWizard(
+      tester,
+      name: 'Coding',
+      newGroupName: 'Dev',
+      emoji: '👩🏽‍💻',
+    );
+    await tester.tap(editorSave);
+    await tester.pumpAndSettle();
+
+    var snapshot = await catalog.readCatalog();
+    final created = snapshot.activities.singleWhere(
+      (activity) => activity.name == 'Coding',
+    );
+    expect(created.icon.kind, activityEmojiIconKind);
+    expect(created.icon.value, '👩🏽‍💻');
+    final dev = snapshot.groups.singleWhere((group) => group.name == 'Dev');
+    expect(created.groupId, dev.id);
+
+    await tester.tap(find.text('Coding'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Rename'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit activity'), findsOneWidget);
+
+    await tester.tap(editorNext);
+    await tester.pumpAndSettle();
+    await tester.tap(editorNext);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(editorEmojiField).controller!.text,
+      '👩🏽‍💻',
+    );
+    await tester.tap(editorBuiltinIcon('games'));
+    await tester.pumpAndSettle();
+    await tester.tap(editorSave);
+    await tester.pumpAndSettle();
+
+    snapshot = await catalog.readCatalog();
+    final updated = snapshot.activities.singleWhere(
+      (activity) => activity.name == 'Coding',
+    );
+    expect(updated.icon.kind, activityBuiltinIconKind);
+    expect(updated.icon.value, 'games');
+    expect(catalog.updatedActivityIds, [created.id]);
+  });
+
+  testWidgets(
+    'wizard rejects duplicate names, duplicate groups and invalid emoji',
+    (tester) async {
+      tallSurface(tester);
+      final store = FakeRepository();
+      final catalog = store.activityCatalog;
+      await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+      await tester.pumpAndSettle();
+      await openSettingsCatalog(tester);
+
+      await tester.tap(catalogNewActivity);
+      await tester.pumpAndSettle();
+      await tester.enterText(editorNameField, 'WALK');
+      await tester.tap(editorNext);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('This activity already exists (possibly in the archive).'),
+        findsOneWidget,
+      );
+      expect(editorNameField, findsOneWidget);
+
+      await tester.enterText(editorNameField, 'UniQuE');
+      await tester.tap(editorNext);
+      await tester.pumpAndSettle();
+
+      await tester.tap(newGroupTile);
+      await tester.pumpAndSettle();
+      await tester.tap(groupSaveButton);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Enter a name for the new group.'),
+        findsOneWidget,
+      );
+      await tester.enterText(groupNameField, 'REST');
+      await tester.tap(groupSaveButton);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('This group already exists — choose it from the list.'),
+        findsOneWidget,
+      );
+      await tester.enterText(groupNameField, 'Extra');
+      await tester.tap(groupSaveButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Extra'), findsOneWidget);
+
+      await tester.tap(editorNext);
+      await tester.pumpAndSettle();
+      await tester.enterText(editorEmojiField, 'not an emoji');
+      await tester.pump();
+      expect(
+        find.text(
+          'An emoji is required here — paste one from the keyboard or clear '
+          'the field.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(editorSave);
+      await tester.pumpAndSettle();
+      expect(editorEmojiField, findsOneWidget);
+      await tester.enterText(editorEmojiField, '');
+      await tester.pump();
+      await tester.tap(editorBuiltinIcon('movie'));
+      await tester.pumpAndSettle();
+      await tester.tap(editorSave);
+      await tester.pumpAndSettle();
+
+      final snapshot = await catalog.readCatalog();
+      final activity = snapshot.activities.singleWhere(
+        (activity) => activity.name == 'UniQuE',
+      );
+      expect(activity.icon.kind, activityBuiltinIconKind);
+      expect(activity.icon.value, 'movie');
+      final extra = snapshot.groups.singleWhere((group) => group.name == 'Extra');
+      expect(activity.groupId, extra.id);
+      expect(snapshot.activities, hasLength(13));
+      expect(snapshot.groups, hasLength(5));
+    },
+  );
+
+  testWidgets('per-group add opens the wizard with that group preselected', (
+    tester,
+  ) async {
+    tallSurface(tester);
+    final store = FakeRepository();
+    final catalog = store.activityCatalog;
+    await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+    await tester.pumpAndSettle();
+    await openSettingsCatalog(tester);
+
+    await tester.tap(find.byKey(const ValueKey('catalog-group-add-2')));
+    await tester.pumpAndSettle();
+    await tester.enterText(editorNameField, 'Pair');
+    await tester.tap(editorNext);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<RadioGroup<String>>(
+            find
+                .ancestor(
+                  of: editorGroupTile(2),
+                  matching: find.byWidgetPredicate(
+                    (widget) => widget is RadioGroup<String>,
+                  ),
+                )
+                .first,
+          )
+          .groupValue,
+      'g2',
+    );
+    await tester.tap(editorNext);
+    await tester.pumpAndSettle();
+    await tester.tap(editorBuiltinIcon('bike'));
+    await tester.pumpAndSettle();
+    await tester.tap(editorSave);
+    await tester.pumpAndSettle();
+
+    final snapshot = await catalog.readCatalog();
+    final pair = snapshot.activities.singleWhere(
+      (activity) => activity.name == 'Pair',
+    );
+    expect(pair.groupId, 2);
+    expect(snapshot.groups, hasLength(4));
+  });
+
+  testWidgets('picker add selects the new activity and clears a hiding query', (
+    tester,
+  ) async {
+    tallSurface(tester);
+    final store = FakeStore();
+    await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+    await tester.pumpAndSettle();
+    await openEntryPicker(tester);
+
+    final search = find.byKey(const ValueKey('activities-search'));
+    await tester.enterText(search, 'zzz');
+    await tester.pumpAndSettle();
+    expect(find.text('No matching activities.'), findsOneWidget);
+
+    await tester.tap(activityAdd);
+    await tester.pumpAndSettle();
+    await fillWizard(
+      tester,
+      name: 'Stretch',
+      groupId: 4,
+      builtinKey: 'games',
+    );
+    await tester.tap(editorSave);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Activity added to your selection.'),
+      findsOneWidget,
+    );
+    expect(tester.widget<TextField>(search).controller!.text, '');
+
+    final snapshot = await store.activityCatalog.readCatalog();
+    final stretch = snapshot.activities.singleWhere(
+      (activity) => activity.name == 'Stretch',
+    );
+    expectActivitySelection(tester, {stretch.id});
+    expect(activityButton(stretch.id), findsOneWidget);
+    expect(find.text('Stretch'), findsOneWidget);
+  });
+
+  testWidgets('discarding the entry keeps catalog items created from the picker', (
+    tester,
+  ) async {
+    tallSurface(tester);
+    final store = FakeStore();
+    final catalog = store.activityCatalog;
+    await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+    await tester.pumpAndSettle();
+    await openEntryPicker(tester);
+
+    await tester.tap(activityAdd);
+    await tester.pumpAndSettle();
+    await fillWizard(
+      tester,
+      name: 'Guitar',
+      newGroupName: 'Hobby',
+      builtinKey: 'movie',
+    );
+    await tester.tap(editorSave);
+    await tester.pumpAndSettle();
+
+    final snapshot = await catalog.readCatalog();
+    final hobby = snapshot.groups.singleWhere((group) => group.name == 'Hobby');
+    final guitar = snapshot.activities.singleWhere(
+      (activity) => activity.name == 'Guitar',
+    );
+    expect(guitar.groupId, hobby.id);
+    expectActivitySelection(tester, {guitar.id});
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Discard this entry?'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Discard this entry?'), findsOneWidget);
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect(store.attempts, 0);
+    expect(store.entries, isEmpty);
+    expect(find.text('No entries yet.'), findsOneWidget);
+
+    final after = await catalog.readCatalog();
+    expect(after.groups.map((group) => group.id), contains(hobby.id));
+    expect(after.activities.map((activity) => activity.id), contains(
+      guitar.id,
+    ));
+  });
+
+  testWidgets('catalog archive and restore roundtrip keeps the activity', (
+    tester,
+  ) async {
+    tallSurface(tester);
+    final store = FakeRepository();
+    final catalog = store.activityCatalog;
+    final swimId = await catalog.createActivity(
+      groupId: 1,
+      name: 'Swim',
+      icon: const ActivityIcon(activityBuiltinIconKind, 'games'),
+    );
+    await store.create(
+      Entry(
+        date: DateUtils.dateOnly(DateTime.now()),
+        mood: 5,
+        energy: 5,
+        anxiety: 5,
+      ),
+      activityIds: {swimId},
+    );
+    await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+    await tester.pumpAndSettle();
+    await openSettingsCatalog(tester);
+    expect(find.text('Used'), findsOneWidget);
+
+    await tester.tap(find.text('Swim'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Archive'));
+    await tester.pumpAndSettle();
+    expect(find.text('Archive "Swim"?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Archive'));
+    await tester.pumpAndSettle();
+    expect(find.text('Swim'), findsNothing);
+    expect(find.text('Archive (1)'), findsOneWidget);
+
+    await tester.tap(find.text('Archive (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Swim'), findsOneWidget);
+    await tester.tap(find.byKey(ValueKey('catalog-restore-$swimId')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Active'));
+    await tester.pumpAndSettle();
+    expect(find.text('Swim'), findsOneWidget);
+
+    final snapshot = await catalog.readCatalog();
+    final swim = snapshot.activities.singleWhere(
+      (activity) => activity.id == swimId,
+    );
+    expect(swim.archived, isFalse);
+    expect(swim.name, 'Swim');
+    expect(catalog.deletedActivityIds, isEmpty);
+  });
+
+  testWidgets(
+    'used delete is blocked with an info dialog and unused delete removes',
+    (tester) async {
+      tallSurface(tester);
+      final store = FakeRepository();
+      final catalog = store.activityCatalog;
+      final swimId = await catalog.createActivity(
+        groupId: 1,
+        name: 'Swim',
+        icon: const ActivityIcon(activityBuiltinIconKind, 'games'),
+      );
+      final chessId = await catalog.createActivity(
+        groupId: 2,
+        name: 'Chess',
+        icon: const ActivityIcon(activityBuiltinIconKind, 'movie'),
+      );
+      await store.create(
+        Entry(
+          date: DateUtils.dateOnly(DateTime.now()),
+          mood: 5,
+          energy: 5,
+          anxiety: 5,
+        ),
+        activityIds: {swimId},
+      );
+      await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+      await tester.pumpAndSettle();
+      await openSettingsCatalog(tester);
+
+      await tester.tap(find.text('Swim'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cannot delete "Swim"'), findsOneWidget);
+      expect(
+        find.text(
+          'This activity is used in diary entries, including entries in the '
+          'trash until they are purged. Deleting it would break those '
+          'entries, so only archiving is available.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Got it'));
+      await tester.pumpAndSettle();
+      var snapshot = await catalog.readCatalog();
+      expect(
+        snapshot.activities.map((activity) => activity.id),
+        contains(swimId),
+      );
+      expect(catalog.deletedActivityIds, isEmpty);
+
+      await tester.tap(find.text('Chess'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete "Chess"?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+      await tester.pumpAndSettle();
+      snapshot = await catalog.readCatalog();
+      expect(
+        snapshot.activities.map((activity) => activity.id),
+        isNot(contains(chessId)),
+      );
+      expect(catalog.deletedActivityIds, [chessId]);
+    },
+  );
+
+  testWidgets('group delete is blocked with items and allowed when empty', (
+    tester,
+  ) async {
+    tallSurface(tester);
+    final store = FakeRepository();
+    final catalog = store.activityCatalog;
+    await catalog.setArchived(3, archived: true);
+    final emptyId = await catalog.createGroup('Empty');
+    await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+    await tester.pumpAndSettle();
+    await openSettingsCatalog(tester);
+
+    await tester.tap(find.byKey(const ValueKey('catalog-group-delete-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Group "Movement" is not empty'), findsOneWidget);
+    expect(
+      find.text(
+        'Active activities: 2, archived: 1. Move the active ones to another '
+        'group and restore the archived ones first.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Got it'));
+    await tester.pumpAndSettle();
+    var snapshot = await catalog.readCatalog();
+    expect(snapshot.groups.map((group) => group.id), contains(1));
+    expect(catalog.deletedGroupIds, isEmpty);
+
+    final deleteEmpty = find.byKey(ValueKey('catalog-group-delete-$emptyId'));
+    await tester.ensureVisible(deleteEmpty);
+    await tester.pump();
+    await tester.tap(deleteEmpty);
+    await tester.pumpAndSettle();
+    expect(find.text('Delete group "Empty"?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+    snapshot = await catalog.readCatalog();
+    expect(
+      snapshot.groups.map((group) => group.id),
+      isNot(contains(emptyId)),
+    );
+    expect(catalog.deletedGroupIds, [emptyId]);
+  });
+
+  testWidgets(
+    'settings activities opens the catalog without touching the dirty draft',
+    (tester) async {
+      tallSurface(tester);
+      tester.platformDispatcher.localesTestValue = const [Locale('ru')];
+      addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+      final store = FakeRepository();
+      await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Новая запись'));
+      await tester.pumpAndSettle();
+      final note = entryField('Заметка');
+      await tester.scrollUntilVisible(
+        note,
+        200,
+        scrollable: find
+            .descendant(of: find.byType(Form), matching: find.byType(Scrollable))
+            .first,
+      );
+      await tester.enterText(note, 'synthetic ru draft note');
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+      final reads = store.pageReads;
+
+      await tester.tap(find.byTooltip('Настройки'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Активности'));
+      await tester.pumpAndSettle();
+      expect(find.text('Управление активностями'), findsOneWidget);
+
+      final ruBack = find.byTooltip('Назад');
+      await tester.tap(ruBack);
+      await tester.pumpAndSettle();
+      await tester.tap(ruBack);
+      await tester.pumpAndSettle();
+      expect(find.text('synthetic ru draft note'), findsOneWidget);
+      expect(store.attempts, 0);
+      expect(store.pageReads, reads);
+    },
+  );
+
+  testWidgets(
+    'editing an activity persists rename icon and move and reloads history',
+    (tester) async {
+      tallSurface(tester);
+      final store = FakeRepository();
+      final catalog = store.activityCatalog;
+      final jogId = await catalog.createActivity(
+        groupId: 1,
+        name: 'Jog',
+        icon: const ActivityIcon(activityBuiltinIconKind, 'work'),
+      );
+      await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+      await tester.pumpAndSettle();
+      await openSettingsCatalog(tester);
+      final reads = store.pageReads;
+
+      await tester.tap(find.text('Jog'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Rename'));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit activity'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(editorNameField).controller!.text,
+        'Jog',
+      );
+      await tester.enterText(editorNameField, 'Trail');
+      await tester.tap(editorNext);
+      await tester.pumpAndSettle();
+      await tester.tap(editorGroupTile(2));
+      await tester.pumpAndSettle();
+      await tester.tap(editorNext);
+      await tester.pumpAndSettle();
+      await tester.tap(editorBuiltinIcon('bike'));
+      await tester.pumpAndSettle();
+      await tester.tap(editorSave);
+      await tester.pumpAndSettle();
+
+      final snapshot = await catalog.readCatalog();
+      final trail = snapshot.activities.singleWhere(
+        (activity) => activity.id == jogId,
+      );
+      expect(trail.name, 'Trail');
+      expect(trail.groupId, 2);
+      expect(trail.icon.kind, activityBuiltinIconKind);
+      expect(trail.icon.value, 'bike');
+      expect(catalog.updatedActivityIds, [jogId]);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(store.pageReads, greaterThan(reads));
+      expect(find.text('Activities'), findsOneWidget);
+    },
+  );
+
+  Activity syntheticActivity(int id, String name) => Activity(
+    id: id,
+    groupId: 1,
+    name: name,
+    nameKey: null,
+    icon: const ActivityIcon(activityBuiltinIconKind, 'walk'),
+    position: id - 1,
+    archived: false,
+  );
+
+  SavedEntry syntheticActivityEntry({
+    required int id,
+    required String note,
+    required List<Activity> activities,
+  }) => SavedEntry(
+    id: id,
+    createdAt: DateTime.utc(2026, 11, 20, 9, 30),
+    entry: Entry(
+      date: DateTime(2026, 11, 20),
+      mood: 4,
+      energy: 6,
+      anxiety: 2,
+      focus: 5,
+      aggression: 0,
+      sleepMinutes: 437,
+      note: note,
+    ),
+    activities: activities,
+  );
+
+  Finder activityRowFinder() => find.byWidgetPredicate(
+    (widget) => widget.runtimeType.toString() == '_ActivityChipsRow',
+  );
+
+  testWidgets(
+    'entry activities: 320dp feed shows one accurate +N row',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      const names = [
+        'Alphawalk',
+        'Betagym',
+        'Gammabike',
+        'Deltawalk',
+        'Epsilontrek',
+        'Zetasteps',
+      ];
+      final store = FakeStore()
+        ..entries.add(
+          syntheticActivityEntry(
+            id: 1,
+            note: 'synthetic narrow feed note',
+            activities: [
+              for (var index = 0; index < names.length; index++)
+                syntheticActivity(index + 1, names[index]),
+            ],
+          ),
+        );
+      await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+      await tester.pumpAndSettle();
+
+      expect(activityRowFinder(), findsOneWidget);
+      final overflow = find.byKey(
+        const ValueKey('feed-activities-overflow'),
+      );
+      expect(overflow, findsOneWidget);
+      expectNoHorizontalPageScroll(tester, find.byType(HistoryScreen));
+
+      final visibleNames = [
+        for (final name in names)
+          if (find.text(name).evaluate().isNotEmpty) name,
+      ];
+      expect(visibleNames, isNotEmpty);
+      final hidden = names.length - visibleNames.length;
+      expect(hidden, greaterThan(0));
+      final overflowLabel = tester
+          .widget<Text>(
+            find.descendant(of: overflow, matching: find.byType(Text)),
+          )
+          .data;
+      final overflowCount = int.parse(overflowLabel!.substring(1));
+      expect(overflowLabel, '+$overflowCount');
+      expect(overflowCount, hidden);
+      expect(visibleNames.length + overflowCount, names.length);
+      for (final name in names) {
+        expect(
+          find.text(name),
+          visibleNames.contains(name) ? findsOneWidget : findsNothing,
+          reason: name,
+        );
+      }
+
+      final rowTop = tester.getTopLeft(find.text(visibleNames.first)).dy;
+      for (final name in visibleNames) {
+        expect(tester.getTopLeft(find.text(name)).dy, closeTo(rowTop, 0.5));
+        expect(tester.getTopRight(find.text(name)).dx, lessThanOrEqualTo(320));
+      }
+      expect(
+        tester
+            .getTopLeft(find.descendant(of: overflow, matching: find.byType(Text)))
+            .dy,
+        closeTo(rowTop, 0.5),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'entry activities: feed card without activities has no row',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final store = FakeStore()
+        ..entries.add(
+          syntheticActivityEntry(
+            id: 1,
+            note: 'synthetic empty activities note',
+            activities: const [],
+          ),
+        );
+      await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+      await tester.pumpAndSettle();
+
+      expect(find.text('synthetic empty activities note'), findsOneWidget);
+      expect(activityRowFinder(), findsNothing);
+      expect(
+        find.byKey(const ValueKey('feed-activities-overflow')),
+        findsNothing,
+      );
+      expect(find.text('Walk'), findsNothing);
+      expectNoHorizontalPageScroll(tester, find.byType(HistoryScreen));
+    },
+  );
+
+  testWidgets(
+    'entry activities: detail lists the full set with archived marker and hint',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final store = FakeStore();
+      final catalog = store.activityCatalog;
+      await catalog.setArchived(2, archived: true);
+      final activities = {
+        for (final activity in catalog.currentActivities) activity.id: activity,
+      };
+      store.entries.add(
+        syntheticActivityEntry(
+          id: 7,
+          note: 'synthetic detail activities note',
+          activities: [
+            for (final id in [1, 2, 3, 4, 5, 6]) activities[id]!,
+          ],
+        ),
+      );
+      await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('synthetic detail activities note'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(EntryDetail), findsOneWidget);
+      expect(find.text('Activities (6)'), findsOneWidget);
+      for (final name in [
+        'Walk',
+        'Workout',
+        'Cycling',
+        'Family',
+        'Friends',
+        'Meetup',
+      ]) {
+        expect(find.text(name), findsOneWidget, reason: name);
+      }
+      expect(find.text('Archived'), findsOneWidget);
+      for (final icon in [
+        Icons.directions_walk_outlined,
+        Icons.fitness_center_outlined,
+        Icons.directions_bike_outlined,
+        Icons.family_restroom_outlined,
+        Icons.people_outline,
+        Icons.handshake_outlined,
+      ]) {
+        expect(
+          find.descendant(
+            of: find.byType(EntryDetail),
+            matching: find.byIcon(icon),
+          ),
+          findsOneWidget,
+          reason: '$icon',
+        );
+      }
+      expect(
+        find.text(
+          'Archived activities stay in this entry. '
+          'You can keep or remove them when editing.',
+        ),
+        findsOneWidget,
+      );
+      for (final name in [
+        'Walk',
+        'Workout',
+        'Cycling',
+        'Family',
+        'Friends',
+        'Meetup',
+      ]) {
+        expect(
+          tester.getTopRight(find.text(name)).dx,
+          lessThanOrEqualTo(320),
+          reason: name,
+        );
+      }
+      expectNoHorizontalPageScroll(tester, find.byType(EntryDetail));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'entry activities: editor changes links without score fields',
+    (tester) async {
+      tallSurface(tester);
+      final store = FakeStore();
+      final activities = {
+        for (final activity
+            in store.activityCatalog.currentActivities)
+          activity.id: activity,
+      };
+      store.entries.add(
+        syntheticActivityEntry(
+          id: 7,
+          note: 'synthetic editor note',
+          activities: [activities[1]!, activities[2]!],
+        ),
+      );
+      await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('synthetic editor note'));
+      await tester.pumpAndSettle();
+
+      final editActivities = find.byKey(
+        const ValueKey('entry-edit-activities'),
+      );
+      expect(editActivities, findsOneWidget);
+      final editSize = tester.getSize(editActivities);
+      expect(editSize.width, greaterThanOrEqualTo(48));
+      expect(editSize.height, greaterThanOrEqualTo(48));
+      await tester.ensureVisible(editActivities);
+      await tester.pumpAndSettle();
+      await tester.tap(editActivities);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ActivityPicker), findsOneWidget);
+      final pickerScope = find.byType(ActivityPicker);
+      expect(
+        find.descendant(of: pickerScope, matching: find.byType(Form)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: pickerScope, matching: find.byType(TextFormField)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: pickerScope, matching: find.byType(Slider)),
+        findsNothing,
+      );
+      expect(find.text('Mood (0–10)'), findsNothing);
+      expect(
+        find.descendant(of: pickerScope, matching: find.byType(FilledButton)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: pickerScope, matching: find.text('Save')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: pickerScope, matching: find.text('Save changes')),
+        findsNothing,
+      );
+      expectActivitySelection(tester, {1, 2});
+
+      await tester.tap(activityButton(2));
+      await tester.pumpAndSettle();
+      expectActivitySelection(tester, {1});
+      await tester.ensureVisible(activityButton(4));
+      await tester.pumpAndSettle();
+      await tester.tap(activityButton(4));
+      await tester.pumpAndSettle();
+      expectActivitySelection(tester, {1, 4});
+
+      await tester.tap(activitiesSave);
+      await tester.pumpAndSettle();
+
+      expect(store.replaceEntryIds, [7]);
+      expect(store.replacedActivityIds, hasLength(1));
+      expect(
+        store.replacedActivityIds.single,
+        unorderedEquals(<int>{1, 4}),
+      );
+      final saved = store.entries.single;
+      expect(saved.activities.map((activity) => activity.id), [1, 4]);
+      expect(saved.entry.note, 'synthetic editor note');
+      expect(saved.entry.mood, 4);
+      expect(saved.entry.energy, 6);
+      expect(saved.entry.anxiety, 2);
+      expect(saved.entry.focus, 5);
+      expect(saved.entry.aggression, 0);
+      expect(saved.entry.sleepMinutes, 437);
+      expect(saved.createdAt, DateTime.utc(2026, 11, 20, 9, 30));
+
+      expect(find.byType(ActivityPicker), findsNothing);
+      expect(find.byType(EntryDetail), findsOneWidget);
+      expect(find.text('Activities (2)'), findsOneWidget);
+      expect(find.text('Walk'), findsOneWidget);
+      expect(find.text('Family'), findsOneWidget);
+      expect(find.text('Workout'), findsNothing);
+      expect(find.text('Archived'), findsNothing);
+      expect(
+        find.text(
+          'Archived activities stay in this entry. '
+          'You can keep or remove them when editing.',
+        ),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'entry activities: cancel keeps the stored links',
+    (tester) async {
+      tallSurface(tester);
+      final store = FakeStore();
+      final activities = {
+        for (final activity
+            in store.activityCatalog.currentActivities)
+          activity.id: activity,
+      };
+      store.entries.add(
+        syntheticActivityEntry(
+          id: 7,
+          note: 'synthetic cancel note',
+          activities: [activities[1]!, activities[2]!],
+        ),
+      );
+      await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('synthetic cancel note'));
+      await tester.pumpAndSettle();
+
+      final editActivities = find.byKey(
+        const ValueKey('entry-edit-activities'),
+      );
+      await tester.ensureVisible(editActivities);
+      await tester.pumpAndSettle();
+      await tester.tap(editActivities);
+      await tester.pumpAndSettle();
+      expect(find.byType(ActivityPicker), findsOneWidget);
+
+      await tester.tap(activityButton(2));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(activityButton(4));
+      await tester.pumpAndSettle();
+      await tester.tap(activityButton(4));
+      await tester.pumpAndSettle();
+      expectActivitySelection(tester, {1, 4});
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ActivityPicker), findsNothing);
+      expect(find.byType(EntryDetail), findsOneWidget);
+      expect(store.replaceEntryIds, isEmpty);
+      expect(store.entries.single.activities.map((activity) => activity.id), [
+        1,
+        2,
+      ]);
+      expect(find.text('Activities (2)'), findsOneWidget);
+      expect(find.text('Workout'), findsOneWidget);
+      expect(find.text('Family'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'entry activities: archived link stays selected then cannot be re-added',
+    (tester) async {
+      tallSurface(tester);
+      final store = FakeStore();
+      final catalog = store.activityCatalog;
+      await catalog.setArchived(2, archived: true);
+      final activities = {
+        for (final activity in catalog.currentActivities) activity.id: activity,
+      };
+      store.entries.add(
+        syntheticActivityEntry(
+          id: 7,
+          note: 'synthetic archived note',
+          activities: [activities[1]!, activities[2]!],
+        ),
+      );
+      await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('synthetic archived note'));
+      await tester.pumpAndSettle();
+
+      final hint = find.text(
+        'Archived activities stay in this entry. '
+        'You can keep or remove them when editing.',
+      );
+      expect(find.text('Activities (2)'), findsOneWidget);
+      expect(find.text('Archived'), findsOneWidget);
+      expect(hint, findsOneWidget);
+
+      Future<void> openEditor() async {
+        final editActivities = find.byKey(
+          const ValueKey('entry-edit-activities'),
+        );
+        await tester.ensureVisible(editActivities);
+        await tester.pumpAndSettle();
+        await tester.tap(editActivities);
+        await tester.pumpAndSettle();
+      }
+
+      await openEditor();
+      expectActivitySelection(tester, {1, 2});
+      final picker = tester.widget<ActivityPicker>(
+        find.byType(ActivityPicker),
+      );
+      expect(picker.retainedArchivedIds, unorderedEquals(<int>{2}));
+      expect(activityButton(2), findsOneWidget);
+      expect(
+        find.descendant(
+          of: activityButton(2),
+          matching: find.text('Archived'),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(activityButton(2));
+      await tester.pumpAndSettle();
+      expectActivitySelection(tester, {1});
+      expect(activityButton(2), findsNothing);
+
+      await tester.tap(activitiesSave);
+      await tester.pumpAndSettle();
+
+      expect(store.replacedActivityIds, hasLength(1));
+      expect(
+        store.replacedActivityIds.single,
+        unorderedEquals(<int>{1}),
+      );
+      expect(store.entries.single.activities.map((activity) => activity.id), [
+        1,
+      ]);
+      expect(find.text('Activities (1)'), findsOneWidget);
+      expect(find.text('Workout'), findsNothing);
+      expect(find.text('Archived'), findsNothing);
+      expect(hint, findsNothing);
+
+      await openEditor();
+      expect(activityButton(2), findsNothing);
+      expect(activityButton(1), findsOneWidget);
+      final reopened = tester.widget<ActivityPicker>(
+        find.byType(ActivityPicker),
+      );
+      expect(reopened.retainedArchivedIds, isEmpty);
+      expect(reopened.selection, unorderedEquals(<int>{1}));
+      expect(
+        catalog.currentActivities.where((activity) => activity.id == 2),
+        hasLength(1),
+        reason: 'archived catalog item remains stored',
+      );
+    },
+  );
+
+  testWidgets(
+    'entry activities: editing the entry form keeps links',
+    (tester) async {
+      tallSurface(tester);
+      final store = FakeStore();
+      final activities = {
+        for (final activity
+            in store.activityCatalog.currentActivities)
+          activity.id: activity,
+      };
+      store.entries.add(
+        syntheticActivityEntry(
+          id: 7,
+          note: 'synthetic form note',
+          activities: [activities[1]!, activities[2]!],
+        ),
+      );
+      await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('synthetic form note'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+
+      final scroll = find
+          .descendant(of: find.byType(Form), matching: find.byType(Scrollable))
+          .first;
+      await tester.scrollUntilVisible(
+        entryField('Note'),
+        200,
+        scrollable: scroll,
+      );
+      await tester.enterText(
+        entryField('Note'),
+        'synthetic form note updated',
+      );
+      await tapSave(tester, 'Save changes');
+      await tester.pumpAndSettle();
+
+      expect(store.replaceEntryIds, isEmpty);
+      expect(store.updated, isNotNull);
+      expect(store.updated!.entry.note, 'synthetic form note updated');
+      expect(
+        store.updated!.activities.map((activity) => activity.id),
+        [1, 2],
+      );
+      expect(find.text('synthetic form note updated'), findsOneWidget);
+      expect(find.text('Activities (2)'), findsOneWidget);
+      expect(find.text('Walk'), findsOneWidget);
+      expect(find.text('Workout'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'entry activities: ru feed renders the few +N plural',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.localesTestValue = const [Locale('ru')];
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        tester.platformDispatcher.clearLocalesTestValue();
+      });
+      final names = [
+        for (var index = 0; index < 4; index++)
+          'Ru synthetic activity ${'x' * 80} $index',
+      ];
+      final store = FakeStore()
+        ..entries.add(
+          syntheticActivityEntry(
+            id: 1,
+            note: 'synthetic ru few note',
+            activities: [
+              for (var index = 0; index < names.length; index++)
+                syntheticActivity(index + 1, names[index]),
+            ],
+          ),
+        );
+      await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Дневник'), findsWidgets);
+      final overflow = find.byKey(
+        const ValueKey('feed-activities-overflow'),
+      );
+      expect(overflow, findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(
+              find.descendant(of: overflow, matching: find.byType(Text)),
+            )
+            .data,
+        '+4',
+        reason: 'all four chips are too wide: ru few',
+      );
+      for (final name in names) {
+        expect(find.text(name), findsNothing, reason: name);
+      }
+      expectNoHorizontalPageScroll(tester, find.byType(HistoryScreen));
+    },
+  );
+
+  testWidgets(
+    'entry activities: ru feed renders the many +N plural',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.localesTestValue = const [Locale('ru')];
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        tester.platformDispatcher.clearLocalesTestValue();
+      });
+      final names = [
+        for (var index = 0; index < 5; index++)
+          'Ru synthetic activity ${'x' * 80} $index',
+      ];
+      final store = FakeStore()
+        ..entries.add(
+          syntheticActivityEntry(
+            id: 1,
+            note: 'synthetic ru many note',
+            activities: [
+              for (var index = 0; index < names.length; index++)
+                syntheticActivity(index + 1, names[index]),
+            ],
+          ),
+        );
+      await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Дневник'), findsWidgets);
+      final overflow = find.byKey(
+        const ValueKey('feed-activities-overflow'),
+      );
+      expect(overflow, findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(
+              find.descendant(of: overflow, matching: find.byType(Text)),
+            )
+            .data,
+        '+5',
+        reason: 'all five chips are too wide: ru many',
+      );
+      for (final name in names) {
+        expect(find.text(name), findsNothing, reason: name);
+      }
+      expectNoHorizontalPageScroll(tester, find.byType(HistoryScreen));
+    },
+  );
+
+  testWidgets(
+    'entry activities: dark feed with large text keeps one accurate +N row',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.platformBrightnessTestValue =
+          Brightness.dark;
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        tester.platformDispatcher.clearPlatformBrightnessTestValue();
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
+      });
+      const names = [
+        'Darkwalk',
+        'Darkgym',
+        'Darkbike',
+        'Darkread',
+        'Darkmovie',
+        'Darkgames',
+      ];
+      final store = FakeStore()
+        ..entries.add(
+          syntheticActivityEntry(
+            id: 1,
+            note: 'synthetic dark large text note',
+            activities: [
+              for (var index = 0; index < names.length; index++)
+                syntheticActivity(index + 1, names[index]),
+            ],
+          ),
+        );
+      await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+      await tester.pumpAndSettle();
+
+      expect(activityRowFinder(), findsOneWidget);
+      expect(Theme.of(tester.element(find.byType(HistoryScreen))).brightness,
+          Brightness.dark);
+      final overflow = find.byKey(
+        const ValueKey('feed-activities-overflow'),
+      );
+      expect(overflow, findsOneWidget);
+      expectNoHorizontalPageScroll(tester, find.byType(HistoryScreen));
+      final visibleNames = [
+        for (final name in names)
+          if (find.text(name).evaluate().isNotEmpty) name,
+      ];
+      final hidden = names.length - visibleNames.length;
+      expect(hidden, greaterThan(0));
+      final overflowLabel = tester
+          .widget<Text>(
+            find.descendant(of: overflow, matching: find.byType(Text)),
+          )
+          .data;
+      expect(overflowLabel, '+$hidden');
+      expect(visibleNames.length + hidden, names.length);
+      final rowTop = tester.getTopLeft(find.text(visibleNames.first)).dy;
+      for (final name in visibleNames) {
+        expect(tester.getTopLeft(find.text(name)).dy, closeTo(rowTop, 0.5));
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

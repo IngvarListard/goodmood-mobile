@@ -28,6 +28,27 @@ class AppLocalizationsRu extends AppLocalizations {
   String get date => 'Дата';
 
   @override
+  String get eventTime => 'Время';
+
+  @override
+  String get eventNow => 'Сейчас';
+
+  @override
+  String get pastTimeRequired => 'Выберите время для прошедшей даты.';
+
+  @override
+  String get futureTime => 'Выберите время не позже текущей минуты.';
+
+  @override
+  String get eventMorning => 'Утро · ≈09:00';
+
+  @override
+  String get eventDay => 'День · ≈14:00';
+
+  @override
+  String get eventEvening => 'Вечер · ≈20:00';
+
+  @override
   String get mood => 'Настроение';
 
   @override
@@ -58,6 +79,90 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get note => 'Заметка';
+
+  @override
+  String get entryNext => 'Далее';
+
+  @override
+  String get activityTitle => 'Активности';
+
+  @override
+  String get activitySearch => 'Поиск по названию';
+
+  @override
+  String get activityClearSearch => 'Очистить поиск';
+
+  @override
+  String get activitySave => 'Сохранить';
+
+  @override
+  String get activitySelected => 'выбрано';
+
+  @override
+  String activitySelectionCount(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'Выбрано: $countString';
+  }
+
+  @override
+  String get activityReadError => 'Не удалось загрузить активности.';
+
+  @override
+  String get activityEmpty => 'Пока нет активностей.';
+
+  @override
+  String get activityNoResults => 'Ничего не найдено.';
+
+  @override
+  String get activityGroupMovement => 'Движение';
+
+  @override
+  String get activityGroupSocial => 'Общение';
+
+  @override
+  String get activityGroupTasks => 'Дела';
+
+  @override
+  String get activityGroupRest => 'Отдых';
+
+  @override
+  String get activityWalk => 'Прогулка';
+
+  @override
+  String get activityGym => 'Тренировка';
+
+  @override
+  String get activityBike => 'Велосипед';
+
+  @override
+  String get activityFamily => 'Семья';
+
+  @override
+  String get activityFriends => 'Друзья';
+
+  @override
+  String get activityMeet => 'Встреча';
+
+  @override
+  String get activityWork => 'Работа';
+
+  @override
+  String get activityStudy => 'Учёба';
+
+  @override
+  String get activityHome => 'Домашние дела';
+
+  @override
+  String get activityRead => 'Чтение';
+
+  @override
+  String get activityMovie => 'Фильм или сериал';
+
+  @override
+  String get activityGames => 'Игры';
 
   @override
   String get save => 'Сохранить запись';
@@ -253,6 +358,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get feedTitle => 'Лента';
+
+  @override
+  String get statsTab => 'Статистика';
 
   @override
   String get insightsSubtitle => 'Твои советы себе';
@@ -609,7 +717,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get backupCleartextWarning =>
-      'Эта копия не зашифрована и не защищена паролем. Любой, у кого есть файл, сможет прочитать ваши заметки и архив. Храните копию в безопасном месте.';
+      'Эта копия не зашифрована и не защищена паролем. Любой, у кого есть файл, сможет прочитать ваши заметки и архив, увидеть личные названия групп и активностей и узнать, какие активности вы отмечали. Храните копию в безопасном месте.';
 
   @override
   String get backupSave => 'Сохранить копию';
@@ -704,4 +812,259 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get backupArchiveError =>
       'Ключ защищённого архива недоступен или архив не удалось открыть. Данные не изменены.';
+
+  @override
+  String get activityEditorNewTitle => 'Новая активность';
+
+  @override
+  String get activityEditorEditTitle => 'Изменить активность';
+
+  @override
+  String activityEditorStep(int step) {
+    return 'Шаг $step из 3';
+  }
+
+  @override
+  String get activityEditorNameLabel => 'Название';
+
+  @override
+  String get activityEditorNameHint => 'Как называется активность?';
+
+  @override
+  String get activityEditorNameRequired => 'Введите название активности.';
+
+  @override
+  String get activityEditorNameTaken =>
+      'Такая активность уже есть (возможно, в архиве).';
+
+  @override
+  String get activityEditorGroupLabel => 'Группа';
+
+  @override
+  String get activityEditorGroupHint =>
+      'Выберите существующую или создайте новую.';
+
+  @override
+  String get activityEditorGroupRequired => 'Выберите группу.';
+
+  @override
+  String get activityEditorNewGroup => 'Новая группа…';
+
+  @override
+  String get activityEditorGroupNameRequired =>
+      'Введите название новой группы.';
+
+  @override
+  String get activityEditorGroupNameTaken =>
+      'Такая группа уже есть — выберите её из списка.';
+
+  @override
+  String get activityEditorGroupNewTitle => 'Новая группа';
+
+  @override
+  String get activityEditorGroupRenameTitle => 'Переименовать группу';
+
+  @override
+  String get activityEditorGroupNameLabel => 'Название группы';
+
+  @override
+  String get activityEditorIconLabel => 'Значок';
+
+  @override
+  String get activityEditorIconHint =>
+      'Встроенный значок или эмодзи с клавиатуры.';
+
+  @override
+  String get activityEditorIconSearch => 'Поиск значков';
+
+  @override
+  String get activityEditorIconSearchEmpty => 'Нет подходящих значков.';
+
+  @override
+  String get activityEditorEmojiLabel => 'Или свой эмодзи:';
+
+  @override
+  String get activityEditorEmojiHint => 'Вставьте эмодзи 🙂';
+
+  @override
+  String get activityEditorEmojiInvalid =>
+      'Здесь нужен эмодзи — вставьте его с клавиатуры или очистите поле.';
+
+  @override
+  String get activityEditorNext => 'Далее';
+
+  @override
+  String get activityEditorSave => 'Сохранить';
+
+  @override
+  String get activityEditorCancel => 'Отмена';
+
+  @override
+  String get activityEditorWriteError =>
+      'Не удалось сохранить активность. Данные не изменены.';
+
+  @override
+  String get catalogTitle => 'Управление активностями';
+
+  @override
+  String get catalogActiveTab => 'Активные';
+
+  @override
+  String catalogArchiveTab(int count) {
+    return 'Архив ($count)';
+  }
+
+  @override
+  String get catalogAdd => 'Добавить активность';
+
+  @override
+  String get catalogActivityAdded => 'Активность добавлена в выбор.';
+
+  @override
+  String get catalogUsed => 'Использована';
+
+  @override
+  String get catalogUnused => 'Не использована';
+
+  @override
+  String get catalogInEntry => 'В записи';
+
+  @override
+  String get catalogGroupLabel => 'Группа';
+
+  @override
+  String get catalogGroupEmpty => 'Группа пуста — её можно удалить.';
+
+  @override
+  String get catalogArchiveHint =>
+      'Архивные активности скрыты из нового выбора, а прежние записи с ними сохраняются.';
+
+  @override
+  String get catalogArchiveEmptyTitle => 'Архив пуст';
+
+  @override
+  String get catalogArchiveEmptyText =>
+      'Здесь появятся активности, которые вы отправите в архив.';
+
+  @override
+  String get catalogMoveUp => 'Выше';
+
+  @override
+  String get catalogMoveDown => 'Ниже';
+
+  @override
+  String get catalogRenameTooltip => 'Переименовать';
+
+  @override
+  String get catalogChangeIconTooltip => 'Сменить значок';
+
+  @override
+  String get catalogMoveTooltip => 'Перенести в другую группу';
+
+  @override
+  String get catalogRenameGroupTooltip => 'Переименовать группу';
+
+  @override
+  String get catalogDeleteGroupTooltip => 'Удалить группу';
+
+  @override
+  String get catalogArchiveTooltip => 'В архив';
+
+  @override
+  String get catalogRestoreTooltip => 'Восстановить';
+
+  @override
+  String get catalogDeleteTooltip => 'Удалить';
+
+  @override
+  String catalogArchiveTitle(String name) {
+    return 'Архивировать «$name»?';
+  }
+
+  @override
+  String get catalogArchiveText =>
+      'Активность исчезнет из нового выбора, но записи, где она есть, сохранятся. Из архива её можно восстановить.';
+
+  @override
+  String catalogDeleteTitle(String name) {
+    return 'Удалить «$name»?';
+  }
+
+  @override
+  String get catalogDeleteUnusedText =>
+      'Активность нигде не использована, поэтому её можно удалить безвозвратно.';
+
+  @override
+  String catalogDeleteUsedTitle(String name) {
+    return 'Удалить «$name» нельзя';
+  }
+
+  @override
+  String get catalogDeleteUsedText =>
+      'Эта активность есть в записях дневника, включая записи в корзине до их окончательного удаления. Удаление нарушило бы прежние записи, поэтому доступно только архивирование.';
+
+  @override
+  String get catalogUnderstood => 'Понятно';
+
+  @override
+  String catalogDeleteGroupTitle(String name) {
+    return 'Удалить группу «$name»?';
+  }
+
+  @override
+  String get catalogDeleteGroupText =>
+      'В группе нет активностей, поэтому её можно удалить.';
+
+  @override
+  String catalogGroupNotEmptyTitle(String name) {
+    return 'Группа «$name» не пуста';
+  }
+
+  @override
+  String catalogGroupNotEmptyText(int active, int archived) {
+    return 'Активных активностей: $active, в архиве: $archived. Сначала перенесите активные в другую группу и восстановите архивные.';
+  }
+
+  @override
+  String get catalogWriteErrorActivityInUse =>
+      'Активность используется в записи, поэтому удалить её нельзя.';
+
+  @override
+  String get catalogWriteErrorGroupNotEmpty =>
+      'В группе ещё есть активности, поэтому удалить её нельзя.';
+
+  @override
+  String get catalogWriteError =>
+      'Не удалось сохранить изменение. Данные не изменены.';
+
+  @override
+  String get activityArchivedBadge => 'В архиве';
+
+  @override
+  String entryActivitiesTitle(int count) {
+    return 'Активности ($count)';
+  }
+
+  @override
+  String get entryActivitiesEmpty => 'Нет активностей.';
+
+  @override
+  String get entryActivitiesArchivedHint =>
+      'Активности из архива остаются в записи. Их можно оставить или снять при изменении.';
+
+  @override
+  String get entryEditActivities => 'Изменить активности';
+
+  @override
+  String entryActivitiesOverflow(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '+$count',
+      many: '+$count',
+      few: '+$count',
+      one: '+1',
+    );
+    return '$_temp0';
+  }
 }

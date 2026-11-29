@@ -15,15 +15,15 @@ npm run openspec -- status --change offline-entries-history
 npm run openspec -- validate offline-entries-history --strict --no-interactive
 ```
 
-`npm run` использует локальный бинарник. Ожидаемая версия: `OpenSpec 2.0.0 (project)`. Простая команда `openspec` из shell всё ещё может запускать прежний глобальный CLI 1.5.0: не используйте её для воспроизводимых проверок проекта. `node_modules/` не включается в Git.
+`npm run` использует локальный бинарник. Ожидаемая версия: `OpenSpec 2.0.0 (project)`. Простая команда `openspec` из shell всё ещё может запускать глобальный CLI другой версии (на 2026-11-28 — 2.2.0): не используйте её для воспроизводимых проверок проекта. `node_modules/` не включается в Git.
 
-## Pi skills
+## Pi и OpenCode skills
 
-OpenSpec 2 создал шесть project-local skills в `.agents/skills/` (относительно корня мобильного проекта): `openspec-propose`, `openspec-explore`, `openspec-apply-change`, `openspec-update-change`, `openspec-sync-specs`, `openspec-archive-change`. В новой сессии из мобильного проекта инструменты агента могут обнаружить эти skills; в уже открытой workspace-сессии автоматическое обнаружение не проверялось.
+OpenSpec 2 создал шесть project-local skills в `.agents/skills/` (относительно корня мобильного проекта): `openspec-propose`, `openspec-explore`, `openspec-apply-change`, `openspec-update-change`, `openspec-sync-specs`, `openspec-archive-change`. В новой сессии из мобильного проекта инструменты агента могут обнаружить эти skills; в уже открытой workspace-сессии автоматическое обнаружение не проверялось. OpenCode 2.4.2 читает тот же каталог `.agents/skills` через compatibility discovery; для native discovery в проекте добавлен symlink `.opencode/skills -> ../.agents/skills`. Для сессии из корня `goodmood-workspace` добавлен symlink `goodmood-workspace/.opencode/skills -> goodmood-mobile/.agents/skills`. Копий skills нет; проверено через `/api/skill` и фактическую загрузку skill в OpenCode-агенте.
 
-Старые `/opsx:*` заменены skills `/openspec-*`. Наличие apply/sync/archive не разрешает реализацию, sync или архивирование непроверенного продукта: действуют [решения](decisions.md) и [статусы](README.md).
+Старые `/opsx:*` заменены skills `/openspec-*`. В OpenCode skill загружается упоминанием `@openspec-propose` (или выбирается моделью по описанию). Из корня workspace также доступны слэш-команды `/openspec-propose`, `/openspec-explore`, `/openspec-apply-change`, `/openspec-update-change`, `/openspec-sync-specs`, `/openspec-archive-change` через `goodmood-workspace/.opencode/command/`; каждая загружает соответствующий skill. Наличие apply/sync/archive не разрешает реализацию, sync или архивирование непроверенного продукта: действуют [решения](decisions.md) и [статусы](README.md).
 
-Инициализация выполнена локальным CLI с `init --tools pi --profile core --no-animation`. `HOME` и XDG-каталоги **только этого процесса** направлялись во временный каталог `/tmp`, чтобы не менять глобальный профиль пользователя. Существующий `openspec/config.yaml` не изменился (проверено SHA-256 до/после).
+Инициализация выполнена локальным CLI с `init --tools pi,opencode --profile core --no-animation`. Маркер `.agents/skills/.openspec-target` содержит `opencode` и `pi`, поэтому `openspec update` поддерживает оба хоста. `HOME` и XDG-каталоги **только этого процесса** направлялись во временный каталог `/tmp`, чтобы не менять глобальный профиль пользователя. Существующий `openspec/config.yaml` и тексты skills не изменились (проверено SHA-256 до/после).
 
 ## Обновление
 

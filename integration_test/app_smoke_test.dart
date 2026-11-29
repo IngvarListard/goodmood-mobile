@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart'; // ignore: deprecated_member_use
 import 'package:flutter_test/flutter_test.dart';
+import 'package:goodmood_mobile/activities/activity_picker.dart';
 import 'package:goodmood_mobile/entries/entry_repository.dart';
 import 'package:goodmood_mobile/main.dart';
 import 'package:integration_test/integration_test.dart';
@@ -23,7 +24,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('No entries yet.'), findsOneWidget);
-      await tester.tap(find.text('New entry'));
+      await tester.tap(find.widgetWithText(FilledButton, 'New entry'));
       await tester.pumpAndSettle();
       final scroll = find
           .descendant(of: find.byType(Form), matching: find.byType(Scrollable))
@@ -47,11 +48,26 @@ void main() {
       await tester.enterText(noteField, note);
       FocusManager.instance.primaryFocus?.unfocus();
       await tester.pumpAndSettle();
-      final save = find.widgetWithText(FilledButton, 'Save entry');
-      await tester.scrollUntilVisible(save, 250, scrollable: scroll);
+      final next = find.byKey(const ValueKey('entry-next'));
+      await tester.scrollUntilVisible(next, 250, scrollable: scroll);
+      expect(next.hitTestable(), findsOneWidget);
+      await tester.tap(next);
       await tester.pumpAndSettle();
-      expect(save.hitTestable(), findsOneWidget);
-      await tester.tap(save);
+      final walk = find.byKey(const ValueKey('activity-1'));
+      final pickerScroll = find.descendant(
+        of: find.byType(ActivityPicker),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable && widget.axisDirection == AxisDirection.down,
+        ),
+      );
+      await tester.tap(walk);
+      await tester.pumpAndSettle();
+      final read = find.byKey(const ValueKey('activity-10'));
+      await tester.scrollUntilVisible(read, 200, scrollable: pickerScroll);
+      await tester.tap(read);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('activities-save')));
       await tester.pumpAndSettle();
       expect(find.byType(HistoryScreen), findsOneWidget);
       final historyNote = find.text(note);
@@ -127,6 +143,11 @@ void main() {
       expect(rows, hasLength(1));
       expect(rows.single.entry.note, note);
       expect(rows.single.entry.mood, 9);
+      expect(
+        rows.single.activities.map((activity) => (activity.id, activity.groupId)),
+        unorderedEquals([(1, 1), (10, 4)]),
+        reason: 'SQLite must retain both links through edit and trash restore',
+      );
       await repository.close();
       await deleteDatabase(dbPath);
     },
