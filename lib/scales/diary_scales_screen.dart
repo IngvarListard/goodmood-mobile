@@ -331,10 +331,13 @@ class _DiaryScalesScreenState extends State<DiaryScalesScreen>
     onTap: _busy ? null : () => _edit(scale),
     leading: DiaryScaleMarker(marker: scale.marker, color: scale.color),
     title: Text(diaryScaleName(l, scale)),
-    subtitle: Text(
-      '${scale.isRequired ? l.scaleRequired : l.scaleOptional} · '
-      '${scaleContributionLabel(l, scale.contribution)}',
-    ),
+    // «Состояние» — производный ряд: обязательность и вклад к нему неприменимы.
+    subtitle: scale.id == summaryScaleId
+        ? null
+        : Text(
+          '${scale.isRequired ? l.scaleRequired : l.scaleOptional} · '
+          '${scaleContributionLabel(l, scale.contribution)}',
+        ),
     trailing: const Icon(Icons.edit_outlined),
   );
 }
