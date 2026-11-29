@@ -853,7 +853,10 @@ class _HistoryScreenState extends State<HistoryScreen>
       final result = await current.scaleCatalog.readAll();
       if (mounted && generation == scaleRequest) {
         setState(() {
-          scales = result;
+          scales = [
+            for (final scale in result)
+              if (scale.id != summaryScaleId) scale,
+          ];
           scaleReadError = false;
         });
       }
@@ -2124,7 +2127,9 @@ class _EntryFormState extends State<EntryForm> {
       final original = widget.initial?.entry.ratings;
       final visible = [
         for (final scale in all)
-          if (scale.isEnabled || original?.containsKey(scale.id) == true) scale,
+          if (scale.id != summaryScaleId &&
+              (scale.isEnabled || original?.containsKey(scale.id) == true))
+            scale,
       ];
       for (final scale in visible) {
         scoreControllers.putIfAbsent(
@@ -3156,7 +3161,9 @@ class _EntryDetailState extends State<EntryDetail> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     for (final scale in definitions)
-                      if (scale.isEnabled || entry.ratings.containsKey(scale.id))
+                      if (scale.id != summaryScaleId &&
+                          (scale.isEnabled ||
+                              entry.ratings.containsKey(scale.id)))
                         line(
                           _ratingLabel(l, scale),
                           entry.ratings[scale.id]?.toString() ?? '—',

@@ -328,7 +328,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get summary => 'Сводка';
 
   @override
-  String get summaryPreview => 'Сводный балл · 7 дней';
+  String get summaryPreview => 'Состояние · 7 дней';
 
   @override
   String get summaryEmpty => 'Нет данных для выбранных показателей.';
@@ -1246,7 +1246,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Шкала исчезнет из новых записей. Сохранённые оценки и их вклад в сводный балл останутся.';
 
   @override
-  String get summaryOverall => 'Сводный балл';
+  String get summaryOverall => 'Состояние';
 
   @override
   String get summaryVisibilityError => 'Не удалось сохранить видимость ряда.';

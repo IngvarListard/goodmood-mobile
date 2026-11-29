@@ -683,7 +683,7 @@ abstract class AppLocalizations {
   /// No description provided for @summaryPreview.
   ///
   /// In en, this message translates to:
-  /// **'Summary score · 7 days'**
+  /// **'State · 7 days'**
   String get summaryPreview;
 
   /// No description provided for @summaryEmpty.
@@ -2339,7 +2339,7 @@ abstract class AppLocalizations {
   /// No description provided for @summaryOverall.
   ///
   /// In en, this message translates to:
-  /// **'Summary score'**
+  /// **'State'**
   String get summaryOverall;
 
   /// No description provided for @summaryVisibilityError.

@@ -1070,7 +1070,7 @@ void main() {
     await tester.tap(find.text('synthetic historical rating'));
     await tester.pumpAndSettle();
     expect(find.text('Stamina: —'), findsOneWidget);
-    expect(find.text('Summary score: 3.3'), findsOneWidget);
+    expect(find.text('State: 3.3'), findsOneWidget);
     expect(find.text('3 scales used: Mood, Anxiety, Focus (disabled)'), findsOneWidget);
     expect(find.textContaining('Reverse scales count as 10 minus the rating.'), findsOneWidget);
     final disabledField = entryField('Focus (disabled) (0–10)');
@@ -1126,7 +1126,7 @@ void main() {
     await tester.tap(find.text('Statistics'));
     await tester.pumpAndSettle();
     expect(find.byType(NavigationBar), findsOneWidget);
-    expect(find.text('Summary score: 2'), findsOneWidget);
+    expect(find.text('State: 2'), findsOneWidget);
   });
 
   testWidgets(
@@ -1744,7 +1744,7 @@ void main() {
     final store = FakeStore()..failSummary = true;
     await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Summary score · 7 days'));
+    await tester.tap(find.text('State · 7 days'));
     await tester.pumpAndSettle();
     expect(find.text('Could not read the summary.'), findsOneWidget);
     store.failSummary = false;
@@ -1755,7 +1755,7 @@ void main() {
     store.summaryHasData = true;
     await tester.tap(find.text('3 days'));
     await tester.pumpAndSettle();
-    for (final name in ['Summary score', 'Mood', 'Energy']) {
+    for (final name in ['State', 'Mood', 'Energy']) {
       await tester.tap(find.widgetWithText(FilterChip, name));
       await tester.pumpAndSettle();
     }

@@ -325,7 +325,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get summary => 'Summary';
 
   @override
-  String get summaryPreview => 'Summary score · 7 days';
+  String get summaryPreview => 'State · 7 days';
 
   @override
   String get summaryEmpty => 'No data for the selected measures.';
@@ -1239,7 +1239,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'It will no longer appear in new entries. Saved ratings and their contribution to the summary score are kept.';
 
   @override
-  String get summaryOverall => 'Summary score';
+  String get summaryOverall => 'State';
 
   @override
   String get summaryVisibilityError => 'Could not save series visibility.';
