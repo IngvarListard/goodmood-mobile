@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../entries/entry.dart';
+
 /// A rejected transfer never includes source data in its error message.
 class LegacyPayloadException implements Exception {
   const LegacyPayloadException(this.code);
@@ -31,6 +33,26 @@ class LegacyRow {
   final LegacySleep? sleep;
   /// Null when the source timestamp does not explicitly specify a timezone.
   final DateTime? createdAtUtc;
+
+  /// Converts only the diary projection; source values remain intact for
+  /// archive hashing and for the unchanged transfer format.
+  Entry toEntry() {
+    final rawLabel = values['state_label'];
+    final ratings = <String, int>{};
+    for (final field in _legacyRatingFields.entries) {
+      final value = values[field.value] as int?;
+      if (value == null) continue;
+      if (value < 0 || value > 10) _fail('field.entries.${field.value}');
+      ratings[field.key] = value;
+    }
+    return Entry(
+      date: DateTime.parse(values['date'] as String),
+      ratings: ratings,
+      sleepMinutes: sleep?.minutes,
+      note: values['note'] as String?,
+      stateLabel: StateLabel.values.where((label) => label.name == rawLabel).firstOrNull,
+    );
+  }
 }
 
 class LegacyPayload {
@@ -189,6 +211,14 @@ const _links = <String, Map<String, String>>{
   'insights': {'entry_id': 'entries'},
   'medication_logs': {'medication_id': 'medications'},
   'medication_dose_changes': {'medication_id': 'medications'},
+};
+
+const _legacyRatingFields = {
+  'mood': 'mood_score',
+  'energy': 'energy',
+  'anxiety': 'anxiety',
+  'focus': 'focus',
+  'aggression': 'aggression',
 };
 
 // i = SQLite INTEGER, r = REAL, s = TEXT; ? indicates nullable.

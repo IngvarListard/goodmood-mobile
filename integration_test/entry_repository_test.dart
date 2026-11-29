@@ -73,25 +73,12 @@ void main() {
   testWidgets('v10 migration retains data and leaves event time unknown', (_) async {
     var repository = await EntryRepository.open(databasePath: testPath);
     final id = await repository.create(Entry(
-      date: DateTime(2020), mood: 1, energy: 2, anxiety: 3,
+      date: DateTime(2020), ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3},
       note: 'synthetic migration',
     ));
     await repository.close();
     var db = await openDatabase(testPath);
-    await removeActivityCatalog(db);
-    final schema = (await db.rawQuery(
-      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'entries'",
-    )).single['sql'] as String;
-    await db.execute('ALTER TABLE entries RENAME TO entries_v11_fixture');
-    await db.execute('${schema.substring(0, schema.indexOf(', event_minute_of_day'))})');
-    await db.execute('''
-      INSERT INTO entries (id, date, created_at, mood, energy, anxiety, focus,
-        aggression, sleep_minutes, note, deleted_at, state_label, historical_created_at, stable_id)
-      SELECT id, date, created_at, mood, energy, anxiety, focus,
-        aggression, sleep_minutes, note, deleted_at, state_label, historical_created_at, stable_id
-      FROM entries_v11_fixture
-    ''');
-    await db.execute('DROP TABLE entries_v11_fixture');
+    await restoreFixedEntries(db, version: 10);
     final before = (await db.query('entries')).single;
     await db.setVersion(10);
     await db.close();
@@ -101,9 +88,9 @@ void main() {
     expect(entry.entry.historicalEventPeriod, isNull);
     await repository.close();
     db = await openDatabase(testPath);
-    expect(await db.getVersion(), 12);
+    expect(await db.getVersion(), 13);
     expect((await db.query('entries')).single, {
-      ...before, 'event_minute_of_day': null, 'historical_event_period': null,
+      ...withoutFixedRatings(before), 'event_minute_of_day': null, 'historical_event_period': null,
     });
     await expectLater(db.update('entries', {'event_minute_of_day': 1440}), throwsA(anything));
     await expectLater(db.update('entries', {'historical_event_period': 'night'}), throwsA(anything));
@@ -112,7 +99,7 @@ void main() {
 
   testWidgets('v10 incompatible schema fails without changing data or version', (_) async {
     var repository = await EntryRepository.open(databasePath: testPath);
-    await repository.create(Entry(date: DateTime(2020), mood: 1, energy: 2, anxiety: 3));
+    await repository.create(Entry(date: DateTime(2020), ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3}));
     await repository.close();
     var db = await openDatabase(testPath);
     await removeActivityCatalog(db);
@@ -130,13 +117,13 @@ void main() {
     final savedAt = DateTime.utc(2024, 1, 2, 3, 4);
     final repository = await EntryRepository.open(databasePath: testPath);
     final id = await repository.create(Entry(
-      date: DateTime(2020), mood: 1, energy: 2, anxiety: 3,
+      date: DateTime(2020), ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3},
       eventMinuteOfDay: 0, historicalEventPeriod: 'morning',
     ), savedAt: savedAt);
     final saved = (await repository.readById(id))!;
     expect(saved.createdAt, savedAt);
     await repository.update(saved, Entry(
-      date: saved.entry.date, mood: 2, energy: 2, anxiety: 3,
+      date: saved.entry.date, ratings: const {'mood': 2, 'energy': 2, 'anxiety': 3},
       eventMinuteOfDay: saved.entry.eventMinuteOfDay,
       historicalEventPeriod: saved.entry.historicalEventPeriod,
     ));
@@ -152,7 +139,7 @@ void main() {
   testWidgets('v8 migration preserves data, tombstones and entry indexes', (_) async {
     var repository = await EntryRepository.open(databasePath: testPath);
     final id = await repository.create(Entry(
-      date: DateTime(2020), mood: 1, energy: 2, anxiety: 3,
+      date: DateTime(2020), ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3},
       note: 'synthetic',
     ));
     await repository.close();
@@ -169,7 +156,7 @@ void main() {
     expect((await repository.readById(id))!.entry.note, 'synthetic');
     await repository.close();
     db = await openDatabase(testPath);
-    expect(await db.getVersion(), 12);
+    expect(await db.getVersion(), 13);
     expect(await db.query('entry_tombstones'), [
       {'id': 99, 'stable_id': isA<String>()},
     ]);
@@ -223,7 +210,7 @@ void main() {
     repository = await EntryRepository.open(databasePath: testPath);
     await repository.close();
     db = await openDatabase(testPath);
-    expect(await db.getVersion(), 12);
+    expect(await db.getVersion(), 13);
     final entries = await db.query('entries', orderBy: 'id');
     final tombstones = await db.query('entry_tombstones', orderBy: 'id');
     final activeId = entries[0]['stable_id'] as String;
@@ -234,8 +221,8 @@ void main() {
     expect(tombstones[0], {'id': 43, 'stable_id': trashedId});
     expect(tombstones[1]['id'], 44);
     expect(entries, [
-      {...originalEntries[0], 'stable_id': activeId, 'event_minute_of_day': null, 'historical_event_period': null},
-      {...originalEntries[1], 'stable_id': trashedId, 'event_minute_of_day': null, 'historical_event_period': null},
+      {...withoutFixedRatings(originalEntries[0]), 'stable_id': activeId, 'event_minute_of_day': null, 'historical_event_period': null},
+      {...withoutFixedRatings(originalEntries[1]), 'stable_id': trashedId, 'event_minute_of_day': null, 'historical_event_period': null},
     ]);
     expect(await db.query('legacy_provenance'), [provenance]);
     final savedArchive = (await db.query('legacy_archive')).single;
@@ -263,8 +250,7 @@ void main() {
     const linked = LegacyIdentity('synthetic-source', 1, 'insights', '7');
     const bad = LegacyIdentity('synthetic-source', 1, 'insights', '8');
     final sealed = Uint8List.fromList(List.generate(1200000, (i) => i % 251));
-    final entry = Entry(date: DateTime(2020), mood: 1, energy: null,
-        anxiety: null, sleepMinutes: 1530);
+    final entry = Entry(date: DateTime(2020), ratings: const {'mood': 1}, sleepMinutes: 1530);
     final first = LegacyImportRow(identity: diary, entry: entry,
         historicalCreatedAt: '2020-01-01 12:00:00', ciphertext: sealed);
     await expectLater(repository.importLegacyBatch([
@@ -287,11 +273,13 @@ void main() {
     final id = imported.first.localId!;
     final saved = (await repository.readById(id))!;
     expect(saved.createdAt, isNull);
+    // Импорт хранит только явно введённые оценки: пропуски не становятся нулями.
+    expect(saved.entry.ratings, {'mood': 1});
     expect(saved.historicalCreatedAt, '2020-01-01 12:00:00');
     expect(saved.entry.sleepMinutes, 1530);
     expect(await repository.readLegacyArchive(diary), orderedEquals(sealed));
     final edited = await repository.update(saved, Entry(
-      date: saved.entry.date, mood: 2, energy: null, anxiety: null,
+      date: saved.entry.date, ratings: const {'mood': 2},
       sleepMinutes: 1530,
     ));
     expect(edited.historicalCreatedAt, saved.historicalCreatedAt);
@@ -324,20 +312,21 @@ void main() {
     await repository.importLegacyBatch([
       LegacyImportRow(
         identity: diary,
-        entry: Entry(date: DateTime(2020, 1, 2), mood: 4, energy: 5,
-            anxiety: 6, sleepMinutes: 420, stateLabel: StateLabel.low),
+        entry: Entry(date: DateTime(2020, 1, 2), ratings: const {'mood': 4, 'energy': 5, 'anxiety': 6}, sleepMinutes: 420, stateLabel: StateLabel.low),
         historicalCreatedAt: '2020-01-02 12:00:00',
         ciphertext: Uint8List.fromList([1, 2, 3]),
       ),
       LegacyImportRow(identity: snapshot, ciphertext: Uint8List.fromList([4, 5, 6])),
     ]);
     final saved = (await repository.readAll()).single;
+    expect(saved.entry.ratings, {'mood': 4, 'energy': 5, 'anxiety': 6});
     final edited = await repository.update(saved, Entry(
-      date: saved.entry.date, mood: 7, energy: saved.entry.energy,
-      anxiety: saved.entry.anxiety, sleepMinutes: saved.entry.sleepMinutes,
+      date: saved.entry.date, ratings: {...saved.entry.ratings, 'mood': 7},
+      sleepMinutes: saved.entry.sleepMinutes,
       stateLabel: saved.entry.stateLabel,
     ));
     expect(edited.entry.stateLabel, StateLabel.low);
+    expect(edited.entry.ratings, {'mood': 7, 'energy': 5, 'anxiety': 6});
     expect(edited.historicalCreatedAt, saved.historicalCreatedAt);
     expect((await repository.readById(saved.id))!.entry.stateLabel, StateLabel.low);
     expect(await repository.readLegacyArchive(diary), [1, 2, 3]);
@@ -414,9 +403,7 @@ void main() {
         await repository.create(
           Entry(
             date: DateTime(2024, 3, day),
-            mood: 1,
-            energy: 1,
-            anxiety: 1,
+            ratings: const {'mood': 1, 'energy': 1, 'anxiety': 1},
             stateLabel: StateLabel.steady,
           ),
         );
@@ -476,9 +463,6 @@ void main() {
         'id': id,
         'date': date,
         'created_at': created,
-        'mood': 1,
-        'energy': 1,
-        'anxiety': 1,
         'state_label': label,
         'deleted_at': trashed ? 1 : null,
       });
@@ -528,9 +512,7 @@ void main() {
       await repository.create(
         Entry(
           date: DateTime(2024, 3, day),
-          mood: 1,
-          energy: 1,
-          anxiety: 1,
+          ratings: const {'mood': 1, 'energy': 1, 'anxiety': 1},
           stateLabel: StateLabel.steady,
         ),
       );
@@ -583,9 +565,7 @@ void main() {
     final entryId = await repository.create(
       Entry(
         date: DateTime(2020, 1, 2),
-        mood: 3,
-        energy: 4,
-        anxiety: 5,
+        ratings: const {'mood': 3, 'energy': 4, 'anxiety': 5},
         stateLabel: StateLabel.steady,
       ),
     );
@@ -659,7 +639,7 @@ void main() {
       (await repository.readSummary(
         days: 3,
         through: DateTime(2020, 1, 2),
-      )).average(SummaryAxis.mood),
+      )).average('mood'),
       3,
     );
     await repository.deletePeriod(10);
@@ -849,7 +829,7 @@ void main() {
     );
     await repository.close();
     db = await openDatabase(testPath);
-    expect(await db.getVersion(), 12);
+    expect(await db.getVersion(), 13);
     expect((await db.query('entries')).single['note'], legacyEntry['note']);
     expect((await db.query('insights')).single['entry_id'], 42);
     await db.close();
@@ -887,11 +867,7 @@ void main() {
     await repository.create(
       Entry(
         date: DateTime(2020, 1, 2),
-        mood: 0,
-        energy: 10,
-        anxiety: 5,
-        focus: 0,
-        aggression: 0,
+        ratings: const {'mood': 0, 'energy': 10, 'anxiety': 5, 'focus': 0, 'aggression': 0},
         sleepMinutes: 422,
         note: note,
       ),
@@ -899,14 +875,12 @@ void main() {
     await repository.create(
       Entry(
         date: DateTime(2020, 1, 2),
-        mood: 1,
-        energy: 2,
-        anxiety: 3,
+        ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3},
         sleepMinutes: 0,
       ),
     );
     await repository.create(
-      Entry(date: DateTime(2019), mood: 1, energy: 2, anxiety: 3),
+      Entry(date: DateTime(2019), ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3}),
     );
     await repository.close();
     repository = await EntryRepository.open(databasePath: testPath);
@@ -920,11 +894,11 @@ void main() {
     final complete = rows.singleWhere((r) => r.entry.note != null).entry;
     expect(complete.note, note);
     expect(
-      [complete.focus, complete.aggression, complete.sleepMinutes],
+      [complete.ratings['focus'], complete.ratings['aggression'], complete.sleepMinutes],
       [0, 0, 422],
     );
     expect(
-      rows.singleWhere((r) => r.entry.sleepMinutes == 0).entry.focus,
+      rows.singleWhere((r) => r.entry.sleepMinutes == 0).entry.ratings['focus'],
       isNull,
     );
     expect(
@@ -951,9 +925,6 @@ void main() {
     ]) {
       await db.insert('entries', {
         ...row,
-        'mood': 1,
-        'energy': 2,
-        'anxiety': 3,
       });
     }
     await db.close();
@@ -969,7 +940,7 @@ void main() {
       final count = day == 8 ? 12 : 1;
       for (var i = 0; i < count; i++) {
         await repository.create(
-          Entry(date: DateTime(2020, 1, day), mood: 1, energy: 2, anxiety: 3),
+          Entry(date: DateTime(2020, 1, day), ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3}),
         );
       }
     }
@@ -994,10 +965,7 @@ void main() {
         repository.create(
           Entry(
             date: DateTime(2024, month, day),
-            mood: mood,
-            energy: mood,
-            anxiety: mood,
-            focus: focus,
+            ratings: {'mood': mood, 'energy': mood, 'anxiety': mood, 'focus': ?focus},
             note: 'synthetic private note',
           ),
         );
@@ -1017,13 +985,13 @@ void main() {
       DateTime(2024, 2, 29),
       DateTime(2024, 3, 1),
     ]);
-    expect(result.days[0].values[SummaryAxis.mood], 4);
-    expect(result.days[0].values[SummaryAxis.focus], 0);
-    expect(result.days[0].values.containsKey(SummaryAxis.aggression), isFalse);
+    expect(result.days[0].values['mood'], 4);
+    expect(result.days[0].values['focus'], 0);
+    expect(result.days[0].values.containsKey('aggression'), isFalse);
     expect(result.days[1].values, isEmpty);
-    expect(result.average(SummaryAxis.mood), 6);
-    expect(result.average(SummaryAxis.focus), 0);
-    expect((await summary(7)).average(SummaryAxis.mood), 22 / 3);
+    expect(result.average('mood'), 6);
+    expect(result.average('focus'), 0);
+    expect((await summary(7)).average('mood'), 22 / 3);
     expect((await summary(30)).days.first.date, DateTime(2024, 2, 1));
     final dstWindow = await repository.readSummary(
       days: 7,
@@ -1037,18 +1005,18 @@ void main() {
     final saved = (await repository.readById(changed))!;
     await repository.update(
       saved,
-      Entry(date: DateTime(2024, 2, 29), mood: 10, energy: 0, anxiety: 0),
+      Entry(date: DateTime(2024, 2, 29), ratings: const {'mood': 10, 'energy': 0, 'anxiety': 0}),
     );
     result = await summary(3);
-    expect(result.days[0].values[SummaryAxis.mood], 4);
-    expect(result.days[1].values[SummaryAxis.mood], 10);
-    expect(result.average(SummaryAxis.mood), 22 / 3);
+    expect(result.days[0].values['mood'], 4);
+    expect(result.days[1].values['mood'], 10);
+    expect(result.average('mood'), 22 / 3);
     await repository.moveToTrash(last);
     result = await summary(3);
     expect(result.days.last.values, isEmpty);
-    expect(result.average(SummaryAxis.mood), 7);
+    expect(result.average('mood'), 7);
     await repository.restoreFromTrash(last);
-    expect((await summary(3)).average(SummaryAxis.mood), 22 / 3);
+    expect((await summary(3)).average('mood'), 22 / 3);
     await repository.close();
   });
 
@@ -1212,11 +1180,7 @@ void main() {
     await repository.create(
       Entry(
         date: DateTime(2019),
-        mood: 1,
-        energy: 2,
-        anxiety: 3,
-        focus: 4,
-        aggression: 5,
+        ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3, 'focus': 4, 'aggression': 5},
         sleepMinutes: 420,
         note: 'baseline',
       ),
@@ -1240,9 +1204,7 @@ void main() {
       repository.create(
         Entry(
           date: DateTime(2020),
-          mood: 6,
-          energy: 7,
-          anxiety: 8,
+          ratings: const {'mood': 6, 'energy': 7, 'anxiety': 8},
           note: 'attempted',
         ),
       ),
@@ -1264,11 +1226,11 @@ void main() {
     expect(saved.entry.date, baseline.entry.date);
     expect(
       [
-        saved.entry.mood,
-        saved.entry.energy,
-        saved.entry.anxiety,
-        saved.entry.focus,
-        saved.entry.aggression,
+        saved.entry.ratings['mood'],
+        saved.entry.ratings['energy'],
+        saved.entry.ratings['anxiety'],
+        saved.entry.ratings['focus'],
+        saved.entry.ratings['aggression'],
         saved.entry.sleepMinutes,
         saved.entry.note,
       ],
@@ -1279,9 +1241,7 @@ void main() {
     await repository.create(
       Entry(
         date: DateTime(2020),
-        mood: 6,
-        energy: 7,
-        anxiety: 8,
+        ratings: const {'mood': 6, 'energy': 7, 'anxiety': 8},
         note: 'attempted',
       ),
     );
@@ -1298,14 +1258,12 @@ void main() {
     await repository.create(
       Entry(
         date: DateTime(2020, 1, 2),
-        mood: 1,
-        energy: 2,
-        anxiety: 3,
+        ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3},
         note: 'kept',
       ),
     );
     await repository.create(
-      Entry(date: DateTime(2020, 1, 3), mood: 4, energy: 5, anxiety: 6),
+      Entry(date: DateTime(2020, 1, 3), ratings: const {'mood': 4, 'energy': 5, 'anxiety': 6}),
     );
     final before = await repository.readAll();
     final target = before.last;
@@ -1313,10 +1271,7 @@ void main() {
       target,
       Entry(
         date: DateTime(2020, 1, 5),
-        mood: 7,
-        energy: 8,
-        anxiety: 9,
-        focus: 0,
+        ratings: const {'mood': 7, 'energy': 8, 'anxiety': 9, 'focus': 0},
         sleepMinutes: 437,
         note: 'edited',
       ),
@@ -1331,7 +1286,7 @@ void main() {
     expect(fresh!.entry.date, DateTime(2020, 1, 5));
     expect(fresh.entry.note, 'edited');
     expect(
-      [fresh.entry.focus, fresh.entry.aggression, fresh.entry.sleepMinutes],
+      [fresh.entry.ratings['focus'], fresh.entry.ratings['aggression'], fresh.entry.sleepMinutes],
       [0, null, 437],
     );
     expect(fresh.createdAt, target.createdAt);
@@ -1354,9 +1309,7 @@ void main() {
         edited,
         Entry(
           date: DateTime(2020, 1, 6),
-          mood: 1,
-          energy: 1,
-          anxiety: 1,
+          ratings: const {'mood': 1, 'energy': 1, 'anxiety': 1},
           note: 'blocked',
         ),
       ),
@@ -1367,9 +1320,9 @@ void main() {
         SavedEntry(
           id: 999,
           createdAt: DateTime.utc(2020),
-          entry: Entry(date: DateTime(2020), mood: 1, energy: 2, anxiety: 3),
+          entry: Entry(date: DateTime(2020), ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3}),
         ),
-        Entry(date: DateTime(2020), mood: 4, energy: 5, anxiety: 6),
+        Entry(date: DateTime(2020), ratings: const {'mood': 4, 'energy': 5, 'anxiety': 6}),
       ),
       throwsA(isA<EntryWriteRolledBack>()),
     );
@@ -1393,9 +1346,9 @@ void main() {
     expect(await repository.readTrash(), isEmpty);
     await repository.close();
     db = await openDatabase(testPath);
-    expect(await db.getVersion(), 12);
+    expect(await db.getVersion(), 13);
     expect(await db.query('entries'), [
-      {...legacyEntry, 'deleted_at': null, 'state_label': null, 'historical_created_at': null, 'stable_id': isA<String>(), 'event_minute_of_day': null, 'historical_event_period': null},
+      {...withoutFixedRatings(legacyEntry), 'deleted_at': null, 'state_label': null, 'historical_created_at': null, 'stable_id': isA<String>(), 'event_minute_of_day': null, 'historical_event_period': null},
     ]);
     expect(await db.query('entry_tombstones'), isEmpty);
     await db.close();
@@ -1447,11 +1400,7 @@ void main() {
       await repository.create(
         Entry(
           date: DateTime(2020, 1, day),
-          mood: 1,
-          energy: 2,
-          anxiety: 3,
-          focus: 4,
-          aggression: 5,
+          ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3, 'focus': 4, 'aggression': 5},
           sleepMinutes: 432,
           note: 'day $day',
         ),
@@ -1482,11 +1431,11 @@ void main() {
     expect(restored.entry.date, original.entry.date);
     expect(
       [
-        restored.entry.mood,
-        restored.entry.energy,
-        restored.entry.anxiety,
-        restored.entry.focus,
-        restored.entry.aggression,
+        restored.entry.ratings['mood'],
+        restored.entry.ratings['energy'],
+        restored.entry.ratings['anxiety'],
+        restored.entry.ratings['focus'],
+        restored.entry.ratings['aggression'],
         restored.entry.sleepMinutes,
         restored.entry.note,
       ],
@@ -1505,14 +1454,12 @@ void main() {
       now: () => now,
     );
     final keep = await repository.create(
-      Entry(date: DateTime(2019), mood: 4, energy: 5, anxiety: 6),
+      Entry(date: DateTime(2019), ratings: const {'mood': 4, 'energy': 5, 'anxiety': 6}),
     );
     final id = await repository.create(
       Entry(
         date: DateTime(2020),
-        mood: 1,
-        energy: 2,
-        anxiety: 3,
+        ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3},
         note: 'private',
       ),
     );
@@ -1554,7 +1501,7 @@ void main() {
     );
     expect(await repository.readTrash(), isEmpty);
     final next = await repository.create(
-      Entry(date: DateTime(2020), mood: 1, energy: 2, anxiety: 3),
+      Entry(date: DateTime(2020), ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3}),
     );
     expect(next, greaterThan(id));
     await repository.close();
@@ -1571,9 +1518,7 @@ void main() {
     final id = await repository.create(
       Entry(
         date: DateTime(2020),
-        mood: 1,
-        energy: 2,
-        anxiety: 3,
+        ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3},
         note: 'retained',
       ),
     );

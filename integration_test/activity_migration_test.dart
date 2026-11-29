@@ -2,11 +2,16 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:goodmood_mobile/activities/activity_schema.dart';
 import 'package:goodmood_mobile/entries/entry.dart';
 import 'package:goodmood_mobile/entries/entry_repository.dart';
+import 'package:goodmood_mobile/scales/diary_scale.dart';
+import 'package:goodmood_mobile/scales/diary_scale_schema.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
+
+import 'historical_entry_fixture.dart' show withoutFixedRatings;
 
 const _groupKeys = ['movement', 'social', 'tasks', 'rest'];
 const _activityKeys = [
@@ -34,14 +39,14 @@ void main() {
   });
   tearDown(() => deleteDatabase(testPath));
 
-  testWidgets('fresh v12 seeds once and enforces activity references', (_) async {
+  testWidgets('fresh database seeds once and enforces activity references', (_) async {
     var now = DateTime.utc(2024);
     final repository = await EntryRepository.open(
       databasePath: testPath,
       now: () => now,
     );
     addTearDown(repository.close);
-    final entry = Entry(date: DateTime(2020), mood: 4, energy: 5, anxiety: 6);
+    final entry = Entry(date: DateTime(2020), ratings: const {'mood': 4, 'energy': 5, 'anxiety': 6});
     final firstId = await repository.create(entry);
     final otherId = await repository.create(entry);
 
@@ -99,7 +104,7 @@ void main() {
     });
   });
 
-  testWidgets('v11 to v12 preserves entries, trash, markers and legacy fields', (
+  testWidgets('v11 to v13 preserves entries, trash, markers and legacy fields', (
     _,
   ) async {
     final now = DateTime.utc(2024, 1, 2);
@@ -122,7 +127,7 @@ void main() {
     await _withSql(testPath, (db) async {
       await _expectStarterCatalog(db);
       final after = await _readPriorRows(db);
-      expect(after, before);
+      expect(after, {...before, 'entries': before['entries']!.map(withoutFixedRatings).toList()});
       final bytes = after['legacy_archive']!.single['ciphertext'] as Uint8List;
       final document = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
       expect(document['values'], containsPair('activity', _historicalActivity));
@@ -131,7 +136,7 @@ void main() {
     });
   });
 
-  testWidgets('v12 reopen does not duplicate or recreate customized seeds', (_) async {
+  testWidgets('reopen does not duplicate or recreate customized activity seeds', (_) async {
     await _openAndCloseRepository(testPath);
     final (groups, activities) = await _withSql(testPath, (db) async {
       expect(await db.update(
@@ -168,6 +173,114 @@ void main() {
       expect(await db.query('entry_activities'), isEmpty);
     });
   });
+
+  testWidgets('v12 normalizes ratings and preserves activity links after reopen', (_) async {
+    final now = DateTime.utc(2024, 1, 2);
+    await _createFixedFixture(testPath, now, version: 12);
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final repo = await EntryRepository.open(databasePath: testPath, now: () => now);
+      try {
+        final active = (await repo.readAll()).single;
+        final trashed = (await repo.readTrash()).single;
+        expect(active.entry.ratings, {'mood': 4, 'energy': 5, 'anxiety': 6});
+        expect(trashed.entry.ratings, {'mood': 5, 'focus': 0});
+        expect(trashed.entry.sleepMinutes, 433);
+        expect(active.activities.single.id, 1);
+        expect(trashed.activities.single.id, 2);
+        expect((await repo.scaleCatalog.readAll()).map((scale) => scale.id),
+            builtinDiaryScaleIds);
+      } finally {
+        await repo.close();
+      }
+    }
+    await _withSql(testPath, (db) async {
+      final columns = (await db.rawQuery('PRAGMA table_info(entries)'))
+          .map((column) => column['name']);
+      expect(columns.toSet().intersection(builtinDiaryScaleIds.toSet()), isEmpty);
+      expect(await db.query('diary_scales', orderBy: 'position'),
+          DiaryScaleSchema.starterRows);
+      expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+    });
+  });
+
+  testWidgets('failed v12 rating backfill rolls back schema, links and rows', (_) async {
+    final now = DateTime.utc(2024, 1, 2);
+    await _createFixedFixture(testPath, now, version: 12);
+    final before = await _withSql(testPath, (db) async {
+      await db.update('entries', {'focus': 11}, where: 'id = ?', whereArgs: [_trashId]);
+      return (
+        schema: await db.query('sqlite_master', orderBy: 'name'),
+        rows: await _readPriorRows(db),
+        links: await db.query('entry_activities', orderBy: 'entry_id'),
+      );
+    });
+    await expectLater(EntryRepository.open(databasePath: testPath),
+        throwsA(isA<DatabaseException>()));
+    await _withSql(testPath, (db) async {
+      expect(await db.getVersion(), 12);
+      expect(await db.query('sqlite_master', orderBy: 'name'), before.schema);
+      expect(await _readPriorRows(db), before.rows);
+      expect(await db.query('entry_activities', orderBy: 'entry_id'), before.links);
+      expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+      await db.update('entries', {'focus': 0}, where: 'id = ?', whereArgs: [_trashId]);
+    });
+    await _openAndCloseRepository(testPath);
+  });
+
+  testWidgets('catalog edits preserve sparse values and persisted visibility', (_) async {
+    final date = DateTime(2020);
+    const core = {'mood': 0, 'energy': 1, 'anxiety': 2};
+    var repo = await EntryRepository.open(databasePath: testPath);
+    final withoutFocusId = await repo.create(Entry(date: date, ratings: core));
+    final withFocusId = await repo.create(Entry(date: date, ratings: {...core, 'focus': 0}));
+    final custom = await repo.scaleCatalog.create(const DiaryScaleDraft(
+      name: 'Synthetic scale', isRequired: true, color: 0xff4b7657,
+      marker: ScaleMarker.diamond, contribution: ScaleContribution.none,
+    ));
+    final second = await repo.scaleCatalog.create(const DiaryScaleDraft(
+      name: 'Synthetic scale', isRequired: false, color: 0xff4b7657,
+      marker: ScaleMarker.diamond, contribution: ScaleContribution.direct,
+    ));
+    expect(custom, isNot(second));
+    await repo.scaleCatalog.setEnabled('focus', false);
+    await repo.scaleCatalog.setSeriesVisible('focus', false);
+    await repo.scaleCatalog.setSeriesVisible(summaryScaleId, false);
+    final active = [custom, second, 'mood', 'energy', 'anxiety', 'aggression'];
+    await repo.scaleCatalog.reorder(active);
+    await expectLater(repo.create(Entry(date: date, ratings: core)),
+      throwsA(isA<EntryWriteRolledBack>()));
+    final withFocus = (await repo.readById(withFocusId))!;
+    await repo.update(withFocus, Entry(date: date, ratings: {...core, 'focus': 4}));
+    final withoutFocus = (await repo.readById(withoutFocusId))!;
+    await expectLater(repo.update(withoutFocus, Entry(date: date, ratings: {...core, 'focus': 4})),
+      throwsA(isA<EntryWriteRolledBack>()));
+    await repo.close();
+
+    repo = await EntryRepository.open(databasePath: testPath);
+    try {
+      final catalog = repo.scaleCatalog;
+      expect((await catalog.readAll()).where((scale) => scale.isEnabled).map((scale) => scale.id),
+          active);
+      expect(await catalog.readHiddenSeries(), {'focus', summaryScaleId});
+      final saved = (await repo.readById(withFocusId))!;
+      expect(saved.entry.ratings, {...core, 'focus': 4});
+      await repo.update(saved, Entry(date: date, ratings: core));
+      await catalog.setEnabled('focus', true);
+      expect(await catalog.readHiddenSeries(), {'focus', summaryScaleId});
+      expect((await repo.readById(withFocusId))!.entry.ratings, core);
+      for (final scale in await catalog.readAll()) {
+        await catalog.setEnabled(scale.id, false);
+      }
+      await expectLater(repo.create(Entry(date: date, ratings: const {}, eventMinuteOfDay: 0)),
+        throwsArgumentError);
+      final activityOnly = await repo.create(Entry(date: date, ratings: const {}), activityIds: {1});
+      final diary = (await repo.readById(activityOnly))!;
+      expect(diary.entry.ratings, isEmpty);
+      expect(diary.activities.single.id, 1);
+    } finally {
+      await repo.close();
+    }
+  });
 }
 
 Future<T> _withSql<T>(String dbPath, Future<T> Function(Database) run) async {
@@ -189,7 +302,7 @@ Future<void> _openAndCloseRepository(String dbPath) async {
 }
 
 Future<void> _expectStarterCatalog(Database db) async {
-  expect(await db.getVersion(), 12);
+  expect(await db.getVersion(), 13);
   expect(await db.query('activity_groups', orderBy: 'id'), [
     for (final (index, key) in _groupKeys.indexed)
       {'id': index + 1, 'name': null, 'name_key': key, 'position': index},
@@ -210,10 +323,13 @@ Future<Map<String, List<Map<String, Object?>>>> _readPriorRows(Database db) asyn
     table: await db.query(table, orderBy: 'rowid'),
 };
 
-Future<void> _createV11Fixture(String dbPath, DateTime deletedAt) async {
+Future<void> _createV11Fixture(String dbPath, DateTime deletedAt) =>
+    _createFixedFixture(dbPath, deletedAt, version: 11);
+
+Future<void> _createFixedFixture(String dbPath, DateTime deletedAt, {required int version}) async {
   final db = await openDatabase(
     dbPath,
-    version: 11,
+    version: version,
     singleInstance: false,
     onCreate: (db, _) async {
       for (final statement in _v11Schema) {
@@ -233,6 +349,7 @@ Future<void> _createV11Fixture(String dbPath, DateTime deletedAt) async {
         'id': _trashId, 'date': '2020-01-03',
         'mood': 5, 'note': 'synthetic imported trash', 'sleep_minutes': 433,
         'historical_created_at': '2020-01-03 evening',
+        'focus': 0,
         'historical_event_period': 'evening',
         'deleted_at': deletedAt.microsecondsSinceEpoch,
         'stable_id': '22222222-2222-4222-8222-222222222222',
@@ -260,6 +377,14 @@ Future<void> _createV11Fixture(String dbPath, DateTime deletedAt) async {
         'links': {},
       })));
       await db.insert('legacy_archive', {...identity, 'ciphertext': document});
+      if (version == 12) {
+        for (final statement in ActivitySchema.statements) {
+          await db.execute(statement);
+        }
+        await ActivitySchema.seedStarterCatalog(db);
+        await db.insert('entry_activities', {'entry_id': _activeId, 'activity_id': 1});
+        await db.insert('entry_activities', {'entry_id': _trashId, 'activity_id': 2});
+      }
     },
   );
   await db.close();

@@ -5,20 +5,17 @@ enum StateLabel { mixed, anxiety, uplift, low, neutral, steady }
 class Entry {
   Entry({
     required DateTime date,
-    required this.mood,
-    required this.energy,
-    required this.anxiety,
-    this.focus,
-    this.aggression,
+    required Map<String, int> ratings,
     this.sleepMinutes,
     this.note,
     this.stateLabel,
     this.eventMinuteOfDay,
     this.historicalEventPeriod,
-  }) : date = DateTime(date.year, date.month, date.day) {
-    for (final value in [mood, energy, anxiety, focus, aggression]) {
-      if (value != null && (value < 0 || value > 10)) {
-        throw ArgumentError.value(value, 'score', 'must be between 0 and 10');
+  }) : date = DateTime(date.year, date.month, date.day),
+       ratings = Map.unmodifiable(ratings) {
+    for (final value in this.ratings.values) {
+      if (value < 0 || value > 10) {
+        throw ArgumentError('Rating must be between 0 and 10');
       }
     }
     if (sleepMinutes != null && sleepMinutes! < 0) {
@@ -35,11 +32,7 @@ class Entry {
   }
 
   final DateTime date;
-  final int mood;
-  final int? energy;
-  final int? anxiety;
-  final int? focus;
-  final int? aggression;
+  final Map<String, int> ratings;
   final int? sleepMinutes;
   final String? note;
   final StateLabel? stateLabel;
@@ -48,9 +41,6 @@ class Entry {
   final String? historicalEventPeriod;
 
   void validateForCreation() {
-    if (energy == null || anxiety == null) {
-      throw ArgumentError('energy and anxiety are required for creation');
-    }
     if (sleepMinutes != null && sleepMinutes! > 1440) {
       throw ArgumentError.value(sleepMinutes, 'sleepMinutes', 'must not exceed 1440');
     }

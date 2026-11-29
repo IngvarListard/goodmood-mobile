@@ -122,4 +122,36 @@ void main() {
           .having((e) => e.code, 'code', 'date.entries.created_at')));
     }
   });
+  test('maps legacy diary fields to canonical scale identities', () {
+    final data = payload();
+    final full = entry(1, null)
+      ..['mood_score'] = 0
+      ..['energy'] = 0
+      ..['anxiety'] = 10
+      ..['focus'] = 7
+      ..['aggression'] = 0;
+    data['tables']['entries'].addAll([entry(2, null), full]);
+    final rows = parse(data).tables['entries']!;
+    // Отсутствующие поля остаются пропусками, а не нулями.
+    expect(rows[0].toEntry().ratings, {'mood': 5});
+    expect(rows[1].toEntry().ratings, {
+      'mood': 0, 'energy': 0, 'anxiety': 10, 'focus': 7, 'aggression': 0,
+    });
+    expect(rows[1].toEntry().stateLabel, isNull);
+    for (final mutation in <void Function(Map<String, dynamic>)>[
+      (m) => m..['mood_score'] = 11,
+      (m) => m..['aggression'] = -1,
+    ]) {
+      final mutated = entry(1, null);
+      final p = payload();
+      mutation(mutated);
+      p['tables']['entries'].add(mutated);
+      final code = p['tables']['entries'].single['mood_score'] == 11
+          ? 'field.entries.mood_score'
+          : 'field.entries.aggression';
+      expect(() => parse(p).tables['entries']!.single.toEntry(),
+          throwsA(isA<LegacyPayloadException>()
+              .having((e) => e.code, 'code', code)));
+    }
+  });
 }

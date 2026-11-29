@@ -4,7 +4,7 @@ import 'package:goodmood_mobile/entries/entry.dart';
 void main() {
   test('event time and historical period preserve only valid values', () {
     Entry make(int? minute, String? period) => Entry(
-      date: DateTime(2020), mood: 5, energy: 5, anxiety: 5,
+      date: DateTime(2020), ratings: const {'mood': 5, 'energy': 5, 'anxiety': 5},
       eventMinuteOfDay: minute, historicalEventPeriod: period,
     );
     expect(make(null, null).eventMinuteOfDay, isNull);
@@ -19,15 +19,12 @@ void main() {
   Entry entry({DateTime? date, int mood = 0, int? focus, int? sleepMinutes}) =>
       Entry(
         date: date ?? DateTime(2020),
-        mood: mood,
-        energy: 10,
-        anxiety: 5,
-        focus: focus,
+        ratings: {'mood': mood, 'energy': 10, 'anxiety': 5, 'focus': ?focus},
         sleepMinutes: sleepMinutes,
       );
 
   test('scores and sleep accept boundaries and reject out of range', () {
-    expect(entry(focus: 0, sleepMinutes: 0).focus, 0);
+    expect(entry(focus: 0, sleepMinutes: 0).ratings['focus'], 0);
     expect(entry(sleepMinutes: 1440).sleepMinutes, 1440);
     expect(() => entry(mood: -1), throwsArgumentError);
     expect(() => entry(focus: 11), throwsArgumentError);
@@ -37,11 +34,13 @@ void main() {
     expect(entry().sleepMinutes, isNull);
   });
 
-  test('historical missing core scores cannot be used for creation', () {
-    final historical = Entry(date: DateTime(2020), mood: 5, energy: null, anxiety: null);
-    expect(historical.energy, isNull);
-    expect(historical.anxiety, isNull);
-    expect(historical.validateForCreation, throwsArgumentError);
+  test('ratings distinguish zero from missing and cannot be mutated', () {
+    final readings = {'mood': 0};
+    final historical = Entry(date: DateTime(2020), ratings: readings);
+    readings['energy'] = 1;
+    expect(historical.ratings, {'mood': 0});
+    expect(() => historical.ratings['anxiety'] = 1, throwsUnsupportedError);
+    expect(historical.validateForCreation, returnsNormally);
   });
 
   test('future dates are rejected for creation, not for reading', () {

@@ -125,11 +125,9 @@ void main() {
     await repo.createInsight(draft);
     await repo.close();
     db = await openDatabase(databasePath);
-    expect(await db.getVersion(), 12);
+    expect(await db.getVersion(), 13);
     expect((await db.query('entries')).single, {
-      ...row,
-      'focus': null,
-      'aggression': null,
+      ...withoutFixedRatings(row),
       'sleep_minutes': null,
       'state_label': null,
       'historical_created_at': null,
@@ -195,9 +193,7 @@ void main() {
         original,
         Entry(
           date: original.entry.date,
-          mood: 4,
-          energy: 2,
-          anxiety: 3,
+          ratings: const {'mood': 4, 'energy': 2, 'anxiety': 3},
           note: original.entry.note,
           stateLabel: StateLabel.steady,
         ),
@@ -234,7 +230,7 @@ void main() {
       await repo.restoreInsight(newer.id);
       expect((await repo.readMatchingInsight(day))!.id, newer.id);
       final unlabelled = await repo.create(
-        Entry(date: day, mood: 1, energy: 2, anxiety: 3),
+        Entry(date: day, ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3}),
       );
       expect(await repo.readMatchingInsight(day), isNull);
       await repo.moveToTrash(unlabelled);
@@ -243,16 +239,14 @@ void main() {
         updated,
         Entry(
           date: original.entry.date,
-          mood: 4,
-          energy: 2,
-          anxiety: 3,
+          ratings: const {'mood': 4, 'energy': 2, 'anxiety': 3},
           note: original.entry.note,
         ),
       );
       expect((await repo.readById(42))!.entry.stateLabel, isNull);
       await repo.close();
       db = await openDatabase(databasePath);
-      expect(await db.getVersion(), 12);
+      expect(await db.getVersion(), 13);
       expect(
         (await db.query(
           'insights',
@@ -341,7 +335,7 @@ void main() {
       expect((await repo.readCurrentPeriod())!.label, StateLabel.low);
       await repo.close();
       db = await openDatabase(databasePath);
-      expect(await db.getVersion(), 12);
+      expect(await db.getVersion(), 13);
       expect(await db.query('insights', orderBy: 'id'), [
         {...active, 'period_label': null},
         {...trashed, 'period_label': null},
@@ -453,9 +447,7 @@ void main() {
       final entryId = await repo.create(
         Entry(
           date: day,
-          mood: 1,
-          energy: 2,
-          anxiety: 3,
+          ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3},
           stateLabel: StateLabel.anxiety,
         ),
       );
@@ -481,7 +473,7 @@ void main() {
       await repo.trashInsight(both.id);
       expect((await repo.readMatchingInsight(day))!.id, periodOnly.id);
       final unlabeled = await repo.create(
-        Entry(date: day, mood: 1, energy: 2, anxiety: 3),
+        Entry(date: day, ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3}),
       );
       await repo.restoreInsight(both.id);
       expect((await repo.readMatchingInsight(day))!.id, periodOnly.id);
@@ -576,10 +568,10 @@ void main() {
       now: () => now,
     );
     final entryId = await repo.create(
-      Entry(date: DateTime(2020), mood: 1, energy: 2, anxiety: 3),
+      Entry(date: DateTime(2020), ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3}),
     );
     final secondEntryId = await repo.create(
-      Entry(date: DateTime(2020), mood: 2, energy: 3, anxiety: 4),
+      Entry(date: DateTime(2020), ratings: const {'mood': 2, 'energy': 3, 'anxiety': 4}),
     );
     final linked = await repo.createInsight(
       InsightDraft(

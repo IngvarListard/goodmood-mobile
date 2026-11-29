@@ -97,7 +97,7 @@ void main() {
       icon: _walkIcon,
     );
     final entry = await repository.create(
-      Entry(date: DateTime(2020, 6, 10), mood: 1, energy: 2, anxiety: 3),
+      Entry(date: DateTime(2020, 6, 10), ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3}),
       activityIds: {activity},
     );
 

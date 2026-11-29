@@ -8,11 +8,7 @@ import 'package:sqflite/sqflite.dart';
 
 Entry _entry({DateTime? date, String note = 'synthetic note'}) => Entry(
   date: date ?? DateTime(2020, 1, 2),
-  mood: 1,
-  energy: 2,
-  anxiety: 3,
-  focus: 4,
-  aggression: 5,
+  ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3, 'focus': 4, 'aggression': 5},
   sleepMinutes: 456,
   note: note,
   stateLabel: StateLabel.steady,
@@ -113,8 +109,8 @@ void main() {
       WITH RECURSIVE counters(n) AS (
         SELECT 1 UNION ALL SELECT n + 1 FROM counters WHERE n < 1000
       )
-      INSERT INTO entries (date, created_at, mood, energy, anxiety)
-      SELECT '2020-01-02', n, 1, 2, 3 FROM counters
+      INSERT INTO entries (date, created_at)
+      SELECT '2020-01-02', n FROM counters
     ''');
     final page = await repository.readPage(before: DateTime(2020, 1, 3));
     expect(page, hasLength(1002));
