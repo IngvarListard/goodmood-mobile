@@ -1,58 +1,47 @@
+import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:flutter/foundation.dart' show listEquals;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../l10n/app_localizations.dart';
+import '../scales/diary_scale.dart';
+import '../scales/diary_scale_presentation.dart';
 import 'entry_repository.dart';
 import 'history_summary.dart';
 import 'state_period.dart';
 import 'periods_screen.dart';
 
-String _axisName(AppLocalizations l, SummaryAxis axis) => switch (axis) {
-  SummaryAxis.mood => l.mood,
-  SummaryAxis.energy => l.energy,
-  SummaryAxis.anxiety => l.anxiety,
-  SummaryAxis.focus => l.focus,
-  SummaryAxis.aggression => l.aggression,
-};
+typedef _Series = ({
+  String id,
+  String name,
+  Color ink,
+  ScaleMarker marker,
+  bool enabled,
+});
 
-Color _axisColor(BuildContext context, SummaryAxis axis) {
-  final dark = Theme.of(context).brightness == Brightness.dark;
-  return (dark
-      ? const [
-          Color(0xffb5d59a),
-          Color(0xffffba80),
-          Color(0xff80d4c5),
-          Color(0xffd3b0ff),
-          Color(0xffffa9a9),
-        ]
-      : const [
-          Color(0xff154d20),
-          Color(0xffa9510e),
-          Color(0xff0a746a),
-          Color(0xff7239a1),
-          Color(0xffa83138),
-        ])[axis.index];
+Color _seriesInk(Color chosen, ColorScheme colors) {
+  final surface = colors.surface.computeLuminance();
+  var ink = chosen;
+  for (var i = 0; i < 8; i++) {
+    final luminance = ink.computeLuminance();
+    final contrast = (math.max(luminance, surface) + .05) /
+        (math.min(luminance, surface) + .05);
+    if (contrast >= 3) break;
+    ink = Color.lerp(ink, colors.onSurface, .22)!;
+  }
+  return ink;
 }
 
-Color _axisWash(ThemeData theme, SummaryAxis axis, Color ink) =>
-    theme.brightness == Brightness.dark
-    ? Color.alphaBlend(ink.withValues(alpha: .18), theme.colorScheme.surface)
-    : const [
-        Color(0xffe3e7d2),
-        Color(0xfffbe1ce),
-        Color(0xffdce8df),
-        Color(0xffe9dff4),
-        Color(0xfff2dfda),
-      ][axis.index];
-
-String _number(double value) {
-  final text = value.toString();
-  return text.endsWith('.0') ? text.substring(0, text.length - 2) : text;
-}
+_Series _overallSeries(AppLocalizations l, ColorScheme colors) => (
+  id: summaryScaleId,
+  name: l.summaryOverall,
+  ink: _seriesInk(const Color(0xff315c39), colors),
+  marker: ScaleMarker.circle,
+  enabled: true,
+);
 
 class SummaryPreview extends StatelessWidget {
   const SummaryPreview({
@@ -137,9 +126,7 @@ class SummaryPreview extends StatelessWidget {
                           ),
                         ),
                         if (snapshot.hasData &&
-                            snapshot.data!.days.any(
-                              (day) => day.values.containsKey(SummaryAxis.mood),
-                            ))
+                            snapshot.data!.average(summaryScaleId) != null)
                           Padding(
                             padding: const EdgeInsets.fromLTRB(9, 8, 9, 4),
                             child: SizedBox(
@@ -148,12 +135,7 @@ class SummaryPreview extends StatelessWidget {
                               child: CustomPaint(
                                 painter: _ChartPainter(
                                   snapshot.data!,
-                                  {
-                                    SummaryAxis.mood: _axisColor(
-                                      context,
-                                      SummaryAxis.mood,
-                                    ),
-                                  },
+                                  [_overallSeries(l, colors)],
                                   surface: colors.surface,
                                   inset: 12,
                                 ),
@@ -200,8 +182,10 @@ class SummaryScreen extends StatefulWidget {
 
 class _SummaryScreenState extends State<SummaryScreen> {
   int window = 7;
-  final selected = SummaryAxis.values.toSet();
-  late Future<HistorySummary> summary;
+  late Future<(HistorySummary, Set<String>)> summary;
+  Set<String>? updatedHidden;
+  ({String id, bool visible})? failedChange;
+  bool savingVisibility = false;
   Future<List<StatePeriod>>? periods;
 
   void _loadPeriods() {
@@ -216,7 +200,43 @@ class _SummaryScreenState extends State<SummaryScreen> {
   }
 
   void _load() {
-    summary = widget.store.readSummary(days: window, through: DateTime.now());
+    updatedHidden = null;
+    final next = (
+      widget.store.readSummary(days: window, through: DateTime.now()),
+      widget.store.scaleCatalog.readHiddenSeries(),
+    ).wait;
+    // FutureBuilder подключается к Future только при следующей сборке;
+    // до этого момента ошибка чтения не должна уходить в зону.
+    next.ignore();
+    summary = next;
+  }
+
+  Future<void> _setVisible(String id, bool visible, Set<String> hidden) async {
+    if (savingVisibility) return;
+    setState(() {
+      savingVisibility = true;
+      failedChange = null;
+    });
+    try {
+      await widget.store.scaleCatalog.setSeriesVisible(id, visible);
+      if (!mounted) return;
+      final next = {...hidden};
+      if (visible) {
+        next.remove(id);
+      } else {
+        next.add(id);
+      }
+      setState(() {
+        updatedHidden = next;
+        savingVisibility = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        savingVisibility = false;
+        failedChange = (id: id, visible: visible);
+      });
+    }
   }
 
   @override
@@ -255,76 +275,94 @@ class _SummaryScreenState extends State<SummaryScreen> {
                 icon: const Icon(Icons.date_range),
                 label: Text(l.periods),
               ),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final axis in SummaryAxis.values)
-                  _AxisChip(
-                    axis: axis,
-                    selected: selected.contains(axis),
-                    onChanged: (value) => setState(() {
-                      if (value) {
-                        selected.add(axis);
-                      } else {
-                        selected.remove(axis);
-                      }
-                    }),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            FutureBuilder<HistorySummary>(
+            FutureBuilder<(HistorySummary, Set<String>)>(
               future: summary,
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
-                  return Column(
-                    children: [
-                      Text(l.summaryError),
-                      TextButton(
-                        onPressed: () => setState(_load),
-                        child: Text(l.retry),
-                      ),
-                    ],
+                  return _SummaryError(
+                    message: l.summaryError,
+                    retry: () => setState(_load),
                   );
                 }
-                if (!snapshot.hasData) {
+                if (snapshot.connectionState != ConnectionState.done) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                if (selected.isEmpty && widget.periodStore == null) {
-                  return Text(l.summarySelect);
-                }
-                final data = snapshot.data!;
-                final axes = SummaryAxis.values
-                    .where(selected.contains)
-                    .toList();
-                final hasScores = data.days.any(
-                  (day) => axes.any(day.values.containsKey),
-                );
-                if (!hasScores && widget.periodStore == null) {
-                  return Text(
-                    selected.isEmpty ? l.summarySelect : l.summaryEmpty,
-                  );
-                }
-                final month = DateFormat('LLLL', l.localeName);
-                final first = month.format(data.days.first.date);
-                final last = month.format(data.days.last.date);
+                final (data, storedHidden) = snapshot.requireData;
+                final hidden = updatedHidden ?? storedHidden;
+                final availableIds = {
+                  for (final day in data.days) ...day.values.keys,
+                };
+                final available = <_Series>[
+                  if (availableIds.contains(summaryScaleId))
+                    _overallSeries(l, colors),
+                  for (final scale in data.scales)
+                    if (availableIds.contains(scale.id))
+                      (
+                        id: scale.id,
+                        name: diaryScaleName(l, scale),
+                        ink: _seriesInk(Color(scale.color), colors),
+                        marker: scale.marker,
+                        enabled: scale.isEnabled,
+                      ),
+                ];
+                final series = [
+                  for (final item in available)
+                    if (!hidden.contains(item.id)) item,
+                ];
+                final showOverall =
+                    series.isNotEmpty && series.first.id == summaryScaleId;
+                final number = NumberFormat('0.##', l.localeName);
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _Chart(data: data, axes: axes),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final item in available)
+                          _SeriesChip(
+                            key: ValueKey('summary-series-${item.id}'),
+                            series: item,
+                            selected: !hidden.contains(item.id),
+                            onChanged: savingVisibility
+                                ? null
+                                : (value) => unawaited(
+                                    _setVisible(item.id, value, hidden),
+                                  ),
+                          ),
+                      ],
+                    ),
+                    if (failedChange case final change?)
+                      _SummaryError(
+                        message: l.summaryVisibilityError,
+                        retry: () => unawaited(
+                          _setVisible(change.id, change.visible, hidden),
+                        ),
+                      ),
+                    if (showOverall) ...[
+                      Text(
+                        l.summaryOverall,
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      _Chart(data: data, series: [series.first]),
+                    ],
+                    if (series.length > (showOverall ? 1 : 0)) ...[
+                      Text(
+                        l.scaleCatalogTitle,
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      _Chart(
+                        data: data,
+                        series: showOverall ? series.sublist(1) : series,
+                      ),
+                    ],
                     if (widget.periodStore != null)
                       FutureBuilder<List<StatePeriod>>(
                         future: periods,
                         builder: (context, periodSnapshot) {
                           if (periodSnapshot.hasError) {
-                            return Column(
-                              children: [
-                                Text(l.periodsReadError),
-                                TextButton(
-                                  onPressed: () => setState(_loadPeriods),
-                                  child: Text(l.retry),
-                                ),
-                              ],
+                            return _SummaryError(
+                              message: l.periodsReadError,
+                              retry: () => setState(_loadPeriods),
                             );
                           }
                           if (!periodSnapshot.hasData) {
@@ -338,67 +376,70 @@ class _SummaryScreenState extends State<SummaryScreen> {
                           );
                         },
                       ),
-                    if (!hasScores)
-                      Text(selected.isEmpty ? l.summarySelect : l.summaryEmpty),
-                    const SizedBox(height: 14),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: colors.primaryContainer,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
+                    if (series.isEmpty)
+                      Text(available.isEmpty ? l.summaryEmpty : l.summarySelect)
+                    else ...[
+                      const SizedBox(height: 14),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: colors.primaryContainer,
+                          borderRadius: BorderRadius.circular(8),
                         ),
-                        child: Text(
-                          '${l.summaryDays} · ${first == last ? last : '$first – $last'}',
-                          style: TextStyle(
-                            color: colors.onPrimaryContainer,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
                           ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    _DayTable(data: data, axes: axes),
-                    if (data.days.any(
-                      (day) =>
-                          axes.any((axis) => !day.values.containsKey(axis)),
-                    )) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        '— ${l.summaryNoData.toLowerCase()}',
-                        style: TextStyle(
-                          color: colors.onSurfaceVariant,
-                          fontSize: 10,
-                          fontStyle: FontStyle.italic,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 10),
-                    Text(
-                      l.summaryAverage,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 2,
-                      children: [
-                        for (final axis in axes)
-                          Text(
-                            '${_axisName(l, axis)}: ${_averageText(data.average(axis), l)}',
+                          child: Text(
+                            _daysHeading(data, l),
                             style: TextStyle(
-                              color: colors.onSurfaceVariant,
-                              fontSize: 10,
+                              color: colors.onPrimaryContainer,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      _DayTable(data: data, series: series),
+                      if (data.days.any(
+                        (day) => series.any(
+                          (item) => !day.values.containsKey(item.id),
+                        ),
+                      )) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          '— ${l.summaryNoData.toLowerCase()}',
+                          style: TextStyle(
+                            color: colors.onSurfaceVariant,
+                            fontSize: 10,
+                            fontStyle: FontStyle.italic,
+                          ),
+                        ),
                       ],
-                    ),
+                      const SizedBox(height: 10),
+                      Text(
+                        l.summaryAverage,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 2,
+                        children: [
+                          for (final item in series)
+                            Text(
+                              '${item.name}: ${number.format(data.average(item.id)!)}',
+                              style: TextStyle(
+                                color: colors.onSurfaceVariant,
+                                fontSize: 10,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
                   ],
                 );
               },
@@ -410,8 +451,30 @@ class _SummaryScreenState extends State<SummaryScreen> {
   }
 }
 
-String _averageText(double? average, AppLocalizations l) =>
-    average == null ? l.summaryNoData : _number(average);
+String _daysHeading(HistorySummary data, AppLocalizations l) {
+  final month = DateFormat('LLLL', l.localeName);
+  final first = month.format(data.days.first.date);
+  final last = month.format(data.days.last.date);
+  return '${l.summaryDays} · ${first == last ? last : '$first – $last'}';
+}
+
+class _SummaryError extends StatelessWidget {
+  const _SummaryError({required this.message, required this.retry});
+
+  final String message;
+  final VoidCallback retry;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Text(message),
+      TextButton(
+        onPressed: retry,
+        child: Text(AppLocalizations.of(context)!.retry),
+      ),
+    ],
+  );
+}
 
 class _PeriodBar extends StatelessWidget {
   const _PeriodBar({required this.window, required this.onChanged});
@@ -505,27 +568,28 @@ class _PeriodBar extends StatelessWidget {
   }
 }
 
-class _AxisChip extends StatelessWidget {
-  const _AxisChip({
-    required this.axis,
+class _SeriesChip extends StatelessWidget {
+  const _SeriesChip({
+    super.key,
+    required this.series,
     required this.selected,
     required this.onChanged,
   });
 
-  final SummaryAxis axis;
+  final _Series series;
   final bool selected;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final name = _axisName(l, axis);
-    final ink = _axisColor(context, axis);
-    final wash = _axisWash(theme, axis, ink);
-    final chip = FilterChip(
-      label: Text(name),
+    final colors = Theme.of(context).colorScheme;
+    final ink = series.ink;
+    return FilterChip(
+      label: Text(
+        series.enabled
+            ? series.name
+            : AppLocalizations.of(context)!.entryDisabledScale(series.name),
+      ),
       labelStyle: TextStyle(
         color: selected
             ? Color.lerp(ink, colors.onSurface, .68)
@@ -534,47 +598,25 @@ class _AxisChip extends StatelessWidget {
         fontWeight: FontWeight.w600,
         letterSpacing: 0,
       ),
-      avatar: CustomPaint(painter: _MarkerPainter(axis, ink)),
-      avatarBoxConstraints: const BoxConstraints.tightFor(
-        width: 11,
-        height: 11,
+      avatar: DiaryScaleMarker(
+        marker: series.marker,
+        color: ink.toARGB32(),
+        size: 14,
       ),
       selected: selected,
-      selectedColor: wash,
+      selectedColor: Color.alphaBlend(ink.withValues(alpha: .15), colors.surface),
       backgroundColor: colors.surface,
       side: selected
-          ? BorderSide.none
+          ? BorderSide(color: ink, width: 1.5)
           : BorderSide(color: colors.outlineVariant),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.all(Radius.circular(8)),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 10),
       labelPadding: const EdgeInsetsDirectional.only(start: 7),
-      visualDensity: const VisualDensity(vertical: -4),
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
       showCheckmark: false,
       onSelected: onChanged,
-    );
-    void toggle() => onChanged(!selected);
-    // Область нажатия остаётся 48 dp, даже если плашка меньше.
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: name,
-      onTap: toggle,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        excludeFromSemantics: true,
-        onTap: toggle,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          child: Center(
-            widthFactor: 1,
-            heightFactor: 1,
-            child: ExcludeSemantics(child: chip),
-          ),
-        ),
-      ),
     );
   }
 }
@@ -583,9 +625,9 @@ double _plotX(double width, double inset, int i, int length) =>
     length == 1 ? width / 2 : inset + i * (width - 2 * inset) / (length - 1);
 
 class _Chart extends StatelessWidget {
-  const _Chart({required this.data, required this.axes});
+  const _Chart({required this.data, required this.series});
   final HistorySummary data;
-  final List<SummaryAxis> axes;
+  final List<_Series> series;
 
   @override
   Widget build(BuildContext context) {
@@ -626,17 +668,18 @@ class _Chart extends StatelessWidget {
               Expanded(
                 child: Padding(
                   padding: EdgeInsets.symmetric(vertical: labelHeight / 2),
-                  child: CustomPaint(
-                    size: Size.infinite,
-                    painter: _ChartPainter(
-                      data,
-                      {
-                        for (final axis in axes)
-                          axis: _axisColor(context, axis),
-                      },
-                      surface: colors.surface,
-                      grid: colors.outlineVariant,
-                      inset: inset,
+                  child: Semantics(
+                    image: true,
+                    label: series.map((item) => item.name).join(', '),
+                    child: CustomPaint(
+                      size: Size.infinite,
+                      painter: _ChartPainter(
+                        data,
+                        series,
+                        surface: colors.surface,
+                        grid: colors.outlineVariant,
+                        inset: inset,
+                      ),
                     ),
                   ),
                 ),
@@ -688,13 +731,13 @@ class _Chart extends StatelessWidget {
 class _ChartPainter extends CustomPainter {
   _ChartPainter(
     this.data,
-    this.colors, {
+    this.series, {
     required this.surface,
     required this.inset,
     this.grid,
   });
   final HistorySummary data;
-  final Map<SummaryAxis, Color> colors;
+  final List<_Series> series;
   final Color surface;
   final double inset;
   final Color? grid;
@@ -723,13 +766,16 @@ class _ChartPainter extends CustomPainter {
     final paint = Paint()
       ..strokeWidth = grid == null ? 1.6 : 1.45
       ..style = PaintingStyle.stroke;
-    for (final MapEntry(key: axis, value: color) in colors.entries) {
-      final points = <Offset>[];
-      paint.color = color;
+    final radius = grid == null ? 2.35 : 2.6;
+    for (final item in series) {
+      paint.color = item.ink;
       Offset? previous;
       for (var i = 0; i < data.days.length; i++) {
-        final value = data.days[i].values[axis];
+        final value = data.days[i].values[item.id];
         if (value == null) {
+          if (previous case final markerPoint?) {
+            _drawMarker(canvas, markerPoint, item.marker, paint, radius, fill);
+          }
           previous = null;
           continue;
         }
@@ -737,19 +783,14 @@ class _ChartPainter extends CustomPainter {
           _plotX(size.width, inset, i, data.days.length),
           size.height * (1 - value / 10),
         );
-        if (previous != null) canvas.drawLine(previous, point, paint);
-        points.add(point);
+        if (previous case final markerPoint?) {
+          canvas.drawLine(markerPoint, point, paint);
+          _drawMarker(canvas, markerPoint, item.marker, paint, radius, fill);
+        }
         previous = point;
       }
-      for (final point in points) {
-        _drawMarker(
-          canvas,
-          point,
-          axis,
-          paint,
-          grid == null ? 2.35 : 2.6,
-          fill,
-        );
+      if (previous case final markerPoint?) {
+        _drawMarker(canvas, markerPoint, item.marker, paint, radius, fill);
       }
     }
   }
@@ -760,36 +801,32 @@ class _ChartPainter extends CustomPainter {
       oldDelegate.inset != inset ||
       oldDelegate.grid != grid ||
       oldDelegate.surface != surface ||
-      !mapEquals(oldDelegate.colors, colors);
+      !listEquals(oldDelegate.series, series);
 }
 
 void _drawMarker(
   Canvas canvas,
   Offset p,
-  SummaryAxis axis,
+  ScaleMarker marker,
   Paint paint,
   double r, [
   Paint? fill,
 ]) {
-  switch (axis) {
-    case SummaryAxis.mood:
+  switch (marker) {
+    case ScaleMarker.circle:
       if (fill != null) canvas.drawCircle(p, r, fill);
       canvas.drawCircle(p, r, paint);
-    case SummaryAxis.energy:
+    case ScaleMarker.square:
       final rect = Rect.fromCenter(center: p, width: r * 2, height: r * 2);
       if (fill != null) canvas.drawRect(rect, fill);
       canvas.drawRect(rect, paint);
-    case SummaryAxis.aggression:
-      if (fill != null) canvas.drawCircle(p, r + .5, fill);
-      canvas.drawLine(p + Offset(-r, 0), p + Offset(r, 0), paint);
-      canvas.drawLine(p + Offset(0, -r), p + Offset(0, r), paint);
-    case SummaryAxis.anxiety:
-    case SummaryAxis.focus:
-      final bottom = axis == SummaryAxis.anxiety ? r : 0.0;
+    case ScaleMarker.triangle:
+    case ScaleMarker.diamond:
+      final bottom = marker == ScaleMarker.triangle ? r : 0.0;
       final path = Path()
         ..moveTo(p.dx, p.dy - r)
         ..lineTo(p.dx + r, p.dy + bottom);
-      if (axis == SummaryAxis.focus) path.lineTo(p.dx, p.dy + r);
+      if (marker == ScaleMarker.diamond) path.lineTo(p.dx, p.dy + r);
       path.lineTo(p.dx - r, p.dy + bottom);
       path.close();
       if (fill != null) canvas.drawPath(path, fill);
@@ -797,34 +834,10 @@ void _drawMarker(
   }
 }
 
-class _MarkerPainter extends CustomPainter {
-  _MarkerPainter(this.axis, this.color);
-  final SummaryAxis axis;
-  final Color color;
-  @override
-  void paint(Canvas canvas, Size size) => _drawMarker(
-    canvas,
-    size.center(Offset.zero),
-    axis,
-    Paint()
-      ..color = color
-      ..strokeWidth = 1.45
-      ..style = PaintingStyle.stroke,
-    3.4,
-  );
-  @override
-  bool shouldRepaint(covariant _MarkerPainter oldDelegate) =>
-      oldDelegate.axis != axis || oldDelegate.color != color;
-}
-
-String _axisHeading(SummaryAxis axis, bool russian) => (russian
-    ? const ['Настр.', 'Энерг.', 'Трев.', 'Фокус', 'Агрес.']
-    : const ['Mood', 'Eng.', 'Anx.', 'Foc.', 'Agg.'])[axis.index];
-
 class _DayTable extends StatelessWidget {
-  const _DayTable({required this.data, required this.axes});
+  const _DayTable({required this.data, required this.series});
   final HistorySummary data;
-  final List<SummaryAxis> axes;
+  final List<_Series> series;
 
   @override
   Widget build(BuildContext context) {
@@ -838,15 +851,19 @@ class _DayTable extends StatelessWidget {
         days.length <= 7 || days.first.date.month == days.last.date.month;
     final headings = [
       russian ? 'День' : l.date,
-      for (final axis in axes) _axisHeading(axis, russian),
+      for (final item in series) item.name,
     ];
-    final names = [l.date, for (final axis in axes) _axisName(l, axis)];
+    final names = [l.date, for (final item in series) item.name];
+    final number = NumberFormat('0.##', l.localeName);
     final columns = [
       compactDates ? [for (final day in days) '${day.date.day}'] : fullDates,
-      for (final axis in axes)
+      for (final item in series)
         [
           for (final day in days)
-            if (day.values[axis] case final value?) _number(value) else '—',
+            if (day.values[item.id] case final value?)
+              number.format(value)
+            else
+              '—',
         ],
     ];
     final colors = Theme.of(context).colorScheme;
@@ -921,7 +938,7 @@ class _DayTable extends StatelessWidget {
               columns[i][row],
               i == 0
                   ? fullDates[row]
-                  : '${fullDates[row]}, ${names[i]}: ${days[row].values.containsKey(axes[i - 1]) ? columns[i][row] : l.summaryNoData}',
+                  : '${fullDates[row]}, ${names[i]}: ${days[row].values.containsKey(series[i - 1].id) ? columns[i][row] : l.summaryNoData}',
               i,
               row,
             ),
@@ -935,7 +952,7 @@ class _DayTable extends StatelessWidget {
           final available = constraints.maxWidth;
           final total = widths.fold(0.0, (sum, width) => sum + width);
           if (total <= available) {
-            final extra = (available - total) / axes.length;
+            final extra = (available - total) / series.length;
             return Row(
               children: [
                 column(0, widths[0]),
