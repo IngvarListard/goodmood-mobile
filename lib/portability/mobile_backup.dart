@@ -5,6 +5,8 @@ import '../activities/activity.dart';
 import '../activities/activity_schema.dart';
 import '../entries/entry.dart';
 import '../insights/insight_repository.dart';
+import '../scales/diary_scale.dart';
+import '../scales/diary_scale_schema.dart';
 import 'legacy_payload.dart';
 
 class MobileBackupException implements Exception {
@@ -48,11 +50,13 @@ class MobileBackup {
     _validate();
   }
 
-  static const formatVersion = 3;
-  static const schemaVersion = ActivitySchema.version;
+  static const formatVersion = 4;
+  static const schemaVersion = DiaryScaleSchema.version;
   static const maxPlaintextSize = 32 * 1024 * 1024 - (8 + 1 + 32);
+  // The fixed columns are part of the v1–v3 wire format, not the current catalog.
+  static const _fixedScaleIds = ['mood', 'energy', 'anxiety', 'focus', 'aggression'];
   static const _baseTableColumns = <String, List<String>>{
-    'entries': ['id', 'date', 'created_at', 'mood', 'energy', 'anxiety', 'focus', 'aggression', 'sleep_minutes', 'note', 'deleted_at', 'state_label', 'historical_created_at', 'stable_id', 'event_minute_of_day', 'historical_event_period'],
+    'entries': ['id', 'date', 'created_at', 'sleep_minutes', 'note', 'deleted_at', 'state_label', 'historical_created_at', 'stable_id', 'event_minute_of_day', 'historical_event_period'],
     'entry_tombstones': ['id', 'stable_id'],
     'insights': ['id', 'context', 'category', 'advice', 'identity', 'entry_id', 'created_at', 'updated_at', 'deleted_at', 'state_label', 'period_label'],
     'state_periods': ['id', 'start_date', 'end_date', 'state_label'],
@@ -60,7 +64,7 @@ class MobileBackup {
     'reminder_settings': ['slot', 'minute', 'enabled'],
     'legacy_provenance': ['source_id', 'owner_id', 'entity_table', 'entity_key', 'local_id', 'related_entry_key', 'group_key'],
   };
-  static const tableColumns = <String, List<String>>{
+  static const _activityTableColumns = <String, List<String>>{
     ..._baseTableColumns,
     'activity_groups': ['id', 'name', 'name_key', 'position'],
     'activities': [
@@ -69,8 +73,14 @@ class MobileBackup {
     ],
     'entry_activities': ['entry_id', 'activity_id'],
   };
+  static const tableColumns = <String, List<String>>{
+    ..._activityTableColumns,
+    'diary_scales': ['id', 'name', 'is_required', 'color', 'marker', 'contribution', 'is_enabled', 'position'],
+    'entry_ratings': ['entry_id', 'scale_id', 'value'],
+    'hidden_series': ['scale_id'],
+  };
   static const _integerColumns = <String, Set<String>>{
-    'entries': {'id', 'created_at', 'mood', 'energy', 'anxiety', 'focus', 'aggression', 'sleep_minutes', 'deleted_at', 'event_minute_of_day'},
+    'entries': {'id', 'created_at', 'sleep_minutes', 'deleted_at', 'event_minute_of_day'},
     'entry_tombstones': {'id'},
     'insights': {'id', 'entry_id', 'created_at', 'updated_at', 'deleted_at'},
     'state_periods': {'id'},
@@ -80,9 +90,12 @@ class MobileBackup {
     'activity_groups': {'id', 'position'},
     'activities': {'id', 'group_id', 'position', 'archived'},
     'entry_activities': {'entry_id', 'activity_id'},
+    'diary_scales': {'is_required', 'color', 'is_enabled', 'position'},
+    'entry_ratings': {'entry_id', 'value'},
+    'hidden_series': {},
   };
   static const _requiredColumns = <String, Set<String>>{
-    'entries': {'id', 'date', 'mood', 'stable_id'},
+    'entries': {'id', 'date', 'stable_id'},
     'entry_tombstones': {'id', 'stable_id'},
     'insights': {'id', 'context', 'category', 'advice', 'created_at', 'updated_at'},
     'state_periods': {'id', 'start_date', 'state_label'},
@@ -92,6 +105,9 @@ class MobileBackup {
     'activity_groups': {'id', 'position'},
     'activities': {'id', 'group_id', 'icon_kind', 'icon_value', 'position', 'archived'},
     'entry_activities': {'entry_id', 'activity_id'},
+    'diary_scales': {'id', 'is_required', 'color', 'marker', 'contribution', 'is_enabled', 'position'},
+    'entry_ratings': {'entry_id', 'scale_id', 'value'},
+    'hidden_series': {'scale_id'},
   };
 
   final Map<String, List<Map<String, Object?>>> tables;
@@ -124,22 +140,28 @@ class MobileBackup {
       final root = jsonDecode(text);
       if (root is! Map<String, dynamic> ||
           root.length != 4 ||
-          !const {
-            (1, 10), (2, 11), (formatVersion, schemaVersion),
-          }.contains((root['version'], root['schemaVersion'])) ||
           root['version'] is! int || root['schemaVersion'] is! int ||
           root['tables'] is! Map<String, dynamic> ||
           root['archive'] is! List) {
         throw const MobileBackupException('invalid');
       }
+      if (!const {(1, 10), (2, 11), (3, 12), (formatVersion, schemaVersion)}
+          .contains((root['version'], root['schemaVersion']))) {
+        throw const MobileBackupException('version');
+      }
       final version = root['version'] as int;
-      final columns = version == formatVersion ? tableColumns : _baseTableColumns;
+      final columns = switch (version) {
+        1 || 2 => _baseTableColumns,
+        3 => _activityTableColumns,
+        _ => tableColumns,
+      };
       final rawTables = root['tables'] as Map<String, dynamic>;
       if (rawTables.length != columns.length ||
           !columns.keys.every(rawTables.containsKey)) {
         throw const MobileBackupException('invalid');
       }
       final tables = <String, List<Map<String, Object?>>>{};
+      final legacyRatings = <Map<String, Object?>>[];
       for (final name in columns.keys) {
         final rows = rawTables[name];
         if (rows is! List) throw const MobileBackupException('invalid');
@@ -148,21 +170,40 @@ class MobileBackup {
             throw const MobileBackupException('invalid');
           }
           final result = Map<String, Object?>.from(row);
-          if (version == 1 && name == 'entries') {
-            if (result.containsKey('event_minute_of_day') ||
-                result.containsKey('historical_event_period')) {
-              throw const MobileBackupException('invalid');
+          if (version < formatVersion && name == 'entries') {
+            for (final id in _fixedScaleIds) {
+              if (!result.containsKey(id)) {
+                throw const MobileBackupException('invalid');
+              }
+              final value = result.remove(id);
+              if (value == null && id != 'mood') continue;
+              if (value is! int || value < 0 || value > 10) {
+                throw const MobileBackupException('invalid');
+              }
+              legacyRatings.add({'entry_id': result['id'], 'scale_id': id, 'value': value});
             }
-            result['event_minute_of_day'] = null;
-            result['historical_event_period'] = null;
+            if (version == 1) {
+              if (result.containsKey('event_minute_of_day') ||
+                  result.containsKey('historical_event_period')) {
+                throw const MobileBackupException('invalid');
+              }
+              result['event_minute_of_day'] = null;
+              result['historical_event_period'] = null;
+            }
           }
           return result;
         }).toList();
       }
-      if (version < formatVersion) {
+      if (version < 3) {
         tables['activity_groups'] = ActivitySchema.starterGroupRows;
         tables['activities'] = ActivitySchema.starterActivityRows;
         tables['entry_activities'] = [];
+      }
+      if (version < formatVersion) {
+        tables['diary_scales'] = DiaryScaleSchema.starterRows
+            .map((row) => Map<String, Object?>.of(row)).toList();
+        tables['entry_ratings'] = legacyRatings;
+        tables['hidden_series'] = [];
       }
       final archive = (root['archive'] as List).map((item) {
         if (item is! Map<String, dynamic> ||
@@ -233,6 +274,8 @@ class MobileBackup {
             row['source_id'], row['owner_id'], row['entity_table'], row['entity_key'],
           ),
           'reminder_settings' => row['slot'],
+          'entry_ratings' => (row['entry_id'], row['scale_id']),
+          'hidden_series' => row['scale_id'],
           'entry_activities' => (row['entry_id'], row['activity_id']),
           _ => row['id'],
         };
@@ -258,14 +301,8 @@ class MobileBackup {
         throw const MobileBackupException('invalid');
       }
       entriesById[row['id'] as int] = row;
-      if (row['id'] as int < 1 || row['mood'] as int < 0 || row['mood'] as int > 10) {
+      if (row['id'] as int < 1) {
         throw const MobileBackupException('invalid');
-      }
-      for (final axis in ['energy', 'anxiety', 'focus', 'aggression']) {
-        final value = row[axis] as int?;
-        if (value != null && (value < 0 || value > 10)) {
-          throw const MobileBackupException('invalid');
-        }
       }
       final eventMinute = row['event_minute_of_day'] as int?;
       final eventPeriod = row['historical_event_period'] as String?;
@@ -280,6 +317,7 @@ class MobileBackup {
       }
     }
     _validateActivityCatalog(entriesById);
+    _validateDiaryScales(entriesById);
     final tombstoneIds = <Object?>{};
     for (final row in tables['entry_tombstones']!) {
       if ((row['id'] as int) < 1 || !uuid.hasMatch(row['stable_id'] as String) ||
@@ -484,6 +522,29 @@ class MobileBackup {
       // Trashed entries still have a row; a tombstone alone cannot be linked.
       if (!entriesById.containsKey(row['entry_id']) ||
           !activityIds.contains(row['activity_id'])) {
+        throw const MobileBackupException('invalid');
+      }
+    }
+  }
+
+  void _validateDiaryScales(Map<int, Map<String, Object?>> entriesById) {
+    final scaleIds = <String>{};
+    for (final row in tables['diary_scales']!) {
+      if (!DiaryScaleSchema.isValidDefinitionRow(row)) {
+        throw const MobileBackupException('invalid');
+      }
+      scaleIds.add(row['id'] as String);
+    }
+    for (final row in tables['entry_ratings']!) {
+      final value = row['value'] as int;
+      if (!entriesById.containsKey(row['entry_id']) ||
+          !scaleIds.contains(row['scale_id']) || value < 0 || value > 10) {
+        throw const MobileBackupException('invalid');
+      }
+    }
+    for (final row in tables['hidden_series']!) {
+      final id = row['scale_id'];
+      if (id != summaryScaleId && !scaleIds.contains(id)) {
         throw const MobileBackupException('invalid');
       }
     }

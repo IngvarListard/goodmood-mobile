@@ -10,6 +10,8 @@ import '../entries/entry.dart';
 import '../entries/entry_repository.dart';
 import '../entries/state_label_field.dart';
 import '../l10n/app_localizations.dart';
+import '../scales/diary_scale.dart';
+import '../scales/diary_scale_presentation.dart';
 import 'legacy_payload.dart';
 import 'mobile_backup_screen.dart';
 
@@ -55,7 +57,7 @@ class _PortabilityScreenState extends State<PortabilityScreen> with WidgetsBindi
   Map<String, dynamic>? detail;
   LegacyArchiveItem? detailItem;
   String? linkState;
-  SavedEntry? linkedEntry;
+  ({SavedEntry saved, List<DiaryScale> scales})? linkedEntry;
   bool showEntry = false;
   List<String>? scheduleSlots;
   final recordedSlots = <String>{};
@@ -173,15 +175,7 @@ class _PortabilityScreenState extends State<PortabilityScreen> with WidgetsBindi
             sealed = await _crypt('sealArchive', Uint8List.fromList(utf8.encode(jsonEncode({'version': 1, 'hash': hash, 'values': values, 'links': links}))), id,
               allowCreate: existing.isEmpty);
           }
-          Entry? entry;
-          if (table.key == 'entries') {
-            final rawLabel = v['state_label'];
-            final labels = StateLabel.values.where((e) => e.name == rawLabel);
-            entry = Entry(date: DateTime.parse(v['date'] as String), mood: v['mood_score'] as int,
-              energy: v['energy'] as int?, anxiety: v['anxiety'] as int?, focus: v['focus'] as int?,
-              aggression: v['aggression'] as int?, sleepMinutes: row.sleep?.minutes,
-              note: v['note'] as String?, stateLabel: labels.isEmpty ? null : labels.first);
-          }
+          final entry = table.key == 'entries' ? row.toEntry() : null;
           rows.add(LegacyImportRow(identity: id, expectedCiphertext: previous, ciphertext: sealed,
             entry: entry, createdAt: row.createdAtUtc,
             historicalCreatedAt: table.key == 'entries' && row.createdAtUtc == null ? v['created_at'] as String : null,
@@ -310,6 +304,13 @@ class _PortabilityScreenState extends State<PortabilityScreen> with WidgetsBindi
           state = 'unresolved';
         }
       }
+      final saved = entry;
+      final linked = saved == null ? null : (
+        saved: saved,
+        scales: (await widget.repository.scaleCatalog.readAll())
+            .where((scale) => saved.entry.ratings.containsKey(scale.id))
+            .toList(),
+      );
       List<String>? slots;
       final recorded = <String>{};
       if (item.identity.table == 'medications') {
@@ -345,7 +346,7 @@ class _PortabilityScreenState extends State<PortabilityScreen> with WidgetsBindi
       }
       if (mounted && unlocked && generation == token) {
         setState(() {
-          detail = decoded; detailItem = item; linkState = state; linkedEntry = entry; showEntry = false;
+          detail = decoded; detailItem = item; linkState = state; linkedEntry = linked; showEntry = false;
           if (item.identity.table == 'medications') { scheduleSlots = slots; recordedSlots..clear()..addAll(recorded); }
           page = fromRelated ? 'relatedDetail' : 'detail';
         });
@@ -446,15 +447,12 @@ class _PortabilityScreenState extends State<PortabilityScreen> with WidgetsBindi
           if (linkedEntry != null) ...[
             TextButton(onPressed: () => setState(() => showEntry = !showEntry), child: Text(_label(context, 'open_diary'))),
             if (showEntry) ...[
-              Text('${l.date}: ${linkedEntry!.entry.date.toIso8601String().substring(0, 10)}'),
-              Text('${l.mood}: ${linkedEntry!.entry.mood}'),
-              Text('${l.energy}: ${linkedEntry!.entry.energy ?? l.portabilityNull}'),
-              Text('${l.anxiety}: ${linkedEntry!.entry.anxiety ?? l.portabilityNull}'),
-              Text('${l.focus}: ${linkedEntry!.entry.focus ?? l.portabilityNull}'),
-              Text('${l.aggression}: ${linkedEntry!.entry.aggression ?? l.portabilityNull}'),
-              Text('${l.sleep} (${_label(context, 'minutes')}): ${linkedEntry!.entry.sleepMinutes ?? l.portabilityNull}'),
-              Text('${l.stateLabel}: ${stateLabelText(l, linkedEntry!.entry.stateLabel)}'),
-              SelectableText('${l.note}: ${linkedEntry!.entry.note ?? l.portabilityNull}'),
+              Text('${l.date}: ${linkedEntry!.saved.entry.date.toIso8601String().substring(0, 10)}'),
+              for (final scale in linkedEntry!.scales)
+                Text('${diaryScaleName(l, scale)}: ${linkedEntry!.saved.entry.ratings[scale.id]}'),
+              Text('${l.sleep} (${_label(context, 'minutes')}): ${linkedEntry!.saved.entry.sleepMinutes ?? l.portabilityNull}'),
+              Text('${l.stateLabel}: ${stateLabelText(l, linkedEntry!.saved.entry.stateLabel)}'),
+              SelectableText('${l.note}: ${linkedEntry!.saved.entry.note ?? l.portabilityNull}'),
             ],
           ],
           for (final link in (detail!['links'] as Map).entries)

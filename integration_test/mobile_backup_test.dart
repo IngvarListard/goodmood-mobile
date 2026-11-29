@@ -7,6 +7,8 @@ import 'package:goodmood_mobile/activities/activity_schema.dart';
 import 'package:goodmood_mobile/entries/entry.dart';
 import 'package:goodmood_mobile/entries/entry_repository.dart';
 import 'package:goodmood_mobile/portability/mobile_backup.dart';
+import 'package:goodmood_mobile/scales/diary_scale.dart';
+import 'package:goodmood_mobile/scales/diary_scale_schema.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
@@ -59,8 +61,8 @@ void main() {
   testWidgets('roundtrip, safety CAS and SQL rollback', (_) async {
     await source.importLegacyBatch([
       LegacyImportRow(identity: identity, ciphertext: document,
-          entry: Entry(date: DateTime(2020, 1, 2), mood: 4, energy: null,
-              anxiety: null, sleepMinutes: 433, note: 'synthetic',
+          entry: Entry(date: DateTime(2020, 1, 2), ratings: {'mood': 4},
+              sleepMinutes: 433, note: 'synthetic',
               eventMinuteOfDay: 1439, historicalEventPeriod: 'evening')),
       LegacyImportRow(
         identity: LegacyIdentity(identity.sourceId, 1, 'ai_chat_messages', '7'),
@@ -82,11 +84,25 @@ void main() {
     );
     await catalog.updateActivity(1, groupId: group);
     await source.replaceActivities(1, {2});
+    final scales = source.scaleCatalog;
+    final customScale = await scales.create(const DiaryScaleDraft(
+      name: 'Synthetic scale',
+      isRequired: true,
+      color: 0xff123456,
+      marker: ScaleMarker.diamond,
+      contribution: ScaleContribution.reverse,
+    ));
+    await scales.reorder([customScale, ...builtinDiaryScaleIds]);
     final trashId = await source.create(
-      Entry(date: DateTime(2020, 1, 3), mood: 5, energy: 5, anxiety: 5),
+      Entry(date: DateTime(2020, 1, 3), ratings: {
+        'mood': 5, 'energy': 5, 'anxiety': 5, 'focus': 8, customScale: 0,
+      }),
       activityIds: {custom, 1},
     );
     await catalog.setArchived(custom, archived: true);
+    await scales.setEnabled('focus', false);
+    await scales.setSeriesVisible('focus', false);
+    await scales.setSeriesVisible(summaryScaleId, false);
     await source.moveToTrash(trashId);
     final db = await openDatabase(sourcePath, singleInstance: false);
     await db.insert('insights', {
@@ -123,6 +139,19 @@ void main() {
     expect(restoredCatalog.groups[1].name, 'Synthetic movement');
     final trash = (await target.readTrash()).single;
     expect(trash.id, trashId);
+    expect(trash.entry.ratings, {
+      'mood': 5, 'energy': 5, 'anxiety': 5, 'focus': 8, customScale: 0,
+    });
+    final restoredScales = await target.scaleCatalog.readAll();
+    final restoredScale = restoredScales.singleWhere((scale) => scale.id == customScale);
+    expect(restoredScale.name, 'Synthetic scale');
+    expect(restoredScale.isRequired, isTrue);
+    expect(restoredScale.color, 0xff123456);
+    expect(restoredScale.marker, ScaleMarker.diamond);
+    expect(restoredScale.contribution, ScaleContribution.reverse);
+    expect(restoredScale.position, 0);
+    expect(restoredScales.singleWhere((scale) => scale.id == 'focus').isEnabled, isFalse);
+    expect(await target.scaleCatalog.readHiddenSeries(), {'focus', summaryScaleId});
     expect(trash.activities.map((item) => (item.id, item.archived)),
         [(custom, true), (1, false)]);
     expect(trash.activities.first.icon.kind, icon.kind);
@@ -139,7 +168,9 @@ void main() {
     final stale = MobileBackup.parse(
       (await target.createMobileBackup(openArchive: copyArchive)).encode(),
     );
-    await target.create(Entry(date: DateTime(2021), mood: 5, energy: 5, anxiety: 5));
+    await target.create(Entry(date: DateTime(2021), ratings: {
+      'mood': 5, 'energy': 5, 'anxiety': 5, customScale: 0,
+    }));
     await expectLater(target.restoreMobileBackup(decoded, safetyCopy: stale, sealArchive: copyArchive),
         throwsA(isA<MobileBackupException>().having((e) => e.code, 'code', 'changed')));
     final safety = MobileBackup.parse((await target.createMobileBackup(openArchive: copyArchive)).encode());
@@ -154,6 +185,7 @@ void main() {
 
     await target.restoreFromTrash(trashId);
     final rehydrated = (await target.readById(trashId))!;
+    expect(rehydrated.entry.ratings, trash.entry.ratings);
     expect(rehydrated.activities.map((item) => (item.id, item.archived)),
         [(custom, true), (1, false)]);
   });
@@ -161,34 +193,42 @@ void main() {
   testWidgets('D28 uses stable and legacy identities, not colliding local ids', (_) async {
     await target.importLegacyBatch([
       LegacyImportRow(identity: identity, ciphertext: document,
-          entry: Entry(date: DateTime(2020, 1, 2), mood: 4, energy: null, anxiety: null)),
+          entry: Entry(date: DateTime(2020, 1, 2), ratings: {'mood': 4})),
     ]);
     final before = await target.createMobileBackup(openArchive: copyArchive);
     final raw = jsonDecode(utf8.decode(before.encode())) as Map<String, dynamic>;
     final tables = raw['tables'] as Map<String, dynamic>;
     (tables['entries'] as List).single['stable_id'] = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
     (tables['entries'] as List).single['id'] = 55;
+    (tables['entry_ratings'] as List).single['entry_id'] = 55;
     (tables['legacy_provenance'] as List).single['local_id'] = 55;
     final older = MobileBackup.parse(Uint8List.fromList(utf8.encode(jsonEncode(raw))));
     await target.moveToTrash(1);
     await expectLater(target.previewMobileRestore(older),
         throwsA(isA<MobileBackupException>().having((e) => e.code, 'code', 'deleted')));
-    await source.create(Entry(date: DateTime(2022), mood: 6, energy: 6, anxiety: 6));
+    await source.create(Entry(date: DateTime(2022), ratings: {
+      'mood': 6, 'energy': 6, 'anxiety': 6,
+    }));
     final unrelated = await source.createMobileBackup(openArchive: copyArchive);
     final safety = MobileBackup.parse((await target.createMobileBackup(openArchive: copyArchive)).encode());
     await target.restoreMobileBackup(unrelated, safetyCopy: safety, sealArchive: copyArchive);
-    expect((await target.readById(1))!.entry.mood, 6);
+    expect((await target.readById(1))!.entry.ratings, {'mood': 6, 'energy': 6, 'anxiety': 6});
     expect((await target.lookupLegacyEntry(identity)).disposition, LegacyDisposition.deleted);
     final replaced = await target.createMobileBackup(openArchive: copyArchive);
     expect(replaced.tables['entry_tombstones']!.single['id'], isNot(1));
   });
 
   testWidgets('same trash can be retained but purged trash cannot return', (_) async {
-    await source.create(Entry(date: DateTime(2020), mood: 4, energy: 4, anxiety: 4));
+    await source.create(Entry(date: DateTime(2020), ratings: {
+      'mood': 4, 'energy': 0, 'anxiety': 4,
+    }));
     final active = await source.createMobileBackup(openArchive: copyArchive);
     await target.restoreMobileBackup(active, sealArchive: copyArchive);
     await target.moveToTrash(1);
     final trash = MobileBackup.parse((await target.createMobileBackup(openArchive: copyArchive)).encode());
+    final changedRating = MobileBackup.parse(trash.encode());
+    changedRating.tables['entry_ratings']!.removeWhere((row) => row['scale_id'] == 'energy');
+    await expectLater(target.previewMobileRestore(changedRating), throwsA(_backupError('deleted')));
     await target.restoreMobileBackup(trash, safetyCopy: trash, sealArchive: copyArchive);
     final db = await openDatabase(targetPath, singleInstance: false);
     await db.delete('entries', where: 'id = ?', whereArgs: [1]);
@@ -197,27 +237,37 @@ void main() {
         throwsA(isA<MobileBackupException>().having((e) => e.code, 'code', 'deleted')));
   });
 
-  for (final (version, schemaVersion) in [(1, 10), (2, 11)]) {
+  for (final (version, schemaVersion) in [(1, 10), (2, 11), (3, 12)]) {
     testWidgets('v$version restores the starter catalog without inventing history', (_) async {
       await source.importLegacyBatch([
         LegacyImportRow(
           identity: identity,
           ciphertext: document,
           entry: Entry(
-            date: DateTime(2020), mood: 4, energy: 4, anxiety: 4,
+            date: DateTime(2020), ratings: {'mood': 4, 'energy': 0, 'anxiety': 4},
             eventMinuteOfDay: 600, historicalEventPeriod: 'day',
           ),
         ),
       ]);
+      if (version == 3) {
+        await source.activityCatalog.renameGroup(1, 'Synthetic v3 group');
+        await source.replaceActivities(1, {1});
+      }
       final backup = await source.createMobileBackup(openArchive: copyArchive);
       final raw = jsonDecode(utf8.decode(backup.encode())) as Map<String, dynamic>;
       raw['version'] = version;
       raw['schemaVersion'] = schemaVersion;
       final tables = raw['tables'] as Map<String, dynamic>;
-      tables.remove('activity_groups');
-      tables.remove('activities');
-      tables.remove('entry_activities');
+      tables.remove('diary_scales');
+      tables.remove('entry_ratings');
+      tables.remove('hidden_series');
+      if (version < 3) {
+        tables.remove('activity_groups');
+        tables.remove('activities');
+        tables.remove('entry_activities');
+      }
       final row = (tables['entries'] as List).single as Map<String, dynamic>;
+      row.addAll({'mood': 4, 'energy': 0, 'anxiety': 4, 'focus': null, 'aggression': null});
       if (version == 1) {
         row.remove('event_minute_of_day');
         row.remove('historical_event_period');
@@ -233,15 +283,28 @@ void main() {
       final restored = (await target.readAll()).single;
       expect(restored.entry.eventMinuteOfDay, version == 1 ? null : 600);
       expect(restored.entry.historicalEventPeriod, version == 1 ? null : 'day');
-      expect(restored.activities, isEmpty);
+      expect(restored.entry.ratings, {'mood': 4, 'energy': 0, 'anxiety': 4});
+      expect(restored.activities.map((activity) => activity.id), version == 3 ? [1] : []);
       final restoredBackup = await target.createMobileBackup(openArchive: copyArchive);
-      expect(restoredBackup.tables['activity_groups'], ActivitySchema.starterGroupRows);
+      expect(restoredBackup.tables['diary_scales'], backup.tables['diary_scales']);
+      expect(restoredBackup.tables['hidden_series'], isEmpty);
+      expect(restoredBackup.tables['activity_groups'],
+          version == 3 ? backup.tables['activity_groups'] : ActivitySchema.starterGroupRows);
       expect(restoredBackup.tables['activities'], ActivitySchema.starterActivityRows);
-      expect(restoredBackup.tables['entry_activities'], isEmpty);
+      expect(restoredBackup.tables['entry_activities'],
+          version == 3 ? [{'entry_id': 1, 'activity_id': 1}] : []);
       expect(
         jsonDecode(utf8.decode((await target.readLegacyArchive(identity))!)),
         jsonDecode(utf8.decode(document)),
       );
+
+      expect(restoredBackup.tables['diary_scales'], unorderedEquals(DiaryScaleSchema.starterRows));
+      row['mood'] = null;
+      expect(() => MobileBackup.parse(_payloadBytes(raw)), throwsA(_backupError('invalid')));
+      row['mood'] = 4;
+      row.remove('focus');
+      expect(() => MobileBackup.parse(_payloadBytes(raw)), throwsA(_backupError('invalid')));
+      row['focus'] = null;
 
       if (version == 1) {
         row['event_minute_of_day'] = null;
@@ -283,12 +346,32 @@ void main() {
     );
   });
 
+  testWidgets('v4 preserves an empty scale catalogue without reseeding', (_) async {
+    final starter = await target.createMobileBackup(openArchive: copyArchive);
+    final raw = jsonDecode(utf8.decode(starter.encode())) as Map<String, dynamic>;
+    (raw['tables'] as Map<String, dynamic>)['diary_scales'] = [];
+    final empty = MobileBackup.parse(_payloadBytes(raw));
+
+    expect((await target.previewMobileRestore(empty)).hasUserData, isFalse);
+    expect(await target.restoreMobileBackup(empty, sealArchive: copyArchive), isTrue);
+    expect(await target.scaleCatalog.readAll(), isEmpty);
+    expect((await target.createMobileBackup(openArchive: copyArchive)).tables['activity_groups'],
+        ActivitySchema.starterGroupRows);
+    expect((await target.previewMobileRestore(starter)).hasUserData, isTrue);
+    await expectLater(
+      target.restoreMobileBackup(starter, sealArchive: copyArchive),
+      throwsA(_backupError('changed')),
+    );
+  });
+
   testWidgets('catalog-only edits need a current safety copy', (_) async {
     final starter = await source.createMobileBackup(openArchive: copyArchive);
     final catalog = target.activityCatalog;
     for (final change in <Future<void> Function()>[
       () => catalog.moveGroup(2, -1),
       () => catalog.setArchived(1, archived: true),
+      () => target.scaleCatalog.setEnabled('focus', false),
+      () => target.scaleCatalog.setSeriesVisible(summaryScaleId, false),
     ]) {
       expect((await target.previewMobileRestore(starter)).hasUserData, isFalse);
       final stale = MobileBackup.parse(
@@ -310,12 +393,13 @@ void main() {
 
   testWidgets('invalid catalog references and duplicate keys are rejected before replacement', (_) async {
     await source.create(
-      Entry(date: DateTime(2020), mood: 4, energy: 4, anxiety: 4),
+      Entry(date: DateTime(2020), ratings: {'mood': 4, 'energy': 4, 'anxiety': 4}),
       activityIds: {1},
     );
+    await source.scaleCatalog.setSeriesVisible(summaryScaleId, false);
     final input = (await source.createMobileBackup(openArchive: copyArchive)).encode();
     await target.create(
-      Entry(date: DateTime(2021), mood: 5, energy: 5, anxiety: 5),
+      Entry(date: DateTime(2021), ratings: {'mood': 5, 'energy': 5, 'anxiety': 5}),
       activityIds: {2},
     );
     await target.activityCatalog.renameGroup(1, 'Synthetic target group');
@@ -326,7 +410,16 @@ void main() {
       (backup) => backup.tables['activities']!.first['group_id'] = 999,
       (backup) => backup.tables['entry_activities']!.single['entry_id'] = 999,
       (backup) => backup.tables['entry_activities']!.single['activity_id'] = 999,
-      for (final table in ['activity_groups', 'activities', 'entry_activities'])
+      (backup) => backup.tables['entry_ratings']!.first['entry_id'] = 999,
+      (backup) => backup.tables['entry_ratings']!.first['scale_id'] = 'missing',
+      (backup) => backup.tables['entry_ratings']!.first['value'] = -1,
+      (backup) => backup.tables['entry_ratings']!.first['scale_id'] = summaryScaleId,
+      (backup) => backup.tables['diary_scales']!.first['marker'] = 'unknown',
+      (backup) => backup.tables['diary_scales']!.first['contribution'] = 'unknown',
+      (backup) => backup.tables['diary_scales']!.first['color'] = 0x00123456,
+      (backup) => backup.tables['hidden_series']!.single['scale_id'] = 'missing',
+      for (final table in ['activity_groups', 'activities', 'entry_activities',
+          'diary_scales', 'entry_ratings', 'hidden_series'])
         (backup) {
           final rows = backup.tables[table]!;
           rows.add({...rows.first});
@@ -347,6 +440,13 @@ void main() {
   testWidgets('rejects unknown tables, types and duplicate keys', (_) async {
     final backup = await source.createMobileBackup(openArchive: copyArchive);
     final raw = jsonDecode(utf8.decode(backup.encode())) as Map<String, dynamic>;
+    raw['version'] = MobileBackup.formatVersion + 1;
+    expect(() => MobileBackup.parse(_payloadBytes(raw)), throwsA(_backupError('version')));
+    raw['version'] = 3;
+    raw['schemaVersion'] = 12;
+    expect(() => MobileBackup.parse(_payloadBytes(raw)), throwsA(_backupError('invalid')));
+    raw['version'] = MobileBackup.formatVersion;
+    raw['schemaVersion'] = MobileBackup.schemaVersion;
     (raw['tables'] as Map<String, dynamic>)['unknown'] = [];
     expect(() => MobileBackup.parse(Uint8List.fromList(utf8.encode(jsonEncode(raw)))), throwsA(isA<MobileBackupException>()));
     (raw['tables'] as Map<String, dynamic>).remove('unknown');

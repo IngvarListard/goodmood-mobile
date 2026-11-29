@@ -10,6 +10,25 @@ import 'package:goodmood_mobile/entries/entry_repository.dart';
 import 'package:goodmood_mobile/l10n/app_localizations.dart';
 import 'package:goodmood_mobile/portability/portability_screen.dart';
 import 'package:goodmood_mobile/portability/mobile_backup.dart';
+import 'package:goodmood_mobile/scales/diary_scale.dart';
+import 'package:goodmood_mobile/scales/diary_scale_catalog.dart';
+
+const _customScaleId = 'custom-123456789abcdef0123456789abcdef0';
+
+class _ScaleCatalog implements DiaryScaleCatalog {
+  @override
+  Future<List<DiaryScale>> readAll() async => const [
+    DiaryScale(id: 'mood', name: null, isRequired: true, color: 0xff123456,
+      marker: ScaleMarker.circle, contribution: ScaleContribution.direct,
+      isEnabled: true, position: 0),
+    DiaryScale(id: _customScaleId, name: 'Synthetic scale', isRequired: false,
+      color: 0xff123456, marker: ScaleMarker.diamond, contribution: ScaleContribution.none,
+      isEnabled: false, position: 1),
+  ];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class _Repository implements EntryRepository {
   int archiveReads = 0;
@@ -19,6 +38,8 @@ class _Repository implements EntryRepository {
   String? entryKey;
   int restores = 0;
   bool hasUserData = true;
+  @override
+  final DiaryScaleCatalog scaleCatalog = _ScaleCatalog();
   @override
   Future<MobileRestorePreview> previewMobileRestore(MobileBackup backup) async =>
       MobileRestorePreview(hasUserData: hasUserData);
@@ -196,6 +217,25 @@ void main() {
     expect(repository.restores, 0);
   });
 
+  testWidgets('unsupported inner backup version never reaches restore preview', (tester) async {
+    final raw = jsonDecode(utf8.decode(repository.backup().encode())) as Map<String, dynamic>;
+    raw['version'] = MobileBackup.formatVersion + 1;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'chooseBackup') return true;
+      if (call.method == 'readBackup') return Uint8List.fromList(utf8.encode(jsonEncode(raw)));
+      return null;
+    });
+    await showScreen(tester);
+    await tester.tap(find.text('Restore backup'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Choose and check backup file'));
+    await tester.pumpAndSettle();
+    expect(find.text('This backup format version is not supported. No data was changed.'),
+        findsOneWidget);
+    expect(find.text('Backup contents'), findsNothing);
+    expect(repository.restores, 0);
+  });
+
   testWidgets('ordinary backup warns before picker and writes without password', (tester) async {
     var writes = 0;
     messenger.setMockMethodCallHandler(channel, (call) async {
@@ -215,7 +255,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining(
       'Anyone with the file can read your notes and archive, '
-      'personal group and activity names, and activity choices.',
+      'personal group, activity and scale names, activity choices, and scale ratings.',
     ), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
     await tester.tap(find.text('Save backup'));
@@ -238,7 +278,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining(
       'Anyone with the file can read your notes and archive, '
-      'personal group and activity names, and activity choices.',
+      'personal group, activity and scale names, activity choices, and scale ratings.',
     ), findsOneWidget);
     expect(find.textContaining('do not overwrite the backup to restore'), findsOneWidget);
     await tester.ensureVisible(find.text('Save and verify safety copy'));
@@ -376,19 +416,23 @@ void main() {
   testWidgets('linked diary detail stays protected and read only', (tester) async {
     repository.items.add(const LegacyArchiveItem(LegacyIdentity('source', 1, 'insights', '1'), null, '2'));
     repository.contents['insights:1'] = document({}, {'entry_id': {'id': 2, 'resolved': true}});
-    repository.entry = SavedEntry(id: 42, createdAt: null, entry: Entry(date: DateTime(2020, 1, 2), mood: 5, energy: 4, anxiety: 3, note: 'synthetic diary note'));
+    repository.entry = SavedEntry(id: 42, createdAt: null, entry: Entry(
+      date: DateTime(2020, 1, 2), ratings: {'mood': 5, _customScaleId: 0},
+      note: 'synthetic diary note'));
     repository.entryKey = '2';
     await openCategory(tester, 'Insights');
     await tester.tap(find.text('Insights · 1'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Show linked diary entry'));
     await tester.pumpAndSettle();
+    expect(find.text('Synthetic scale: 0'), findsOneWidget);
     expect(find.text('Note: synthetic diary note'), findsOneWidget);
     for (final state in ['inactive', 'hidden', 'paused']) {
       await messenger.handlePlatformMessage('flutter/lifecycle', const StringCodec().encodeMessage('AppLifecycleState.$state'), (_) {});
     }
     await tester.pump();
     expect(find.text('Note: synthetic diary note'), findsNothing);
+    expect(find.text('Synthetic scale: 0'), findsNothing);
     expect(find.text('Archive is locked. Authenticate with your device to open it.'), findsOneWidget);
     for (final state in ['hidden', 'inactive', 'resumed']) {
       await messenger.handlePlatformMessage('flutter/lifecycle', const StringCodec().encodeMessage('AppLifecycleState.$state'), (_) {});
@@ -402,7 +446,9 @@ void main() {
       'advice_to_self': 'synthetic advice', 'identity': 'synthetic identity',
       'state_label': 'low', 'entry_id': 2, 'created_at': '2020-01-02',
     }, {'entry_id': {'id': 2, 'resolved': true}});
-    repository.entry = SavedEntry(id: 2, createdAt: null, entry: Entry(date: DateTime(2020, 1, 2), mood: 5, energy: 4, anxiety: 3, note: 'synthetic diary note'));
+    repository.entry = SavedEntry(id: 2, createdAt: null, entry: Entry(
+      date: DateTime(2020, 1, 2), ratings: {'mood': 5},
+      note: 'synthetic diary note'));
     repository.entryKey = '2';
     await openCategory(tester, 'Insights');
     await tester.tap(find.text('Insights · 1'));
