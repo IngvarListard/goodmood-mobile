@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:goodmood_mobile/activities/activity_schema.dart';
+import 'package:goodmood_mobile/scales/diary_scale_schema.dart';
 import 'package:goodmood_mobile/entries/entry.dart';
 import 'package:goodmood_mobile/entries/entry_repository.dart';
 import 'package:goodmood_mobile/l10n/app_localizations.dart';
@@ -59,6 +60,8 @@ class _Repository implements EntryRepository {
       ],
       'activity_groups': ActivitySchema.starterGroupRows,
       'activities': ActivitySchema.starterActivityRows,
+      // Снимок обязан содержать ровно одну закреплённую строку «Состояния».
+      'diary_scales': DiaryScaleSchema.starterRows,
     },
     archive: [],
   );

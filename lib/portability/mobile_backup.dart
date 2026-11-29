@@ -529,15 +529,22 @@ class MobileBackup {
 
   void _validateDiaryScales(Map<int, Map<String, Object?>> entriesById) {
     final scaleIds = <String>{};
+    var summaryRows = 0;
     for (final row in tables['diary_scales']!) {
-      if (!DiaryScaleSchema.isValidDefinitionRow(row)) {
+      if (row['id'] == summaryScaleId) summaryRows++;
+      if (row['id'] == summaryScaleId
+          ? !DiaryScaleSchema.isValidSummaryRow(row)
+          : !DiaryScaleSchema.isValidDefinitionRow(row)) {
         throw const MobileBackupException('invalid');
       }
       scaleIds.add(row['id'] as String);
     }
+    // Снимок v4 обязан содержать ровно одну закреплённую строку «Состояния».
+    if (summaryRows != 1) throw const MobileBackupException('invalid');
     for (final row in tables['entry_ratings']!) {
       final value = row['value'] as int;
-      if (!entriesById.containsKey(row['entry_id']) ||
+      if (row['scale_id'] == summaryScaleId ||
+          !entriesById.containsKey(row['entry_id']) ||
           !scaleIds.contains(row['scale_id']) || value < 0 || value > 10) {
         throw const MobileBackupException('invalid');
       }

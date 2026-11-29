@@ -188,7 +188,7 @@ void main() {
         expect(active.activities.single.id, 1);
         expect(trashed.activities.single.id, 2);
         expect((await repo.scaleCatalog.readAll()).map((scale) => scale.id),
-            builtinDiaryScaleIds);
+            [summaryScaleId, ...builtinDiaryScaleIds]);
       } finally {
         await repo.close();
       }
@@ -260,7 +260,7 @@ void main() {
     try {
       final catalog = repo.scaleCatalog;
       expect((await catalog.readAll()).where((scale) => scale.isEnabled).map((scale) => scale.id),
-          active);
+          [summaryScaleId, ...active]);
       expect(await catalog.readHiddenSeries(), {'focus', summaryScaleId});
       final saved = (await repo.readById(withFocusId))!;
       expect(saved.entry.ratings, {...core, 'focus': 4});
@@ -269,7 +269,8 @@ void main() {
       expect(await catalog.readHiddenSeries(), {'focus', summaryScaleId});
       expect((await repo.readById(withFocusId))!.entry.ratings, core);
       for (final scale in await catalog.readAll()) {
-        await catalog.setEnabled(scale.id, false);
+        // Производный ряд нельзя отключить (D49).
+        if (scale.id != summaryScaleId) await catalog.setEnabled(scale.id, false);
       }
       await expectLater(repo.create(Entry(date: date, ratings: const {}, eventMinuteOfDay: 0)),
         throwsArgumentError);
@@ -302,7 +303,7 @@ Future<void> _openAndCloseRepository(String dbPath) async {
 }
 
 Future<void> _expectStarterCatalog(Database db) async {
-  expect(await db.getVersion(), 13);
+  expect(await db.getVersion(), 14);
   expect(await db.query('activity_groups', orderBy: 'id'), [
     for (final (index, key) in _groupKeys.indexed)
       {'id': index + 1, 'name': null, 'name_key': key, 'position': index},

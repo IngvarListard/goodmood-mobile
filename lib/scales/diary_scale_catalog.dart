@@ -50,7 +50,7 @@ class SqliteDiaryScaleCatalog implements DiaryScaleCatalog {
   Map<String, Object?> _draftValues(String id, DiaryScaleDraft draft) {
     final name = draft.name?.trim();
     if (name == null
-        ? !builtinDiaryScaleIds.contains(id)
+        ? !builtinDiaryScaleIds.contains(id) && id != summaryScaleId
         : name.isEmpty || name.contains('\u0000')) {
       throw const DiaryScaleCatalogException('name');
     }
@@ -99,12 +99,25 @@ class SqliteDiaryScaleCatalog implements DiaryScaleCatalog {
   }
 
   @override
-  Future<void> update(String id, DiaryScaleDraft draft) async =>
-      _update(id, _draftValues(id, draft));
+  Future<void> update(String id, DiaryScaleDraft draft) async {
+    if (id == summaryScaleId) {
+      // Для закреплённой строки доступны только цвет и маркер (D49).
+      if (draft.name != null || draft.isRequired ||
+          draft.contribution != ScaleContribution.none) {
+        throw const DiaryScaleCatalogException('summary');
+      }
+    }
+    return _update(id, _draftValues(id, draft));
+  }
 
   @override
-  Future<void> setEnabled(String id, bool enabled) =>
-      _update(id, {'is_enabled': enabled ? 1 : 0});
+  Future<void> setEnabled(String id, bool enabled) async {
+    if (id == summaryScaleId) {
+      // Производный ряд нельзя отключить или удалить (D49).
+      throw const DiaryScaleCatalogException('summary');
+    }
+    return _update(id, {'is_enabled': enabled ? 1 : 0});
+  }
 
   Future<void> _writeOrder(Transaction txn, Iterable<String> ids) async {
     final batch = txn.batch();
@@ -120,13 +133,18 @@ class SqliteDiaryScaleCatalog implements DiaryScaleCatalog {
     final order = List<String>.of(enabledIds);
     return _db.transaction((txn) async {
       final scales = await readDefinitions(txn);
-      final enabled = {for (final scale in scales) if (scale.isEnabled) scale.id};
+      // Закреплённая строка «Состояния» не участвует в ручном порядке.
+      final ordinary = scales.where((scale) => scale.id != summaryScaleId).toList();
+      final enabled = {for (final scale in ordinary) if (scale.isEnabled) scale.id};
       if (order.length != enabled.length ||
           !order.every((id) => enabled.remove(id))) {
         throw const DiaryScaleCatalogException('order');
       }
       var next = 0;
-      await _writeOrder(txn, scales.map((scale) => scale.isEnabled ? order[next++] : scale.id));
+      await _writeOrder(
+        txn,
+        ordinary.map((scale) => scale.isEnabled ? order[next++] : scale.id),
+      );
     });
   }
 

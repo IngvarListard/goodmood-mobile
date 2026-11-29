@@ -6,6 +6,9 @@ import 'package:goodmood_mobile/entries/entry.dart';
 import 'package:goodmood_mobile/entries/entry_repository.dart';
 import 'package:goodmood_mobile/entries/state_period.dart';
 import 'package:goodmood_mobile/entries/history_summary.dart';
+import 'package:goodmood_mobile/scales/diary_scale.dart';
+import 'package:goodmood_mobile/scales/diary_scale_catalog.dart';
+import 'package:goodmood_mobile/scales/diary_scale_schema.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
@@ -88,7 +91,7 @@ void main() {
     expect(entry.entry.historicalEventPeriod, isNull);
     await repository.close();
     db = await openDatabase(testPath);
-    expect(await db.getVersion(), 13);
+    expect(await db.getVersion(), 14);
     expect((await db.query('entries')).single, {
       ...withoutFixedRatings(before), 'event_minute_of_day': null, 'historical_event_period': null,
     });
@@ -156,7 +159,7 @@ void main() {
     expect((await repository.readById(id))!.entry.note, 'synthetic');
     await repository.close();
     db = await openDatabase(testPath);
-    expect(await db.getVersion(), 13);
+    expect(await db.getVersion(), 14);
     expect(await db.query('entry_tombstones'), [
       {'id': 99, 'stable_id': isA<String>()},
     ]);
@@ -210,7 +213,7 @@ void main() {
     repository = await EntryRepository.open(databasePath: testPath);
     await repository.close();
     db = await openDatabase(testPath);
-    expect(await db.getVersion(), 13);
+    expect(await db.getVersion(), 14);
     final entries = await db.query('entries', orderBy: 'id');
     final tombstones = await db.query('entry_tombstones', orderBy: 'id');
     final activeId = entries[0]['stable_id'] as String;
@@ -829,7 +832,7 @@ void main() {
     );
     await repository.close();
     db = await openDatabase(testPath);
-    expect(await db.getVersion(), 13);
+    expect(await db.getVersion(), 14);
     expect((await db.query('entries')).single['note'], legacyEntry['note']);
     expect((await db.query('insights')).single['entry_id'], 42);
     await db.close();
@@ -1346,7 +1349,7 @@ void main() {
     expect(await repository.readTrash(), isEmpty);
     await repository.close();
     db = await openDatabase(testPath);
-    expect(await db.getVersion(), 13);
+    expect(await db.getVersion(), 14);
     expect(await db.query('entries'), [
       {...withoutFixedRatings(legacyEntry), 'deleted_at': null, 'state_label': null, 'historical_created_at': null, 'stable_id': isA<String>(), 'event_minute_of_day': null, 'historical_event_period': null},
     ]);
@@ -1565,5 +1568,146 @@ void main() {
       {'id': id, 'stable_id': isA<String>()},
     ]);
     await db.close();
+  });
+
+  testWidgets('v13 migration seeds the pinned summary row and is idempotent', (_) async {
+    final repository = await EntryRepository.open(databasePath: testPath);
+    final custom = await repository.scaleCatalog.create(const DiaryScaleDraft(
+      name: 'Synthetic v13 scale', isRequired: false, color: 0xff4b7657,
+      marker: ScaleMarker.triangle, contribution: ScaleContribution.direct,
+    ));
+    final id = await repository.create(Entry(
+      date: DateTime(2020),
+      ratings: {'mood': 4, 'energy': 5, 'anxiety': 6, custom: 7},
+    ));
+    await repository.scaleCatalog.setSeriesVisible(summaryScaleId, false);
+    await repository.close();
+
+    var db = await openDatabase(testPath);
+    await restoreV13ScaleCatalog(db);
+    await db.close();
+
+    final migrated = await EntryRepository.open(databasePath: testPath);
+    final scales = await migrated.scaleCatalog.readAll();
+    expect(scales.first.id, summaryScaleId);
+    final summary = scales.singleWhere((scale) => scale.id == summaryScaleId);
+    expect(summary.name, isNull);
+    expect(summary.isRequired, isFalse);
+    expect(summary.color, 0xff315c39);
+    expect(summary.marker, ScaleMarker.circle);
+    expect(summary.contribution, ScaleContribution.none);
+    expect(summary.isEnabled, isTrue);
+    expect(summary.position, -1);
+    expect((await migrated.readById(id))!.entry.ratings,
+        {'mood': 4, 'energy': 5, 'anxiety': 6, custom: 7});
+    expect(await migrated.scaleCatalog.readHiddenSeries(), {summaryScaleId});
+    await migrated.close();
+
+    // Повторное открытие не дублирует закреплённую строку и не меняет версию.
+    final again = await EntryRepository.open(databasePath: testPath);
+    expect((await again.scaleCatalog.readAll())
+        .where((scale) => scale.id == summaryScaleId), hasLength(1));
+    await again.close();
+    db = await openDatabase(testPath);
+    expect(await db.getVersion(), 14);
+    expect(await db.query('diary_scales', orderBy: 'position'), [
+      ...DiaryScaleSchema.starterRows,
+      {
+        'id': custom, 'name': 'Synthetic v13 scale', 'is_required': 0,
+        'color': 0xff4b7657, 'marker': 'triangle', 'contribution': 'direct',
+        'is_enabled': 1, 'position': 5,
+      },
+    ]);
+    expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+    await db.close();
+  });
+
+  testWidgets('failed v13 summary migration rolls back catalog and version', (
+    _,
+  ) async {
+    final repository = await EntryRepository.open(databasePath: testPath);
+    final id = await repository.create(Entry(
+      date: DateTime(2020),
+      ratings: const {'mood': 4, 'energy': 5, 'anxiety': 6},
+    ));
+    await repository.close();
+
+    var db = await openDatabase(testPath);
+    await restoreV13ScaleCatalog(db);
+    // RENAME миграции уводит триггеры за переименованной таблицей, поэтому
+    // сбой воспроизводим занятым именем: RENAME падает до правок каталога.
+    await db.execute('CREATE TABLE diary_scales_v13 (id INTEGER PRIMARY KEY)');
+    final before = (
+      scales: await db.query('diary_scales', orderBy: 'position'),
+      ratings: await db.query('entry_ratings'),
+    );
+    await db.close();
+
+    await expectLater(
+      EntryRepository.open(databasePath: testPath),
+      throwsA(isA<DatabaseException>()),
+    );
+
+    db = await openDatabase(testPath);
+    expect(await db.getVersion(), 13);
+    expect(await db.query('diary_scales', orderBy: 'position'), before.scales);
+    expect(await db.query('entry_ratings'), before.ratings);
+    expect((await db.query('entries')).single['id'], id);
+    await db.execute('DROP TABLE diary_scales_v13');
+
+    final migrated = await EntryRepository.open(databasePath: testPath);
+    expect((await migrated.scaleCatalog.readAll()).first.id, summaryScaleId);
+    await migrated.close();
+  });
+
+  testWidgets('the summary row accepts only appearance edits', (_) async {
+    final repository = await EntryRepository.open(databasePath: testPath);
+    final catalog = repository.scaleCatalog;
+    Matcher summaryError() => isA<DiaryScaleCatalogException>()
+        .having((error) => error.code, 'code', 'summary');
+    await expectLater(catalog.setEnabled(summaryScaleId, false), throwsA(summaryError()));
+    await expectLater(
+      catalog.update(summaryScaleId, const DiaryScaleDraft(
+        name: 'Synthetic rename', isRequired: false, color: 0xff123456,
+        marker: ScaleMarker.diamond, contribution: ScaleContribution.none,
+      )),
+      throwsA(summaryError()),
+    );
+    await expectLater(
+      catalog.update(summaryScaleId, const DiaryScaleDraft(
+        name: null, isRequired: true, color: 0xff123456,
+        marker: ScaleMarker.diamond, contribution: ScaleContribution.none,
+      )),
+      throwsA(summaryError()),
+    );
+    await expectLater(
+      catalog.update(summaryScaleId, const DiaryScaleDraft(
+        name: null, isRequired: false, color: 0xff123456,
+        marker: ScaleMarker.diamond, contribution: ScaleContribution.direct,
+      )),
+      throwsA(summaryError()),
+    );
+    await catalog.update(summaryScaleId, const DiaryScaleDraft(
+      name: null, isRequired: false, color: 0xff123456,
+      marker: ScaleMarker.diamond, contribution: ScaleContribution.none,
+    ));
+    final summary = (await catalog.readAll())
+        .singleWhere((scale) => scale.id == summaryScaleId);
+    expect(summary.name, isNull);
+    expect(summary.isRequired, isFalse);
+    expect(summary.color, 0xff123456);
+    expect(summary.marker, ScaleMarker.diamond);
+    expect(summary.contribution, ScaleContribution.none);
+    expect(summary.isEnabled, isTrue);
+    expect(summary.position, -1);
+
+    // Производный ряд не принимает оценок записей.
+    await expectLater(
+      repository.create(Entry(date: DateTime(2020), ratings: {
+        'mood': 3, 'energy': 3, 'anxiety': 3, summaryScaleId: 5,
+      })),
+      throwsArgumentError,
+    );
+    await repository.close();
   });
 }

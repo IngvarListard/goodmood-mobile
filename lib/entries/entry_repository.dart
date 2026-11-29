@@ -919,6 +919,45 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
       }
     }
 
+    Future<void> installSummaryScale(DatabaseExecutor db) async {
+      final scales = await db.rawQuery(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'diary_scales'",
+      );
+      if (scales.length != 1 ||
+          scales.single['sql'] != DiaryScaleSchema.previousDiaryScalesTable.trim()) {
+        throw StateError('Incompatible diary scales schema');
+      }
+      // CHECK-ограничения v13 отвергают строку «overall»: пересобираем каталог.
+      await db.execute('''
+        CREATE TEMP TABLE saved_entry_ratings AS
+        SELECT entry_id, scale_id, value FROM entry_ratings
+      ''');
+      await db.execute('DROP TABLE entry_ratings');
+      // RENAME переписывает тела триггеров; триггер пересоздаётся из схемы.
+      await db.execute('DROP TRIGGER IF EXISTS hidden_series_insert');
+      await db.execute('ALTER TABLE diary_scales RENAME TO diary_scales_v13');
+      await db.execute(DiaryScaleSchema.diaryScalesTable);
+      await db.execute('''
+        INSERT INTO diary_scales (id, name, is_required, color, marker,
+          contribution, is_enabled, position)
+        SELECT id, name, is_required, color, marker, contribution,
+          is_enabled, position
+        FROM diary_scales_v13
+      ''');
+      // Строка отсутствует по построению (v13 не хранит overall); обычный
+      // INSERT не глотает RAISE(ABORT) тестовых триггеров отката.
+      await db.insert('diary_scales', DiaryScaleSchema.summaryRow);
+      await db.execute('DROP TABLE diary_scales_v13');
+      await db.execute(DiaryScaleSchema.entryRatingsTable);
+      await db.execute(DiaryScaleSchema.entryRatingsIndex);
+      await db.execute(DiaryScaleSchema.hiddenSeriesInsertTrigger);
+      await db.execute('''
+        INSERT INTO entry_ratings (entry_id, scale_id, value)
+        SELECT entry_id, scale_id, value FROM saved_entry_ratings
+      ''');
+      await db.execute('DROP TABLE saved_entry_ratings');
+    }
+
     Future<void> normalizeRatings(DatabaseExecutor db) async {
       await validateCurrentSchema(db, beforeRatings: true);
       // Android's platform SQLite may predate ALTER TABLE DROP COLUMN.
@@ -1099,7 +1138,11 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
         await addEventTime(db);
         }
         if (oldVersion < ActivitySchema.version) await installActivitySchema(db);
-        await normalizeRatings(db);
+        if (oldVersion < 13) {
+          await normalizeRatings(db);
+        } else if (oldVersion < 14) {
+          await installSummaryScale(db);
+        }
       },
       onDowngrade: (db, oldVersion, newVersion) async {
         throw StateError('Unsupported entries schema version: $oldVersion');
@@ -1474,6 +1517,8 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
     final allowed = <String>{};
     for (final row in rows) {
       final id = row['id'] as String;
+      // Производный ряд «Состояние» не принимает оценок.
+      if (id == summaryScaleId) continue;
       if (row['is_enabled'] == 1) {
         allowed.add(id);
         if (previous == null && row['is_required'] == 1 && !ratings.containsKey(id)) {
@@ -1495,6 +1540,9 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
     Set<int> activityIds = const {},
   }) async {
     entry.validateForCreation();
+    if (entry.ratings.containsKey(summaryScaleId)) {
+      throw ArgumentError('The summary scale does not accept ratings');
+    }
     final selected = activityIds.isEmpty ? const <int>{} : Set.of(activityIds);
     if (entry.ratings.isEmpty && selected.isEmpty && entry.sleepMinutes == null &&
         (entry.note?.trim().isEmpty ?? true) && entry.stateLabel == null) {
@@ -1579,6 +1627,9 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
   /// Обновляет только видимые поля: идентификатор и created_at не меняются.
   @override
   Future<SavedEntry> update(SavedEntry saved, Entry entry) async {
+    if (entry.ratings.containsKey(summaryScaleId)) {
+      throw ArgumentError('The summary scale does not accept ratings');
+    }
     if (entry.sleepMinutes != saved.entry.sleepMinutes &&
         entry.sleepMinutes != null && entry.sleepMinutes! > 1440) {
       throw ArgumentError('Invalid edited entry');

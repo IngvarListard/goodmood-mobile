@@ -1,5 +1,6 @@
+import 'package:goodmood_mobile/scales/diary_scale.dart';
+import 'package:goodmood_mobile/scales/diary_scale_schema.dart';
 import 'package:sqflite/sqflite.dart';
-
 // Latest-schema fixtures must remove the catalog before rebuilding entries.
 Map<String, Object?> withoutFixedRatings(Map<String, Object?> row) =>
     Map.of(row)
@@ -60,6 +61,36 @@ Future<void> restoreFixedEntries(Database db, {required int version}) async {
     }
     await db.execute(markerTrigger);
   }
+}
+
+// Rebuild the exact v13 scale catalog (no summary row, old CHECK constraints)
+// so the v13 → v14 migration can be exercised on a synthetic database.
+Future<void> restoreV13ScaleCatalog(Database db) async {
+  await db.execute('''
+    CREATE TEMP TABLE saved_entry_ratings AS
+    SELECT entry_id, scale_id, value FROM entry_ratings
+  ''');
+  await db.execute('DROP TABLE entry_ratings');
+  await db.execute('DROP TRIGGER hidden_series_insert');
+  await db.execute('ALTER TABLE diary_scales RENAME TO diary_scales_v14');
+  await db.execute(DiaryScaleSchema.previousDiaryScalesTable);
+  await db.execute('''
+    INSERT INTO diary_scales (id, name, is_required, color, marker,
+      contribution, is_enabled, position)
+    SELECT id, name, is_required, color, marker, contribution,
+      is_enabled, position
+    FROM diary_scales_v14 WHERE id != '$summaryScaleId'
+  ''');
+  await db.execute('DROP TABLE diary_scales_v14');
+  await db.execute(DiaryScaleSchema.entryRatingsTable);
+  await db.execute(DiaryScaleSchema.entryRatingsIndex);
+  await db.execute(DiaryScaleSchema.hiddenSeriesInsertTrigger);
+  await db.execute('''
+    INSERT INTO entry_ratings (entry_id, scale_id, value)
+    SELECT entry_id, scale_id, value FROM saved_entry_ratings
+  ''');
+  await db.execute('DROP TABLE saved_entry_ratings');
+  await db.setVersion(13);
 }
 
 Future<void> removeActivityCatalog(Database db) async {

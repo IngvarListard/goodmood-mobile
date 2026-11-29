@@ -125,7 +125,7 @@ void main() {
     await repo.createInsight(draft);
     await repo.close();
     db = await openDatabase(databasePath);
-    expect(await db.getVersion(), 13);
+    expect(await db.getVersion(), 14);
     expect((await db.query('entries')).single, {
       ...withoutFixedRatings(row),
       'sleep_minutes': null,
@@ -246,7 +246,7 @@ void main() {
       expect((await repo.readById(42))!.entry.stateLabel, isNull);
       await repo.close();
       db = await openDatabase(databasePath);
-      expect(await db.getVersion(), 13);
+      expect(await db.getVersion(), 14);
       expect(
         (await db.query(
           'insights',
@@ -335,7 +335,7 @@ void main() {
       expect((await repo.readCurrentPeriod())!.label, StateLabel.low);
       await repo.close();
       db = await openDatabase(databasePath);
-      expect(await db.getVersion(), 13);
+      expect(await db.getVersion(), 14);
       expect(await db.query('insights', orderBy: 'id'), [
         {...active, 'period_label': null},
         {...trashed, 'period_label': null},

@@ -299,6 +299,10 @@ void main() {
       );
 
       expect(restoredBackup.tables['diary_scales'], unorderedEquals(DiaryScaleSchema.starterRows));
+      // Прежние копии получают закреплённую строку «Состояния» с начальными полями.
+      expect(restoredBackup.tables['diary_scales']!
+          .singleWhere((row) => row['id'] == summaryScaleId),
+          equals(DiaryScaleSchema.starterRows.first));
       row['mood'] = null;
       expect(() => MobileBackup.parse(_payloadBytes(raw)), throwsA(_backupError('invalid')));
       row['mood'] = 4;
@@ -346,15 +350,20 @@ void main() {
     );
   });
 
-  testWidgets('v4 preserves an empty scale catalogue without reseeding', (_) async {
+  testWidgets('v4 keeps a trimmed catalogue and requires the summary row', (_) async {
     final starter = await target.createMobileBackup(openArchive: copyArchive);
     final raw = jsonDecode(utf8.decode(starter.encode())) as Map<String, dynamic>;
-    (raw['tables'] as Map<String, dynamic>)['diary_scales'] = [];
-    final empty = MobileBackup.parse(_payloadBytes(raw));
+    final tables = raw['tables'] as Map<String, dynamic>;
+    tables['diary_scales'] = DiaryScaleSchema.starterRows
+        .where((row) => row['id'] == summaryScaleId)
+        .map((row) => Map<String, Object?>.of(row))
+        .toList();
+    final trimmed = MobileBackup.parse(_payloadBytes(raw));
 
-    expect((await target.previewMobileRestore(empty)).hasUserData, isFalse);
-    expect(await target.restoreMobileBackup(empty, sealArchive: copyArchive), isTrue);
-    expect(await target.scaleCatalog.readAll(), isEmpty);
+    expect((await target.previewMobileRestore(trimmed)).hasUserData, isFalse);
+    expect(await target.restoreMobileBackup(trimmed, sealArchive: copyArchive), isTrue);
+    final restored = await target.scaleCatalog.readAll();
+    expect(restored.map((scale) => scale.id), [summaryScaleId]);
     expect((await target.createMobileBackup(openArchive: copyArchive)).tables['activity_groups'],
         ActivitySchema.starterGroupRows);
     expect((await target.previewMobileRestore(starter)).hasUserData, isTrue);
@@ -362,6 +371,33 @@ void main() {
       target.restoreMobileBackup(starter, sealArchive: copyArchive),
       throwsA(_backupError('changed')),
     );
+
+    // Снимок v4 без закреплённой строки «Состояния» отклоняется целиком.
+    final rejected = jsonDecode(utf8.decode(starter.encode())) as Map<String, dynamic>;
+    (rejected['tables'] as Map<String, dynamic>)['diary_scales'] =
+        ((rejected['tables'] as Map<String, dynamic>)['diary_scales'] as List)
+            .where((row) => (row as Map)['id'] != summaryScaleId)
+            .toList();
+    expect(() => MobileBackup.parse(_payloadBytes(rejected)), throwsA(_backupError('invalid')));
+  });
+
+  testWidgets('configured summary appearance survives a backup roundtrip', (_) async {
+    await source.scaleCatalog.update(summaryScaleId, const DiaryScaleDraft(
+      name: null, isRequired: false, color: 0xff456789,
+      marker: ScaleMarker.diamond, contribution: ScaleContribution.none,
+    ));
+    final backup = MobileBackup.parse(
+      (await source.createMobileBackup(openArchive: copyArchive)).encode(),
+    );
+    expect((await target.previewMobileRestore(backup)).hasUserData, isFalse);
+    expect(await target.restoreMobileBackup(backup, sealArchive: copyArchive), isTrue);
+    final summary = (await target.scaleCatalog.readAll())
+        .singleWhere((scale) => scale.id == summaryScaleId);
+    expect(summary.color, 0xff456789);
+    expect(summary.marker, ScaleMarker.diamond);
+    expect(summary.name, isNull);
+    expect(summary.contribution, ScaleContribution.none);
+    expect(summary.position, -1);
   });
 
   testWidgets('catalog-only edits need a current safety copy', (_) async {
@@ -417,6 +453,21 @@ void main() {
       (backup) => backup.tables['diary_scales']!.first['marker'] = 'unknown',
       (backup) => backup.tables['diary_scales']!.first['contribution'] = 'unknown',
       (backup) => backup.tables['diary_scales']!.first['color'] = 0x00123456,
+      (backup) => backup.tables['diary_scales']!
+          .removeWhere((row) => row['id'] == summaryScaleId),
+      (backup) => backup.tables['diary_scales']!
+          .add(Map<String, Object?>.of(backup.tables['diary_scales']!
+              .firstWhere((row) => row['id'] == summaryScaleId))),
+      (backup) => backup.tables['diary_scales']!
+          .firstWhere((row) => row['id'] == summaryScaleId)['contribution'] = 'direct',
+      (backup) => backup.tables['diary_scales']!
+          .firstWhere((row) => row['id'] == summaryScaleId)['is_enabled'] = 0,
+      (backup) => backup.tables['diary_scales']!
+          .firstWhere((row) => row['id'] == summaryScaleId)['position'] = 0,
+      (backup) => backup.tables['diary_scales']!
+          .firstWhere((row) => row['id'] == summaryScaleId)['name'] = 'Synthetic rename',
+      (backup) => backup.tables['diary_scales']!
+          .firstWhere((row) => row['id'] == summaryScaleId)['is_required'] = 1,
       (backup) => backup.tables['hidden_series']!.single['scale_id'] = 'missing',
       for (final table in ['activity_groups', 'activities', 'entry_activities',
           'diary_scales', 'entry_ratings', 'hidden_series'])
