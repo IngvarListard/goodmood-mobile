@@ -241,8 +241,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get formTitle => 'How are you right now?';
 
   @override
-  String get formSubtitle =>
-      'Mood, energy, and anxiety are required. The rest is optional.';
+  String get formSubtitle => 'Add ratings from 0 to 10, or leave them blank.';
 
   @override
   String get noteHint => 'What would you like to remember?';
@@ -326,7 +325,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get summary => 'Summary';
 
   @override
-  String get summaryPreview => 'Mood · 7 days';
+  String get summaryPreview => 'Summary score · 7 days';
 
   @override
   String get summaryEmpty => 'No data for the selected measures.';
@@ -714,7 +713,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backupCleartextWarning =>
-      'This backup is not encrypted or password-protected. Anyone with the file can read your notes and archive, personal group and activity names, and activity choices. Store it somewhere safe.';
+      'This backup is not encrypted or password-protected. Anyone with the file can read your notes and archive, personal group, activity and scale names, activity choices, and scale ratings. Store it somewhere safe.';
 
   @override
   String get backupSave => 'Save backup';
@@ -1062,4 +1061,213 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get scaleCatalogTitle => 'Diary scales';
+
+  @override
+  String get scaleCatalogSubtitle =>
+      'Choose which scales to use, their order and appearance.';
+
+  @override
+  String get scaleActiveTab => 'Active';
+
+  @override
+  String get scaleDisabledTab => 'Disabled';
+
+  @override
+  String get scaleAdd => 'Add scale';
+
+  @override
+  String get scaleOrderHint => 'Drag the handle or tap it to move a scale.';
+
+  @override
+  String get scaleOrderHandle => 'Change scale order';
+
+  @override
+  String scaleMoved(int position, int total) {
+    return 'Position $position of $total.';
+  }
+
+  @override
+  String get scaleDisabledHint =>
+      'Disabled scales are hidden in new entries. Saved ratings are kept.';
+
+  @override
+  String get scaleNoActive => 'No active scales';
+
+  @override
+  String get scaleNoActiveHint => 'Add a scale or restore a disabled one.';
+
+  @override
+  String get scaleNoDisabled => 'No disabled scales';
+
+  @override
+  String get scaleNoDisabledHint => 'Scales you disable will appear here.';
+
+  @override
+  String get scaleRestore => 'Restore';
+
+  @override
+  String get scaleReadError => 'Could not load scales.';
+
+  @override
+  String get scaleWriteError =>
+      'Could not save scale changes. Please try again.';
+
+  @override
+  String get scaleNew => 'New scale';
+
+  @override
+  String get scaleEdit => 'Edit scale';
+
+  @override
+  String get scaleName => 'Name';
+
+  @override
+  String get scaleNameExample => 'For example, Concentration';
+
+  @override
+  String get scaleNameError => 'Enter a scale name.';
+
+  @override
+  String get scaleRequired => 'Required';
+
+  @override
+  String get scaleOptional => 'Optional';
+
+  @override
+  String get scaleRequiredTitle => 'Required scale';
+
+  @override
+  String get scaleRequiredHint => 'A rating is needed to save a new entry.';
+
+  @override
+  String get scaleColor => 'Color';
+
+  @override
+  String get scaleMarker => 'Marker';
+
+  @override
+  String get scaleGreen => 'Green';
+
+  @override
+  String get scaleBlue => 'Blue';
+
+  @override
+  String get scalePurple => 'Purple';
+
+  @override
+  String get scalePink => 'Pink';
+
+  @override
+  String get scaleTerracotta => 'Terracotta';
+
+  @override
+  String get scaleOlive => 'Olive';
+
+  @override
+  String get scaleCurrentColor => 'Current color';
+
+  @override
+  String get scaleCircle => 'Circle';
+
+  @override
+  String get scaleTriangle => 'Triangle';
+
+  @override
+  String get scaleSquare => 'Square';
+
+  @override
+  String get scaleDiamond => 'Diamond';
+
+  @override
+  String get scalePreview => 'Preview';
+
+  @override
+  String get scalePreviewName => 'Scale name';
+
+  @override
+  String get scaleRange => 'Fixed range: 0–10';
+
+  @override
+  String get scaleContribution => 'Contribution to the summary score';
+
+  @override
+  String get scaleContributionHint =>
+      'How this scale affects the summary score.';
+
+  @override
+  String get scaleDirect => 'Higher is better';
+
+  @override
+  String get scaleDirectHint => '0 → 0, 10 → 10 in the formula.';
+
+  @override
+  String get scaleReverse => 'Lower is better';
+
+  @override
+  String get scaleReverseHint => '0 → 10, 10 → 0 in the formula.';
+
+  @override
+  String get scaleNoContribution => 'Do not include';
+
+  @override
+  String get scaleNoContributionHint => 'Does not affect the summary score.';
+
+  @override
+  String get scaleContributionError => 'Choose how this scale contributes.';
+
+  @override
+  String get scaleRecalculate => 'Recalculate past scores?';
+
+  @override
+  String get scaleRecalculateHint =>
+      'This change recalculates summary scores for past entries with this scale. The original ratings from 0 to 10 will not change.';
+
+  @override
+  String get scaleRecalculateAction => 'Save and recalculate';
+
+  @override
+  String get scaleDisable => 'Disable scale';
+
+  @override
+  String get scaleDisableTitle => 'Disable this scale?';
+
+  @override
+  String get scaleDisableHint =>
+      'It will no longer appear in new entries. Saved ratings and their contribution to the summary score are kept.';
+
+  @override
+  String get summaryOverall => 'Summary score';
+
+  @override
+  String get summaryVisibilityError => 'Could not save series visibility.';
+
+  @override
+  String get entryRequiredLegend => 'Required scales are marked with *.';
+
+  @override
+  String get emptyDiaryEntry =>
+      'Add a rating, activity, sleep, note, or state tag before saving.';
+
+  @override
+  String entryDisabledScale(String name) {
+    return '$name (disabled)';
+  }
+
+  @override
+  String entryScoreCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count scales used',
+      one: '$count scale used',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get entryScoreRule =>
+      'The score averages the ratings used. Reverse scales count as 10 minus the rating. Missing and excluded ratings do not count.';
 }

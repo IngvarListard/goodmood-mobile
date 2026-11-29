@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart' show DateFormat;
+import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 
 import 'activities/activity.dart';
 import 'activities/activity_catalog_screen.dart';
@@ -25,6 +25,9 @@ import 'preferences/preferences_store.dart';
 import 'portability/portability_screen.dart';
 import 'reminders/reminder_channel.dart';
 import 'reminders/reminder_settings.dart';
+import 'scales/diary_scale.dart';
+import 'scales/diary_scale_presentation.dart';
+import 'scales/diary_scales_screen.dart';
 
 void main() => runApp(const GoodMoodApp());
 
@@ -258,7 +261,8 @@ class _PreferencesScope extends InheritedWidget {
 }
 
 class _SettingsButton extends StatelessWidget {
-  const _SettingsButton();
+  const _SettingsButton({required this.onScalesChanged});
+  final Future<void> Function() onScalesChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -274,12 +278,13 @@ class _SettingsButton extends StatelessWidget {
       ),
       tooltip: AppLocalizations.of(context)!.settings,
       icon: const Icon(Icons.settings_outlined),
-      onPressed: () {
-        final store = state.historyKey.currentState?.store;
-        Navigator.of(context).push<void>(
+      onPressed: () async {
+        final history = state.historyKey.currentState;
+        await Navigator.of(context).push<void>(
           MaterialPageRoute(
             builder: (_) => _SettingsScreen(
-              repository: store is EntryRepository ? store : null,
+              store: history?.store,
+              onScalesChanged: onScalesChanged,
             ),
           ),
         );
@@ -289,15 +294,22 @@ class _SettingsButton extends StatelessWidget {
 }
 
 class _SettingsScreen extends StatelessWidget {
-  const _SettingsScreen({this.root = false, this.repository});
+  const _SettingsScreen({
+    this.root = false,
+    this.store,
+    this.onScalesChanged,
+  });
   final bool root;
-  final EntryRepository? repository;
+  final EntryStore? store;
+  final Future<void> Function()? onScalesChanged;
 
   @override
   Widget build(BuildContext context) {
     final state = _PreferencesScope.maybeOf(context)!;
     final l = AppLocalizations.of(context)!;
     final value = state.preferences;
+    final current = store;
+    final repository = current is EntryRepository ? current : null;
     return PopScope(
       canPop: !state.saving,
       child: Scaffold(
@@ -386,6 +398,30 @@ class _SettingsScreen extends StatelessWidget {
                     ),
                     if (root && state.remindersEnabled)
                       const ReminderSettings(),
+                    if (current != null) ...[
+                      const Divider(),
+                      ListTile(
+                        key: const ValueKey('settings-diary-scales'),
+                        title: Text(l.scaleCatalogTitle),
+                        subtitle: Text(l.scaleCatalogSubtitle),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: state.saving ? null : () async {
+                          final changed = await Navigator.of(context).push<bool>(
+                            MaterialPageRoute(
+                              builder: (_) => DiaryScalesScreen(
+                                catalog: current.scaleCatalog,
+                              ),
+                            ),
+                          );
+                          if (changed != true || !state.mounted) return;
+                          await Future.wait([
+                            if (state.historyKey.currentState case final history?)
+                              history._reloadScales(),
+                            if (onScalesChanged case final refresh?) refresh(),
+                          ]);
+                        },
+                      ),
+                    ],
                     if (repository != null) ...[
                       const Divider(),
                       ListTile(
@@ -395,7 +431,7 @@ class _SettingsScreen extends StatelessWidget {
                           final changed = await Navigator.of(context).push<bool>(
                             MaterialPageRoute(
                               builder: (_) => ActivityCatalogScreen(
-                                catalog: repository!.activityCatalog,
+                                catalog: repository.activityCatalog,
                               ),
                             ),
                           );
@@ -414,7 +450,7 @@ class _SettingsScreen extends StatelessWidget {
                           final changed = await Navigator.of(context).push<bool>(
                             MaterialPageRoute(
                               builder: (_) => PortabilityScreen(
-                                repository: repository!,
+                                repository: repository,
                                 backupEnabled: root,
                               ),
                             ),
@@ -507,52 +543,38 @@ String _entryDay(BuildContext context, DateTime date) {
   return '$relative, $monthDay';
 }
 
-enum _ScoreTone {
-  mood(0xffe2e6c6, 0xff213a20, 0xff647a3e, 0xff37472d, 0xffdbe9bd, 0xffafc580),
-  energy(
-    0xfffddfc2,
-    0xff432b16,
-    0xffbe7631,
-    0xff503820,
-    0xffffdfbd,
-    0xffe7ad72,
-  ),
-  focus(0xffebe2f2, 0xff3e2e4e, 0xff8c719e, 0xff493d54, 0xfff0def8, 0xffc8a9d9),
-  aggression(
-    0xfff2ded6,
-    0xff502f27,
-    0xffa86d5b,
-    0xff543c35,
-    0xffffdbcf,
-    0xffdba590,
-  ),
-  sleep(0xffdde7ed, 0xff283d49, 0xff6b8797, 0xff394b55, 0xffd5e8f2, 0xffa4bfce),
-  anxiety(
-    0xffe2e4d2,
-    0xff2c3f2d,
-    0xff6d7d66,
-    0xff3b4838,
-    0xffdee8d5,
-    0xffb0c3a6,
+({Color fill, Color ink, Color track}) _scoreColors(
+  BuildContext context,
+  int value,
+) {
+  final theme = Theme.of(context);
+  final colors = theme.colorScheme;
+  final dark = theme.brightness == Brightness.dark;
+  final pigment = Color(value);
+  return (
+    fill: Color.alphaBlend(
+      pigment.withValues(alpha: dark ? 0.32 : 0.17),
+      colors.surface,
+    ),
+    ink: colors.onSurface,
+    track: dark ? Color.lerp(pigment, colors.onSurface, 0.50)! : pigment,
   );
+}
 
-  const _ScoreTone(
-    this.lightFill,
-    this.lightInk,
-    this.lightTrack,
-    this.darkFill,
-    this.darkInk,
-    this.darkTrack,
-  );
+class _ScaleReadError extends StatelessWidget {
+  const _ScaleReadError({required this.retry});
 
-  final int lightFill, lightInk, lightTrack, darkFill, darkInk, darkTrack;
+  final VoidCallback retry;
 
-  ({Color fill, Color ink, Color track}) colors(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return (
-      fill: Color(dark ? darkFill : lightFill),
-      ink: Color(dark ? darkInk : lightInk),
-      track: Color(dark ? darkTrack : lightTrack),
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(liveRegion: true, child: Text(l.scaleReadError)),
+        TextButton(onPressed: retry, child: Text(l.retry)),
+      ],
     );
   }
 }
@@ -592,6 +614,9 @@ class _HistoryScreenState extends State<HistoryScreen>
   final entryChanges = ValueNotifier<int>(0);
   int dataVersion = 0;
   Future<HistorySummary>? summary;
+  List<DiaryScale> scales = const [];
+  bool scaleReadError = false;
+  int scaleRequest = 0;
   int selectedTab = 0;
   SavedInsight? matchedInsight;
   int matchGeneration = 0;
@@ -806,12 +831,43 @@ class _HistoryScreenState extends State<HistoryScreen>
     if (mounted) _refreshMatch();
   }
 
-  void _refreshSummary() {
-    if (!mounted || widget.readOnly || store == null) return;
+  Future<void> _refreshSummary() async {
+    final current = store;
+    if (!mounted || widget.readOnly || current == null) return;
+    final next = current.readSummary(days: 7, through: DateTime.now());
     setState(() {
-      summary = store!.readSummary(days: 7, through: DateTime.now());
-      summary!.ignore();
+      summary = next;
     });
+    try {
+      await next;
+    } catch (_) {
+      // The preview renders this future's error and offers a retry.
+    }
+  }
+
+  Future<void> _readScales() async {
+    final current = store;
+    if (!mounted || current == null) return;
+    final generation = ++scaleRequest;
+    try {
+      final result = await current.scaleCatalog.readAll();
+      if (mounted && generation == scaleRequest) {
+        setState(() {
+          scales = result;
+          scaleReadError = false;
+        });
+      }
+    } catch (_) {
+      if (mounted && generation == scaleRequest) {
+        setState(() => scaleReadError = true);
+      }
+    }
+  }
+
+  Future<void> _reloadScales() async {
+    if (!mounted) return;
+    setState(() => tabGeneration++);
+    await Future.wait([_readScales(), _refreshSummary()]);
   }
 
   @override
@@ -837,6 +893,7 @@ class _HistoryScreenState extends State<HistoryScreen>
     requestGeneration++;
     paging = false;
     pagingFailed = false;
+    tabGeneration++;
     return _open();
   }
 
@@ -860,7 +917,8 @@ class _HistoryScreenState extends State<HistoryScreen>
         }
         store = opened;
       }
-      _refreshSummary();
+      unawaited(_readScales());
+      unawaited(_refreshSummary());
       if (!widget.readOnly) await _cleanup();
       final page = await store!.readPage();
       if (!mounted || generation != requestGeneration) return;
@@ -1110,6 +1168,7 @@ class _HistoryScreenState extends State<HistoryScreen>
                         l.cleanupError,
                         style: TextStyle(color: colors.error),
                       ),
+                    if (scaleReadError) _ScaleReadError(retry: _reloadScales),
                     if (!widget.readOnly && !error && store != null) ...[
                       const SizedBox(height: 2),
                       Padding(
@@ -1372,6 +1431,7 @@ class _HistoryScreenState extends State<HistoryScreen>
                         _HistoryCard(
                           saved: saved,
                           store: store!,
+                          scales: scales,
                           readOnly: widget.readOnly,
                           onChanged: _open,
                         ),
@@ -1458,7 +1518,7 @@ class _HistoryScreenState extends State<HistoryScreen>
             unavailable(),
           _SettingsScreen(
             root: true,
-            repository: currentStore is EntryRepository ? currentStore : null,
+            store: currentStore,
           ),
         ],
       ),
@@ -1545,12 +1605,14 @@ class _HistoryCard extends StatelessWidget {
   const _HistoryCard({
     required this.saved,
     required this.store,
+    required this.scales,
     required this.readOnly,
     this.onChanged,
   });
 
   final SavedEntry saved;
   final EntryStore store;
+  final List<DiaryScale> scales;
   final bool readOnly;
 
   /// Refreshes history after a confirmed change or an unconfirmed outcome.
@@ -1593,24 +1655,9 @@ class _HistoryCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Wrap(
-                spacing: 4,
-                runSpacing: 4,
-                children: [
-                  for (final (label, value, tone) in [
-                    (l.mood, entry.mood.toString(), _ScoreTone.mood),
-                    (l.energy, entry.energy?.toString() ?? '—', _ScoreTone.energy),
-                    (l.anxiety, entry.anxiety?.toString() ?? '—', _ScoreTone.anxiety),
-                    if (entry.focus != null)
-                      (l.focus, entry.focus.toString(), _ScoreTone.focus),
-                    if (entry.aggression != null)
-                      (l.aggression, entry.aggression.toString(), _ScoreTone.aggression),
-                    if (entry.sleepMinutes != null)
-                      (l.sleep, _sleepDuration(l, entry.sleepMinutes!), _ScoreTone.sleep),
-                  ])
-                    _ScorePill(label: label, value: value, tone: tone),
-                ],
-              ),
+              _EntryRatingPills(entry: entry, scales: scales),
+              if (entry.stateLabel case final label?)
+                Text(stateLabelText(l, label), style: theme.textTheme.bodySmall),
               if (saved.activities.isNotEmpty) ...[
                 const SizedBox(height: 5),
                 _ActivityChipsRow(activities: saved.activities),
@@ -1643,6 +1690,44 @@ class _HistoryCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _EntryRatingPills extends StatelessWidget {
+  const _EntryRatingPills({required this.entry, required this.scales});
+
+  final Entry entry;
+  final List<DiaryScale> scales;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    return Wrap(
+      spacing: 4,
+      runSpacing: 4,
+      children: [
+        for (final scale in scales)
+          if (entry.ratings.containsKey(scale.id) ||
+              (scale.isEnabled && scale.isRequired))
+            _ScorePill(
+              label: _ratingLabel(l, scale),
+              value: entry.ratings[scale.id]?.toString() ?? '—',
+              color: scale.color,
+              marker: scale.marker,
+            ),
+        if (entry.sleepMinutes case final minutes?)
+          _ScorePill(
+            label: l.sleep,
+            value: _sleepDuration(l, minutes),
+            color: 0xff6b8797,
+          ),
+      ],
+    );
+  }
+}
+
+String _ratingLabel(AppLocalizations l, DiaryScale scale) {
+  final name = diaryScaleName(l, scale);
+  return scale.isEnabled ? name : l.entryDisabledScale(name);
 }
 
 class _ActivityChipsRow extends StatelessWidget {
@@ -1801,15 +1886,21 @@ class _ActivityChip extends StatelessWidget {
 }
 
 class _ScorePill extends StatelessWidget {
-  const _ScorePill({required this.label, required this.tone, this.value});
+  const _ScorePill({
+    required this.label,
+    required this.color,
+    this.marker,
+    this.value,
+  });
 
   final String label;
-  final _ScoreTone tone;
+  final int color;
+  final ScaleMarker? marker;
   final String? value;
 
   @override
   Widget build(BuildContext context) {
-    final colors = tone.colors(context);
+    final colors = _scoreColors(context, color);
     final textTheme = Theme.of(context).textTheme;
     final style = value == null
         ? textTheme.titleMedium!.copyWith(height: 1.15)
@@ -1828,22 +1919,42 @@ class _ScorePill extends StatelessWidget {
           horizontal: value == null ? 11 : 7,
           vertical: 3,
         ),
-        child: Text.rich(
-          TextSpan(
-            text: label,
-            children: [
-              if (value != null)
-                TextSpan(
-                  text: '  $value',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                  ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (marker case final shape?) ...[
+              ExcludeSemantics(
+                child: DiaryScaleMarker(
+                  marker: shape,
+                  color: colors.track.toARGB32(),
+                  size: 12,
                 ),
+              ),
+              const SizedBox(width: 4),
             ],
-          ),
-          semanticsLabel: value == null ? label : '$label: $value',
-          style: style.copyWith(color: colors.ink, fontWeight: FontWeight.w700),
+            Flexible(
+              child: Text.rich(
+                TextSpan(
+                  text: label,
+                  children: [
+                    if (value != null)
+                      TextSpan(
+                        text: '  $value',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                  ],
+                ),
+                semanticsLabel: value == null ? label : '$label: $value',
+                style: style.copyWith(
+                  color: colors.ink,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -1959,11 +2070,11 @@ class EntryForm extends StatefulWidget {
 
 class _EntryFormState extends State<EntryForm> {
   final formKey = GlobalKey<FormState>();
-  final mood = TextEditingController();
-  final energy = TextEditingController();
-  final anxiety = TextEditingController();
-  final focus = TextEditingController();
-  final aggression = TextEditingController();
+  final scoreControllers = <String, TextEditingController>{};
+  List<DiaryScale> scales = const [];
+  bool loadingScales = true;
+  bool scaleReadError = false;
+  int scaleRequest = 0;
   final hours = TextEditingController();
   final minutes = TextEditingController();
   final note = TextEditingController();
@@ -1985,17 +2096,13 @@ class _EntryFormState extends State<EntryForm> {
   @override
   void initState() {
     super.initState();
+    _loadScales();
     final initial = widget.initial;
     if (initial == null) return;
     final entry = initial.entry;
     date = entry.date;
     eventMinuteOfDay = entry.eventMinuteOfDay;
     stateLabel = entry.stateLabel;
-    mood.text = '${entry.mood}';
-    energy.text = entry.energy?.toString() ?? '';
-    anxiety.text = entry.anxiety?.toString() ?? '';
-    focus.text = entry.focus?.toString() ?? '';
-    aggression.text = entry.aggression?.toString() ?? '';
     final sleep = entry.sleepMinutes;
     if (sleep != null) {
       hours.text = '${sleep ~/ 60}';
@@ -2004,18 +2111,44 @@ class _EntryFormState extends State<EntryForm> {
     note.text = entry.note ?? '';
   }
 
+  Future<void> _loadScales() async {
+    if (!mounted) return;
+    final generation = ++scaleRequest;
+    setState(() {
+      loadingScales = true;
+      scaleReadError = false;
+    });
+    try {
+      final all = await widget.store.scaleCatalog.readAll();
+      if (!mounted || generation != scaleRequest) return;
+      final original = widget.initial?.entry.ratings;
+      final visible = [
+        for (final scale in all)
+          if (scale.isEnabled || original?.containsKey(scale.id) == true) scale,
+      ];
+      for (final scale in visible) {
+        scoreControllers.putIfAbsent(
+          scale.id,
+          () => TextEditingController(text: original?[scale.id]?.toString()),
+        );
+      }
+      setState(() {
+        scales = visible;
+        loadingScales = false;
+      });
+    } catch (_) {
+      if (mounted && generation == scaleRequest) {
+        setState(() {
+          scaleReadError = true;
+          loadingScales = false;
+        });
+      }
+    }
+  }
+
   @override
   void dispose() {
-    for (final controller in [
-      mood,
-      energy,
-      anxiety,
-      focus,
-      aggression,
-      hours,
-      minutes,
-      note,
-    ]) {
+    for (final controller in [...scoreControllers.values, hours, minutes, note]) {
       controller.dispose();
     }
     super.dispose();
@@ -2024,6 +2157,7 @@ class _EntryFormState extends State<EntryForm> {
   void _backFromPicker() {
     if (!selectingActivities || saving || leaving) return;
     FocusScope.of(context).unfocus();
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     setState(() => selectingActivities = false);
   }
 
@@ -2061,7 +2195,7 @@ class _EntryFormState extends State<EntryForm> {
   }
 
   void _next() {
-    if (selectingActivities || leaving) return;
+    if (selectingActivities || leaving || loadingScales || scaleReadError) return;
     if (!formKey.currentState!.validate() ||
         _validatedDate(DateTime.now()) == null) {
       return;
@@ -2107,25 +2241,41 @@ class _EntryFormState extends State<EntryForm> {
   );
 
   Future<void> _save() async {
-    if (saving || saveUnknown || leaving) return;
+    if (saving || saveUnknown || leaving || loadingScales || scaleReadError) {
+      return;
+    }
     final initial = widget.initial;
     if (initial == null && !selectingActivities) return;
     if (initial != null && !formKey.currentState!.validate()) return;
     final savedAt = DateTime.now();
     final effectiveDate = _validatedDate(savedAt);
     if (effectiveDate == null) return;
+    final ratings = <String, int>{
+      for (final scale in scales)
+        scale.id: ?int.tryParse(scoreControllers[scale.id]!.text),
+    };
+    final hasSleep = hours.text.isNotEmpty || minutes.text.isNotEmpty;
+    if (ratings.isEmpty &&
+        !hasSleep &&
+        note.text.trim().isEmpty &&
+        stateLabel == null &&
+        activityIds.isEmpty &&
+        (initial?.activities.isEmpty ?? true)) {
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        SnackBar(content: Text(AppLocalizations.of(context)!.emptyDiaryEntry)),
+      );
+      return;
+    }
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     setState(() {
       saving = true;
       saveError = false;
     });
-    final hasSleep = hours.text.isNotEmpty || minutes.text.isNotEmpty;
     final entry = Entry(
       date: effectiveDate,
-      mood: int.parse(mood.text),
-      energy: int.tryParse(energy.text),
-      anxiety: int.tryParse(anxiety.text),
-      focus: int.tryParse(focus.text),
-      aggression: int.tryParse(aggression.text),
+      ratings: ratings,
       sleepMinutes: hasSleep
           ? (int.tryParse(hours.text) ?? 0) * 60 +
                 (int.tryParse(minutes.text) ?? 0)
@@ -2209,18 +2359,17 @@ class _EntryFormState extends State<EntryForm> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final material = MaterialLocalizations.of(context);
-    Widget score(
-      String label,
-      TextEditingController controller,
-      _ScoreTone tone, {
-      bool required = false,
-    }) {
-      final shades = tone.colors(context);
+    Widget score(DiaryScale scale) {
+      final controller = scoreControllers[scale.id]!;
+      final required = widget.initial == null && scale.isRequired;
+      final label = _ratingLabel(l, scale);
+      final shades = _scoreColors(context, scale.color);
       final number = int.tryParse(controller.text);
       final selected = number != null && number >= 0 && number <= 10;
       final fieldLabel = '$label (0–10)';
       final inactiveTrack = colors.onSurfaceVariant.withValues(alpha: 0.33);
       return FormField<String>(
+        key: ValueKey(scale.id),
         validator: (_) {
           if (controller.text.isEmpty) return required ? l.requiredScore : null;
           final score = int.tryParse(controller.text);
@@ -2243,10 +2392,24 @@ class _EntryFormState extends State<EntryForm> {
             children: [
               Row(
                 children: [
+                  if (required)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: ExcludeSemantics(
+                        child: Text('*', style: theme.textTheme.titleMedium),
+                      ),
+                    ),
                   Expanded(
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: _ScorePill(label: label, tone: tone),
+                      child: Tooltip(
+                        message: required ? l.scaleRequired : l.scaleOptional,
+                        child: _ScorePill(
+                          label: label,
+                          color: scale.color,
+                          marker: scale.marker,
+                        ),
+                      ),
                     ),
                   ),
                   if (!required && controller.text.isNotEmpty)
@@ -2468,12 +2631,26 @@ class _EntryFormState extends State<EntryForm> {
       return null;
     }
 
+    final appBar = AppBar(
+      title: Text(widget.initial == null ? l.newEntry : l.editEntry),
+      actions: [_SettingsButton(onScalesChanged: _loadScales)],
+    );
+    if (loadingScales || scaleReadError) {
+      return _withBackHandling(
+        Scaffold(
+          appBar: appBar,
+          body: Center(
+            child: loadingScales
+                ? const CircularProgressIndicator()
+                : _ScaleReadError(retry: _loadScales),
+          ),
+        ),
+      );
+    }
+
     return _withBackHandling(
       Scaffold(
-        appBar: AppBar(
-          title: Text(widget.initial == null ? l.newEntry : l.editEntry),
-          actions: const [_SettingsButton()],
-        ),
+        appBar: appBar,
         body: SafeArea(
           top: false,
           child: Form(
@@ -2641,20 +2818,16 @@ class _EntryFormState extends State<EntryForm> {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    l.formSubtitle,
+                    widget.initial == null &&
+                            scales.any((scale) => scale.isRequired)
+                        ? l.entryRequiredLegend
+                        : l.formSubtitle,
                     style: theme.textTheme.bodyLarge!.copyWith(
                       color: colors.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: 8),
-                  score(l.mood, mood, _ScoreTone.mood, required: true),
-                  score(l.energy, energy, _ScoreTone.energy,
-                      required: widget.initial == null || widget.initial!.entry.energy != null),
-                  score(l.anxiety, anxiety, _ScoreTone.anxiety,
-                      required: widget.initial == null || widget.initial!.entry.anxiety != null),
-                  const SizedBox(height: 5),
-                  score(l.focus, focus, _ScoreTone.focus),
-                  score(l.aggression, aggression, _ScoreTone.aggression),
+                  for (final scale in scales) score(scale),
                   StateLabelField(
                     value: stateLabel,
                     onChanged: (value) => setState(() {
@@ -2816,6 +2989,13 @@ class EntryDetail extends StatefulWidget {
 class _EntryDetailState extends State<EntryDetail> {
   late SavedEntry saved = widget.saved;
   bool deleting = false;
+  late Future<List<DiaryScale>> scales = widget.store.scaleCatalog.readAll();
+
+  void _readScales() {
+    setState(() {
+      scales = widget.store.scaleCatalog.readAll();
+    });
+  }
 
   Future<void> _delete() async {
     final l = AppLocalizations.of(context)!;
@@ -2871,7 +3051,9 @@ class _EntryDetailState extends State<EntryDetail> {
         builder: (_) => EntryForm(store: widget.store, initial: saved),
       ),
     );
-    if (changed != true || !mounted) return;
+    if (!mounted) return;
+    _readScales();
+    if (changed != true) return;
     widget.onChanged?.call();
     SavedEntry? fresh;
     try {
@@ -2947,11 +3129,51 @@ class _EntryDetailState extends State<EntryDetail> {
             line(l.date, material.formatFullDate(entry.date)),
             if (_eventTime(context, entry) case final value?)
               line(l.eventTime, value),
-            line(l.mood, '${entry.mood}'),
-            line(l.energy, entry.energy?.toString() ?? '—'),
-            line(l.anxiety, entry.anxiety?.toString() ?? '—'),
-            line(l.focus, entry.focus?.toString() ?? '—'),
-            line(l.aggression, entry.aggression?.toString() ?? '—'),
+            FutureBuilder<List<DiaryScale>>(
+              future: scales,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError) {
+                  return _ScaleReadError(retry: _readScales);
+                }
+                final definitions = snapshot.requireData;
+                final used = [
+                  for (final scale in definitions)
+                    if (entry.ratings.containsKey(scale.id) &&
+                        scale.contribution != ScaleContribution.none)
+                      _ratingLabel(l, scale),
+                ];
+                final score = HistorySummary.scoreEntry(
+                  entry.ratings,
+                  definitions,
+                );
+                final formatted = score == null
+                    ? '—'
+                    : NumberFormat('0.#', l.localeName).format(score);
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final scale in definitions)
+                      if (scale.isEnabled || entry.ratings.containsKey(scale.id))
+                        line(
+                          _ratingLabel(l, scale),
+                          entry.ratings[scale.id]?.toString() ?? '—',
+                        ),
+                    line(l.summaryOverall, formatted),
+                    line(
+                      l.entryScoreCount(used.length),
+                      used.isEmpty ? '—' : used.join(', '),
+                    ),
+                    Text(l.entryScoreRule),
+                    const SizedBox(height: 12),
+                  ],
+                );
+              },
+            ),
+            if (entry.stateLabel case final label?)
+              line(l.stateLabel, stateLabelText(l, label)),
             line(
               l.sleep,
               entry.sleepMinutes == null
@@ -3140,6 +3362,8 @@ class _TrashScreen extends StatefulWidget {
 
 class _TrashScreenState extends State<_TrashScreen> {
   List<SavedEntry> entries = [];
+  List<DiaryScale> scales = const [];
+  bool scaleReadError = false;
   bool loading = true;
   bool error = false;
   bool restoring = false;
@@ -3166,11 +3390,15 @@ class _TrashScreenState extends State<_TrashScreen> {
         error = false;
       });
     }
+    final scaleRead = _readScales();
     try {
       final result = await widget.store.readTrash();
+      final definitions = await scaleRead;
       if (mounted && current == request) {
         setState(() {
           entries = result;
+          scales = definitions ?? const [];
+          scaleReadError = definitions == null;
           loading = false;
         });
       }
@@ -3181,6 +3409,14 @@ class _TrashScreenState extends State<_TrashScreen> {
           loading = false;
         });
       }
+    }
+  }
+
+  Future<List<DiaryScale>?> _readScales() async {
+    try {
+      return await widget.store.scaleCatalog.readAll();
+    } catch (_) {
+      return null;
     }
   }
 
@@ -3231,17 +3467,38 @@ class _TrashScreenState extends State<_TrashScreen> {
                   if (index == 0) {
                     return Padding(
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                      child: Text(
-                        l.trashCount(entries.length),
-                        style: Theme.of(context).textTheme.titleMedium,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l.trashCount(entries.length),
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          if (scaleReadError) _ScaleReadError(retry: _load),
+                        ],
                       ),
                     );
                   }
                   final saved = entries[index - 1];
+                  final entry = saved.entry;
                   return ListTile(
-                    title: Text(_entryDay(context, saved.entry.date)),
-                    subtitle: Text(
-                      saved.entry.note ?? '${l.mood}: ${saved.entry.mood}',
+                    title: Text(_entryDay(context, entry.date)),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _EntryRatingPills(entry: entry, scales: scales),
+                        if (entry.stateLabel case final label?)
+                          Text(stateLabelText(l, label)),
+                        if (saved.activities.isNotEmpty)
+                          _ActivityChipsRow(activities: saved.activities),
+                        if (entry.note case final note?)
+                          Text(
+                            note,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                      ],
                     ),
                     trailing: TextButton(
                       onPressed: restoring ? null : () => _restore(saved),

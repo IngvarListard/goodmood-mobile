@@ -18,6 +18,11 @@ import 'package:goodmood_mobile/insights/insight_repository.dart';
 import 'package:goodmood_mobile/insights/insights_screen.dart';
 import 'package:goodmood_mobile/main.dart';
 import 'package:goodmood_mobile/preferences/preferences_store.dart';
+import 'package:goodmood_mobile/scales/diary_scale.dart';
+import 'package:goodmood_mobile/scales/diary_scale_catalog.dart';
+import 'package:goodmood_mobile/scales/diary_scale_editor.dart';
+import 'package:goodmood_mobile/scales/diary_scale_schema.dart';
+import 'package:goodmood_mobile/scales/diary_scales_screen.dart';
 
 class FakeActivityCatalog implements ActivityCatalog {
   static final groups = ActivitySchema.starterGroupRows
@@ -282,9 +287,104 @@ class FakeActivityCatalog implements ActivityCatalog {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class FakeScaleCatalog implements DiaryScaleCatalog {
+  final _definitions = <String, DiaryScale>{
+    for (final row in DiaryScaleSchema.starterRows)
+      row['id'] as String: DiaryScale(
+        id: row['id'] as String,
+        name: null,
+        isRequired: row['is_required'] == 1,
+        color: row['color'] as int,
+        marker: ScaleMarker.values.byName(row['marker'] as String),
+        contribution: ScaleContribution.values.byName(row['contribution'] as String),
+        isEnabled: true,
+        position: row['position'] as int,
+      ),
+  };
+  final _hidden = <String>{};
+  bool failRead = false;
+  int _nextId = 1;
+
+  @override
+  Future<List<DiaryScale>> readAll() async {
+    if (failRead) throw StateError('synthetic scales read failure');
+    return _definitions.values.toList()
+      ..sort((a, b) => a.position.compareTo(b.position));
+  }
+
+  @override
+  Future<String> create(DiaryScaleDraft draft) async {
+    final id = 'custom-${(_nextId++).toRadixString(16).padLeft(32, '0')}';
+    _definitions[id] = DiaryScale(
+      id: id,
+      name: draft.name,
+      isRequired: draft.isRequired,
+      color: draft.color,
+      marker: draft.marker,
+      contribution: draft.contribution,
+      isEnabled: true,
+      position: _definitions.length,
+    );
+    return id;
+  }
+
+  void _change(
+    String id, {
+    DiaryScaleDraft? draft,
+    bool? enabled,
+    int? position,
+  }) {
+    final original = _definitions[id]!;
+    _definitions[id] = DiaryScale(
+      id: id,
+      name: draft == null ? original.name : draft.name,
+      isRequired: draft?.isRequired ?? original.isRequired,
+      color: draft?.color ?? original.color,
+      marker: draft?.marker ?? original.marker,
+      contribution: draft?.contribution ?? original.contribution,
+      isEnabled: enabled ?? original.isEnabled,
+      position: position ?? original.position,
+    );
+  }
+
+  @override
+  Future<void> update(String id, DiaryScaleDraft draft) async =>
+      _change(id, draft: draft);
+
+  @override
+  Future<void> setEnabled(String id, bool enabled) async =>
+      _change(id, enabled: enabled);
+
+  @override
+  Future<void> reorder(List<String> enabledIds) async {
+    final order = [
+      ...enabledIds,
+      for (final scale in _definitions.values)
+        if (!scale.isEnabled) scale.id,
+    ];
+    for (final (index, id) in order.indexed) {
+      _change(id, position: index);
+    }
+  }
+
+  @override
+  Future<Set<String>> readHiddenSeries() async => Set.of(_hidden);
+
+  @override
+  Future<void> setSeriesVisible(String id, bool visible) async {
+    if (visible) {
+      _hidden.remove(id);
+    } else {
+      _hidden.add(id);
+    }
+  }
+}
+
 class FakeStore implements EntryStore {
   @override
   final FakeActivityCatalog activityCatalog = FakeActivityCatalog();
+  @override
+  final FakeScaleCatalog scaleCatalog = FakeScaleCatalog();
 
   final entries = <SavedEntry>[];
   final trash = <SavedEntry>[];
@@ -302,15 +402,29 @@ class FakeStore implements EntryStore {
   }) async {
     summaryWindows.add(days);
     if (failSummary) throw StateError('synthetic summary failure');
-    return HistorySummary([
-      for (var i = days - 1; i >= 0; i--)
-        SummaryDay(
-          DateTime(through.year, through.month, through.day - i),
-          summaryHasData && i == 0
-              ? {SummaryAxis.mood: 0, SummaryAxis.energy: 8}
-              : {},
-        ),
-    ]);
+    final scales = await scaleCatalog.readAll();
+    return HistorySummary.calculate(
+      days: days,
+      through: through,
+      scales: scales,
+      entries: [
+        for (final saved in entries)
+          (date: saved.entry.date, ratings: saved.entry.ratings),
+        if (summaryHasData)
+          (
+            date: DateTime(through.year, through.month, through.day),
+            ratings: {
+              'mood': 0,
+              'energy': 8,
+              if (days == 30) ...{
+                'anxiety': 6,
+                'focus': 4,
+                'aggression': 2,
+              },
+            },
+          ),
+      ],
+    );
   }
 
   @override
@@ -710,7 +824,10 @@ Future<void> openEntryPicker(WidgetTester tester, {bool ru = false}) async {
 Future<void> openSettingsCatalog(WidgetTester tester) async {
   await tester.tap(find.text('Settings'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Activities'));
+  final activities = find.text('Activities');
+  await tester.ensureVisible(activities);
+  await tester.pumpAndSettle();
+  await tester.tap(activities);
   await tester.pumpAndSettle();
   expect(find.byType(ActivityCatalogScreen), findsOneWidget);
 }
@@ -756,9 +873,262 @@ Future<void> fillWizard(
 SavedEntry pageEntry(int id, DateTime date) => SavedEntry(
   id: id,
   createdAt: date.toUtc(),
-  entry: Entry(date: date, mood: 4, energy: 5, anxiety: 6),
+  entry: Entry(date: date, ratings: const {'mood': 4, 'energy': 5, 'anxiety': 6}),
 );
+
+Future<void> openDiaryScales(WidgetTester tester, {bool fromForm = false}) async {
+  await tester.tap(
+    fromForm
+        ? find.byTooltip('Settings')
+        : find.descendant(
+            of: find.byType(NavigationBar),
+            matching: find.text('Settings'),
+          ),
+  );
+  await tester.pumpAndSettle();
+  final tile = find.byKey(const ValueKey('settings-diary-scales'));
+  await tester.ensureVisible(tile);
+  await tester.tap(tile);
+  await tester.pumpAndSettle();
+  expect(find.byType(DiaryScalesScreen), findsOneWidget);
+}
+
+Future<void> selectContribution(
+  WidgetTester tester,
+  ScaleContribution contribution,
+) async {
+  final radio = find.byKey(ValueKey('scale-contribution-${contribution.name}'));
+  final scroll = find.descendant(
+    of: find.byType(DiaryScaleEditor),
+    matching: find.byType(Scrollable),
+  ).first;
+  await tester.scrollUntilVisible(radio, 200, scrollable: scroll);
+  await tester.ensureVisible(radio);
+  await tester.tap(radio);
+  await tester.pumpAndSettle();
+}
+
+const staminaDraft = DiaryScaleDraft(
+  name: 'Stamina',
+  isRequired: true,
+  color: 0xff3a7045,
+  marker: ScaleMarker.diamond,
+  contribution: ScaleContribution.direct,
+);
+
 void main() {
+  testWidgets('catalogue refresh keeps the draft on failure and applies new order and requirements', (
+    tester,
+  ) async {
+    tallSurface(tester);
+    final store = FakeStore();
+    for (final id in ['energy', 'anxiety', 'aggression']) {
+      await store.scaleCatalog.setEnabled(id, false);
+    }
+    await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'New entry'));
+    await tester.pumpAndSettle();
+    await tester.enterText(entryField('Mood (0–10)'), '0');
+    await tester.enterText(entryField('Note'), 'synthetic retained note');
+    await openDiaryScales(tester, fromForm: true);
+
+    await tester.tap(find.text('Add scale'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('scale-name')), 'Stamina');
+    await tester.tap(find.widgetWithText(SwitchListTile, 'Required scale'));
+    await tester.pumpAndSettle();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await selectContribution(tester, ScaleContribution.direct);
+    await tester.tap(find.byKey(const ValueKey('scale-save')));
+    await tester.pumpAndSettle();
+    final id = (await store.scaleCatalog.readAll())
+        .singleWhere((scale) => scale.name == 'Stamina').id;
+    await tester.tap(find.byTooltip('Change scale order: Stamina'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('scale-up-$id')));
+    await tester.pumpAndSettle();
+
+    store.scaleCatalog.failRead = true;
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Could not load scales.'), findsOneWidget);
+    expect(entryNext, findsNothing);
+    store.scaleCatalog.failRead = false;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    final stamina = entryField('Stamina (0–10)');
+    final focus = entryField('Focus (0–10)');
+    expect(tester.getTopLeft(stamina).dy, lessThan(tester.getTopLeft(focus).dy));
+    expect(entryField('Energy (0–10)'), findsNothing);
+    expect(
+      tester.widget<TextFormField>(entryField('Mood (0–10)')).controller!.text,
+      '0',
+    );
+    expect(
+      tester.widget<TextFormField>(entryField('Note')).controller!.text,
+      'synthetic retained note',
+    );
+    await tapNext(tester);
+    expect(find.text('Choose a number from 0 to 10'), findsOneWidget);
+    expect(find.byType(ActivityPicker), findsNothing);
+    expect(store.attempts, 0);
+    await tester.ensureVisible(stamina);
+    await tester.enterText(stamina, '0');
+    await tapSave(tester);
+    await tester.pumpAndSettle();
+    expect(store.entries.single.entry.ratings, {'mood': 0, id: 0});
+    expect(store.entries.single.entry.note, 'synthetic retained note');
+    expect(badge('Stamina', '0'), findsOneWidget);
+  });
+
+  for (final content in ['activity', 'sleep', 'note', 'tag']) {
+    testWidgets('an entry can contain only $content without ratings', (tester) async {
+      final store = FakeStore();
+      for (final id in builtinDiaryScaleIds) {
+        await store.scaleCatalog.setEnabled(id, false);
+      }
+      await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'New entry'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Slider), findsNothing);
+      switch (content) {
+        case 'sleep':
+          await tester.enterText(
+            find.widgetWithText(TextFormField, 'Minutes'),
+            '0',
+          );
+        case 'note':
+          await tester.enterText(entryField('Note'), 'synthetic note only');
+        case 'tag':
+          await tester.tap(find.byType(DropdownButtonFormField<StateLabel?>));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Low').last);
+          await tester.pumpAndSettle();
+      }
+      await tapNext(tester);
+      await tester.pumpAndSettle();
+      expect(store.attempts, 0);
+      if (content == 'activity') {
+        await tapActivitySave(tester);
+        await tester.pumpAndSettle();
+        expect(find.byType(ActivityPicker), findsOneWidget);
+        expect(
+          find.text('Add a rating, activity, sleep, note, or state tag before saving.'),
+          findsOneWidget,
+        );
+        expect(store.attempts, 0);
+        await tester.pump(const Duration(seconds: 4));
+        await tester.pumpAndSettle();
+        await tester.tap(activityButton(1));
+        await tester.pumpAndSettle();
+      }
+      await tapActivitySave(tester);
+      await tester.pumpAndSettle();
+      final saved = store.entries.single;
+      expect(saved.entry.ratings, isEmpty);
+      expect(saved.entry.sleepMinutes, content == 'sleep' ? 0 : null);
+      expect(saved.entry.note, content == 'note' ? 'synthetic note only' : null);
+      expect(saved.entry.stateLabel, content == 'tag' ? StateLabel.low : null);
+      expect(saved.activities.map((activity) => activity.id), content == 'activity' ? [1] : []);
+    });
+  }
+
+  testWidgets('historical disabled ratings stay usable until cleared', (tester) async {
+    tallSurface(tester);
+    final store = FakeStore();
+    await store.scaleCatalog.create(staminaDraft);
+    await store.scaleCatalog.setEnabled('focus', false);
+    await store.create(
+      Entry(
+        date: DateTime.now(),
+        ratings: const {'mood': 8, 'anxiety': 8, 'focus': 0},
+        note: 'synthetic historical rating',
+      ),
+    );
+    await store.create(
+      Entry(
+        date: DateTime.now(),
+        ratings: const {'focus': 0},
+        note: 'synthetic trashed rating',
+      ),
+    );
+    await store.moveToTrash(store.entries.first.id);
+    await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+    await tester.pumpAndSettle();
+    expect(badge('Focus (disabled)', '0'), findsOneWidget);
+    await tester.tap(find.text('Trash'));
+    await tester.pumpAndSettle();
+    expect(find.text('synthetic trashed rating'), findsOneWidget);
+    expect(badge('Focus (disabled)', '0'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('synthetic historical rating'));
+    await tester.pumpAndSettle();
+    expect(find.text('Stamina: —'), findsOneWidget);
+    expect(find.text('Summary score: 3.3'), findsOneWidget);
+    expect(find.text('3 scales used: Mood, Anxiety, Focus (disabled)'), findsOneWidget);
+    expect(find.textContaining('Reverse scales count as 10 minus the rating.'), findsOneWidget);
+    final disabledField = entryField('Focus (disabled) (0–10)');
+    for (final value in ['6', '']) {
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      await tester.enterText(disabledField, value);
+      await tapSave(tester, 'Save changes');
+      await tester.pumpAndSettle();
+      expect(store.updated!.entry.ratings['focus'], int.tryParse(value));
+      expect(store.updated!.entry.ratings, isNot(contains('energy')));
+    }
+    expect(find.textContaining('Focus (disabled):'), findsNothing);
+    expect(find.text('Stamina: —'), findsOneWidget);
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    expect(disabledField, findsNothing);
+    expect(entryField('Stamina (0–10)'), findsOneWidget);
+  });
+
+  testWidgets('catalogue formula changes refresh feed and bottom-tab statistics', (
+    tester,
+  ) async {
+    tallSurface(tester);
+    final store = FakeStore();
+    await store.create(
+      Entry(date: DateTime.now(), ratings: const {'mood': 8}),
+    );
+    await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
+    await tester.pumpAndSettle();
+    final preview = find.byType(SummaryPreview);
+    expect(
+      (await tester.widget<SummaryPreview>(preview).summary).average(summaryScaleId),
+      8,
+    );
+    await openDiaryScales(tester);
+    await tester.tap(find.text('Mood'));
+    await tester.pumpAndSettle();
+    await selectContribution(tester, ScaleContribution.reverse);
+    await tester.tap(find.byKey(const ValueKey('scale-save')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save and recalculate'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Feed').last);
+    await tester.pumpAndSettle();
+    expect(
+      (await tester.widget<SummaryPreview>(preview).summary).average(summaryScaleId),
+      2,
+    );
+    expect(badge('Mood', '8'), findsOneWidget);
+    await tester.tap(find.text('Statistics'));
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.text('Summary score: 2'), findsOneWidget);
+  });
+
   testWidgets(
     'period-only advice updates and stays hidden across change and undo',
     (tester) async {
@@ -844,9 +1214,7 @@ void main() {
         createdAt: today,
         entry: Entry(
           date: today,
-          mood: 5,
-          energy: 5,
-          anxiety: 5,
+          ratings: const {'mood': 5, 'energy': 5, 'anxiety': 5},
           stateLabel: StateLabel.low,
         ),
       ),
@@ -883,7 +1251,10 @@ void main() {
       SavedEntry(
         id: 2,
         createdAt: today,
-        entry: Entry(date: today, mood: 5, energy: 5, anxiety: 5),
+        entry: Entry(
+          date: today,
+          ratings: const {'mood': 5, 'energy': 5, 'anxiety': 5},
+        ),
       ),
     );
     await tester.tap(find.text('Insights'));
@@ -910,9 +1281,7 @@ void main() {
         createdAt: today,
         entry: Entry(
           date: today,
-          mood: 5,
-          energy: 5,
-          anxiety: 5,
+          ratings: const {'mood': 5, 'energy': 5, 'anxiety': 5},
           stateLabel: StateLabel.low,
         ),
       ),
@@ -990,9 +1359,7 @@ void main() {
         createdAt: today,
         entry: Entry(
           date: today,
-          mood: 5,
-          energy: 5,
-          anxiety: 5,
+          ratings: const {'mood': 5, 'energy': 5, 'anxiety': 5},
           stateLabel: StateLabel.low,
         ),
       ),
@@ -1057,9 +1424,7 @@ void main() {
       await store.create(
         Entry(
           date: DateTime(2026, 1, 20 - i),
-          mood: 5,
-          energy: 5,
-          anxiety: 5,
+          ratings: const {'mood': 5, 'energy': 5, 'anxiety': 5},
           note: 'synthetic $i',
         ),
       );
@@ -1128,7 +1493,10 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final store = FakeStore();
     await store.create(
-      Entry(date: DateTime(2026, 1, 20), mood: 5, energy: 5, anxiety: 5),
+      Entry(
+        date: DateTime(2026, 1, 20),
+        ratings: const {'mood': 5, 'energy': 5, 'anxiety': 5},
+      ),
     );
     await tester.pumpWidget(
       GoodMoodApp(
@@ -1319,10 +1687,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getSize(summaryList).width, 360);
     expect(store.summaryWindows, [7, 7, 7]);
-    expect(find.byType(FilterChip), findsNWidgets(5));
+    expect(find.byType(FilterChip), findsNWidgets(3));
     final metrics = find.byKey(const ValueKey('summary-metrics-scroll'));
     expect(find.text('Date'), findsOneWidget);
-    expect(find.text('Agg.'), findsOneWidget);
+    expect(find.text('Aggression'), findsNothing);
     expect(metrics, findsNothing);
     expect(find.text('Mood: 0'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilterChip, 'Mood'));
@@ -1376,14 +1744,18 @@ void main() {
     final store = FakeStore()..failSummary = true;
     await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Mood · 7 days'));
+    await tester.tap(find.text('Summary score · 7 days'));
     await tester.pumpAndSettle();
     expect(find.text('Could not read the summary.'), findsOneWidget);
     store.failSummary = false;
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     expect(find.text('No data for the selected measures.'), findsOneWidget);
-    for (final name in ['Mood', 'Energy', 'Anxiety', 'Focus', 'Aggression']) {
+    expect(find.byType(FilterChip), findsNothing);
+    store.summaryHasData = true;
+    await tester.tap(find.text('3 days'));
+    await tester.pumpAndSettle();
+    for (final name in ['Summary score', 'Mood', 'Energy']) {
       await tester.tap(find.widgetWithText(FilterChip, name));
       await tester.pumpAndSettle();
     }
@@ -1464,6 +1836,16 @@ void main() {
     await tester.tap(find.text('Dark'));
     await tester.pumpAndSettle();
     expect(prefs.value.theme, AppTheme.system);
+    // Плитка «Шкалы дневника» удлинила настройки: ряд ошибки ниже вьюпорта.
+    await tester.scrollUntilVisible(
+      find.text('Could not save settings. The previous selection is still active.'),
+      150,
+      scrollable: find.descendant(
+        of: find.byType(Scaffold).last,
+        matching: find.byType(Scrollable),
+      ).first,
+    );
+    await tester.pumpAndSettle();
     expect(
       find.text(
         'Could not save settings. The previous selection is still active.',
@@ -1573,7 +1955,11 @@ void main() {
     SavedEntry dayEntry(int id, DateTime date, String note) => SavedEntry(
       id: id,
       createdAt: DateTime(date.year, date.month, date.day, 20, id),
-      entry: Entry(date: date, mood: 4, energy: 5, anxiety: 6, note: note),
+      entry: Entry(
+        date: date,
+        ratings: const {'mood': 4, 'energy': 5, 'anxiety': 6},
+        note: note,
+      ),
     );
     final store = FakeStore()
       ..entries.addAll([
@@ -1656,9 +2042,7 @@ void main() {
     await store.create(
       Entry(
         date: DateTime(2024, 2, 3),
-        mood: 4,
-        energy: 5,
-        anxiety: 6,
+        ratings: const {'mood': 4, 'energy': 5, 'anxiety': 6},
         sleepMinutes: 432,
         note: 'synthetic trash entry',
       ),
@@ -1738,9 +2122,7 @@ void main() {
               createdAt: null,
               entry: Entry(
                 date: DateTime(2024, 2, i),
-                mood: 4,
-                energy: 5,
-                anxiety: 6,
+                ratings: const {'mood': 4, 'energy': 5, 'anxiety': 6},
               ),
             ),
           );
@@ -1827,7 +2209,7 @@ void main() {
     await tapSave(tester);
     await tester.pumpAndSettle();
     expect(store.entries.single.entry.note, note);
-    expect(store.entries.single.entry.focus, isNull);
+    expect(store.entries.single.entry.ratings, isNot(contains('focus')));
     await tester.tap(find.text('Mood  0'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
@@ -1908,7 +2290,7 @@ void main() {
     expect(store.entries, hasLength(2));
     final saved = store.entries.first;
     expect(saved.entry.date, today);
-    expect(saved.entry.mood, 7);
+    expect(saved.entry.ratings['mood'], 7);
     expect(saved.entry.note, 'synthetic activities draft');
     expect(saved.activities.map((activity) => activity.id), unorderedEquals([1, 10]));
     expect(store.entries.last, same(existing));
@@ -2044,8 +2426,8 @@ void main() {
       store.pending!.complete();
       await tester.pumpAndSettle();
       expect(store.entries, hasLength(1));
-      expect(store.entries.single.entry.mood, 0);
-      expect(store.entries.single.entry.focus, 0);
+      expect(store.entries.single.entry.ratings['mood'], 0);
+      expect(store.entries.single.entry.ratings['focus'], 0);
       expect(store.entries.single.entry.sleepMinutes, 422);
       expect(store.entries.single.entry.note, 'synthetic input');
       expect(store.entries.single.activities.single.id, 1);
@@ -2380,8 +2762,8 @@ void main() {
     await tapSave(tester);
     await tester.pumpAndSettle();
     final entry = store.entries.single.entry;
-    expect(entry.focus, isNull);
-    expect(entry.aggression, isNull);
+    expect(entry.ratings, isNot(contains('focus')));
+    expect(entry.ratings, isNot(contains('aggression')));
     expect(entry.sleepMinutes, isNull);
     expect(entry.note, isNull);
   });
@@ -2460,8 +2842,8 @@ void main() {
         expect(
           find.text(
             locale.languageCode == 'ru'
-                ? 'Настроение, энергия и тревога обязательны. Остальное — по желанию.'
-                : 'Mood, energy, and anxiety are required. The rest is optional.',
+                ? 'Обязательные шкалы помечены звёздочкой.'
+                : 'Required scales are marked with *.',
           ),
           findsOneWidget,
         );
@@ -2517,7 +2899,7 @@ void main() {
         await tapActivitySave(tester);
         await tester.pumpAndSettle();
         expect(store.entries, hasLength(1));
-        expect(store.entries.single.entry.mood, 5);
+        expect(store.entries.single.entry.ratings['mood'], 5);
         expect(tester.takeException(), isNull);
       });
 
@@ -2640,7 +3022,7 @@ void main() {
       await tapSave(tester);
       await tester.pumpAndSettle();
       expect(store.entries.single.entry.sleepMinutes, 0);
-      expect(store.entries.single.entry.aggression, isNull);
+      expect(store.entries.single.entry.ratings, isNot(contains('aggression')));
     },
   );
   for (final locale in [const Locale('en'), const Locale('ru')]) {
@@ -2667,11 +3049,13 @@ void main() {
               createdAt: created,
               entry: Entry(
                 date: created,
-                mood: 0,
-                energy: 10,
-                anxiety: 5,
-                focus: 6,
-                aggression: 8,
+                ratings: const {
+                  'mood': 0,
+                  'energy': 10,
+                  'anxiety': 5,
+                  'focus': 6,
+                  'aggression': 8,
+                },
                 sleepMinutes: 437,
                 eventMinuteOfDay: 14 * 60 + 37,
                 note: note,
@@ -2762,11 +3146,13 @@ void main() {
             createdAt: date,
             entry: Entry(
               date: date,
-              mood: 1,
-              energy: 2,
-              anxiety: 3,
-              focus: focus,
-              aggression: aggression,
+              ratings: {
+                'mood': 1,
+                'energy': 2,
+                'anxiety': 3,
+                'focus': ?focus,
+                'aggression': ?aggression,
+              },
               sleepMinutes: sleep,
               note: note,
             ),
@@ -2914,11 +3300,13 @@ void main() {
           createdAt: DateTime.utc(2026, 11, 20, 9, 30),
           entry: Entry(
             date: DateTime(2026, 11, 20),
-            mood: 4,
-            energy: 6,
-            anxiety: 2,
-            focus: 5,
-            aggression: 0,
+            ratings: const {
+              'mood': 4,
+              'energy': 6,
+              'anxiety': 2,
+              'focus': 5,
+              'aggression': 0,
+            },
             sleepMinutes: 437,
             note: 'synthetic note',
           ),
@@ -2948,9 +3336,7 @@ void main() {
         historicalCreatedAt: raw,
         entry: Entry(
           date: DateTime(2020, 4, 5),
-          mood: 4,
-          energy: null,
-          anxiety: null,
+          ratings: const {'mood': 4},
           sleepMinutes: 1502,
           note: 'historical note',
         ),
@@ -2962,6 +3348,15 @@ void main() {
     expect(badge('Anxiety', '—'), findsOneWidget);
     expect(badge('Sleep', '25 h 2 min'), findsOneWidget);
     await tester.tap(find.text('historical note'));
+    await tester.pumpAndSettle();
+    // Строки сводки удлинили детали: метка «Added» ниже вьюпорта,
+    // ленивый список строит её только при прокрутке.
+    final detailScroll = find.descendant(
+      of: find.byType(EntryDetail),
+      matching: find.byType(Scrollable),
+    );
+    await tester.scrollUntilVisible(find.textContaining(raw), 200,
+        scrollable: detailScroll);
     await tester.pumpAndSettle();
     expect(find.textContaining(raw), findsOneWidget);
     expect(find.text('Energy: —'), findsOneWidget);
@@ -2975,8 +3370,8 @@ void main() {
     await tester.enterText(entryField('Note'), 'changed historical note');
     await tapSave(tester, 'Save changes');
     await tester.pumpAndSettle();
-    expect(store.updated!.entry.energy, isNull);
-    expect(store.updated!.entry.anxiety, isNull);
+    expect(store.updated!.entry.ratings, isNot(contains('energy')));
+    expect(store.updated!.entry.ratings, isNot(contains('anxiety')));
     expect(store.updated!.entry.sleepMinutes, 1502);
     expect(store.updated!.historicalCreatedAt, raw);
     expect(find.text('changed historical note'), findsOneWidget);
@@ -2995,7 +3390,7 @@ void main() {
     await tapSave(tester, 'Save changes');
     await tester.pumpAndSettle();
     expect(store.updated!.entry.sleepMinutes, isNull);
-    expect(store.updated!.entry.energy, isNull);
+    expect(store.updated!.entry.ratings, isNot(contains('energy')));
   });
 
   testWidgets('edit saves only changed fields, keeping id and creation time', (
@@ -3016,10 +3411,10 @@ void main() {
     expect(saved.id, 7);
     expect(saved.createdAt, DateTime.utc(2026, 11, 20, 9, 30));
     expect(saved.activities.single.id, 1);
-    expect(saved.entry.mood, 9);
-    expect(saved.entry.energy, 6);
-    expect(saved.entry.focus, 5);
-    expect(saved.entry.aggression, 0);
+    expect(saved.entry.ratings['mood'], 9);
+    expect(saved.entry.ratings['energy'], 6);
+    expect(saved.entry.ratings['focus'], 5);
+    expect(saved.entry.ratings['aggression'], 0);
     expect(saved.entry.sleepMinutes, 437);
     expect(saved.entry.note, 'synthetic note');
     expect(find.byType(EntryDetail), findsOneWidget);
@@ -3045,7 +3440,7 @@ void main() {
     }
     await tapSave(tester, 'Save changes');
     await tester.pumpAndSettle();
-    expect(store.updated!.entry.aggression, isNull);
+    expect(store.updated!.entry.ratings, isNot(contains('aggression')));
     expect(store.updated!.entry.sleepMinutes, isNull);
     expect(find.text('Aggression: —'), findsOneWidget);
     expect(find.text('Sleep: —'), findsOneWidget);
@@ -3104,7 +3499,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.updated, isNull);
     expect(
-      store.entries.single.entry.mood,
+      store.entries.single.entry.ratings['mood'],
       4,
       reason: 'failed update must not touch stored data',
     );
@@ -3481,9 +3876,7 @@ void main() {
     await store.create(
       Entry(
         date: DateUtils.dateOnly(DateTime.now()),
-        mood: 5,
-        energy: 5,
-        anxiety: 5,
+        ratings: const {'mood': 5, 'energy': 5, 'anxiety': 5},
       ),
       activityIds: {swimId},
     );
@@ -3539,9 +3932,7 @@ void main() {
       await store.create(
         Entry(
           date: DateUtils.dateOnly(DateTime.now()),
-          mood: 5,
-          energy: 5,
-          anxiety: 5,
+          ratings: const {'mood': 5, 'energy': 5, 'anxiety': 5},
         ),
         activityIds: {swimId},
       );
@@ -3745,11 +4136,13 @@ void main() {
     createdAt: DateTime.utc(2026, 11, 20, 9, 30),
     entry: Entry(
       date: DateTime(2026, 11, 20),
-      mood: 4,
-      energy: 6,
-      anxiety: 2,
-      focus: 5,
-      aggression: 0,
+      ratings: const {
+        'mood': 4,
+        'energy': 6,
+        'anxiety': 2,
+        'focus': 5,
+        'aggression': 0,
+      },
       sleepMinutes: 437,
       note: note,
     ),
@@ -4031,11 +4424,13 @@ void main() {
       final saved = store.entries.single;
       expect(saved.activities.map((activity) => activity.id), [1, 4]);
       expect(saved.entry.note, 'synthetic editor note');
-      expect(saved.entry.mood, 4);
-      expect(saved.entry.energy, 6);
-      expect(saved.entry.anxiety, 2);
-      expect(saved.entry.focus, 5);
-      expect(saved.entry.aggression, 0);
+      expect(saved.entry.ratings, {
+        'mood': 4,
+        'energy': 6,
+        'anxiety': 2,
+        'focus': 5,
+        'aggression': 0,
+      });
       expect(saved.entry.sleepMinutes, 437);
       expect(saved.createdAt, DateTime.utc(2026, 11, 20, 9, 30));
 

@@ -36,9 +36,7 @@ void main() {
         createdAt: DateTime.utc(2026, 11, 28, 12, 10),
         entry: Entry(
           date: DateTime(2026, 11, 27),
-          mood: 5,
-          energy: 4,
-          anxiety: 3,
+          ratings: const {'mood': 5, 'energy': 4, 'anxiety': 3},
           eventMinuteOfDay: 14 * 60 + 32,
           note: 'synthetic card note',
         ),
@@ -71,7 +69,10 @@ void main() {
     store.entries.add(SavedEntry(
       id: 3,
       createdAt: null,
-      entry: Entry(date: DateTime(2020, 1, 2), mood: 5, energy: 4, anxiety: 3),
+      entry: Entry(
+        date: DateTime(2020, 1, 2),
+        ratings: const {'mood': 5, 'energy': 4, 'anxiety': 3},
+      ),
     ));
     await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
     await tester.pumpAndSettle();
@@ -93,9 +94,7 @@ void main() {
         createdAt: DateTime.utc(2026, 11, 28, 12),
         entry: Entry(
           date: DateTime(2026, 11, 27),
-          mood: 5,
-          energy: 4,
-          anxiety: 3,
+          ratings: const {'mood': 5, 'energy': 4, 'anxiety': 3},
           note: 'synthetic full note',
           eventMinuteOfDay: 10 * 60 + 5,
         ),
@@ -105,9 +104,7 @@ void main() {
         createdAt: DateTime.utc(2026, 11, 28, 11),
         entry: Entry(
           date: DateTime(2026, 11, 26),
-          mood: 7,
-          energy: 4,
-          anxiety: 3,
+          ratings: const {'mood': 7, 'energy': 4, 'anxiety': 3},
         ),
       ));
     await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
@@ -140,18 +137,24 @@ void main() {
           addTearDown(tester.view.resetPhysicalSize);
           addTearDown(tester.view.resetDevicePixelRatio);
           addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+          // Сценарий про «вчерашнюю» запись: дата была захардкожена и
+          // перестала быть вчера, поэтому считаем её от текущего дня.
+          final now = DateUtils.dateOnly(DateTime.now());
+          final yesterday = DateTime(now.year, now.month, now.day - 1);
           final store = helpers.FakeStore()
             ..entries.add(
               SavedEntry(
                 id: 4,
-                createdAt: DateTime.utc(2026, 11, 28, 12),
+                createdAt: DateTime(now.year, now.month, now.day, 12),
                 entry: Entry(
-                  date: DateTime(2026, 11, 27),
-                  mood: 4,
-                  energy: 10,
-                  anxiety: 9,
-                  focus: 8,
-                  aggression: 10,
+                  date: yesterday,
+                  ratings: const {
+                    'mood': 4,
+                    'energy': 10,
+                    'anxiety': 9,
+                    'focus': 8,
+                    'aggression': 10,
+                  },
                   sleepMinutes: 1502,
                   note: 'synthetic wrapping note ' * 8,
                   historicalEventPeriod: 'evening',
@@ -221,7 +224,8 @@ void main() {
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
     await helpers.enterCore(tester);
-    await helpers.tapSave(tester);
+    await helpers.tapNext(tester);
+    await tester.pumpAndSettle();
     expect(find.text('Choose a time for a past date.'), findsOneWidget);
     expect(store.entries, isEmpty);
     ScaffoldMessenger.of(tester.element(find.byType(EntryForm))).hideCurrentSnackBar();
@@ -248,7 +252,7 @@ void main() {
     final created = DateTime.utc(2020, 1, 3, 15);
     store.entries.add(SavedEntry(
       id: 1, createdAt: created,
-      entry: Entry(date: date, mood: 5, energy: 5, anxiety: 5,
+      entry: Entry(date: date, ratings: const {'mood': 5, 'energy': 5, 'anxiety': 5},
           historicalEventPeriod: 'morning'),
     ));
     await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
@@ -257,6 +261,16 @@ void main() {
     await tester.tap(find.textContaining('Morning · ≈09:00'));
     await tester.pumpAndSettle();
     expect(find.text('Time: Morning · ≈09:00'), findsOneWidget);
+    // Строки сводки удлинили детали: метка «Added» ниже вьюпорта.
+    await tester.scrollUntilVisible(
+      find.textContaining('Added:'),
+      200,
+      scrollable: find.descendant(
+        of: find.byType(EntryDetail),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pumpAndSettle();
     expect(find.textContaining('Added:'), findsOneWidget);
     await tester.tap(find.text('Edit'));
     await tester.pumpAndSettle();
@@ -274,7 +288,7 @@ void main() {
     final store = helpers.FakeStore();
     store.entries.add(SavedEntry(
       id: 1, createdAt: now.toUtc(),
-      entry: Entry(date: now, mood: 5, energy: 5, anxiety: 5,
+      entry: Entry(date: now, ratings: const {'mood': 5, 'energy': 5, 'anxiety': 5},
           eventMinuteOfDay: 1439, note: 'synthetic draft'),
     ));
     await tester.pumpWidget(GoodMoodApp(openStore: () async => store));

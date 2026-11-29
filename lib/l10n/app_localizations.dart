@@ -539,7 +539,7 @@ abstract class AppLocalizations {
   /// No description provided for @formSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Mood, energy, and anxiety are required. The rest is optional.'**
+  /// **'Add ratings from 0 to 10, or leave them blank.'**
   String get formSubtitle;
 
   /// No description provided for @noteHint.
@@ -683,7 +683,7 @@ abstract class AppLocalizations {
   /// No description provided for @summaryPreview.
   ///
   /// In en, this message translates to:
-  /// **'Mood · 7 days'**
+  /// **'Summary score · 7 days'**
   String get summaryPreview;
 
   /// No description provided for @summaryEmpty.
@@ -1415,7 +1415,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupCleartextWarning.
   ///
   /// In en, this message translates to:
-  /// **'This backup is not encrypted or password-protected. Anyone with the file can read your notes and archive, personal group and activity names, and activity choices. Store it somewhere safe.'**
+  /// **'This backup is not encrypted or password-protected. Anyone with the file can read your notes and archive, personal group, activity and scale names, activity choices, and scale ratings. Store it somewhere safe.'**
   String get backupCleartextWarning;
 
   /// No description provided for @backupSave.
@@ -1999,6 +1999,384 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{+1} other{+{count}}}'**
   String entryActivitiesOverflow(int count);
+
+  /// No description provided for @scaleCatalogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Diary scales'**
+  String get scaleCatalogTitle;
+
+  /// No description provided for @scaleCatalogSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose which scales to use, their order and appearance.'**
+  String get scaleCatalogSubtitle;
+
+  /// No description provided for @scaleActiveTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get scaleActiveTab;
+
+  /// No description provided for @scaleDisabledTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Disabled'**
+  String get scaleDisabledTab;
+
+  /// No description provided for @scaleAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add scale'**
+  String get scaleAdd;
+
+  /// No description provided for @scaleOrderHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag the handle or tap it to move a scale.'**
+  String get scaleOrderHint;
+
+  /// No description provided for @scaleOrderHandle.
+  ///
+  /// In en, this message translates to:
+  /// **'Change scale order'**
+  String get scaleOrderHandle;
+
+  /// No description provided for @scaleMoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Position {position} of {total}.'**
+  String scaleMoved(int position, int total);
+
+  /// No description provided for @scaleDisabledHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Disabled scales are hidden in new entries. Saved ratings are kept.'**
+  String get scaleDisabledHint;
+
+  /// No description provided for @scaleNoActive.
+  ///
+  /// In en, this message translates to:
+  /// **'No active scales'**
+  String get scaleNoActive;
+
+  /// No description provided for @scaleNoActiveHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a scale or restore a disabled one.'**
+  String get scaleNoActiveHint;
+
+  /// No description provided for @scaleNoDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'No disabled scales'**
+  String get scaleNoDisabled;
+
+  /// No description provided for @scaleNoDisabledHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Scales you disable will appear here.'**
+  String get scaleNoDisabledHint;
+
+  /// No description provided for @scaleRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore'**
+  String get scaleRestore;
+
+  /// No description provided for @scaleReadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load scales.'**
+  String get scaleReadError;
+
+  /// No description provided for @scaleWriteError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save scale changes. Please try again.'**
+  String get scaleWriteError;
+
+  /// No description provided for @scaleNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New scale'**
+  String get scaleNew;
+
+  /// No description provided for @scaleEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit scale'**
+  String get scaleEdit;
+
+  /// No description provided for @scaleName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get scaleName;
+
+  /// No description provided for @scaleNameExample.
+  ///
+  /// In en, this message translates to:
+  /// **'For example, Concentration'**
+  String get scaleNameExample;
+
+  /// No description provided for @scaleNameError.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a scale name.'**
+  String get scaleNameError;
+
+  /// No description provided for @scaleRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Required'**
+  String get scaleRequired;
+
+  /// No description provided for @scaleOptional.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional'**
+  String get scaleOptional;
+
+  /// No description provided for @scaleRequiredTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Required scale'**
+  String get scaleRequiredTitle;
+
+  /// No description provided for @scaleRequiredHint.
+  ///
+  /// In en, this message translates to:
+  /// **'A rating is needed to save a new entry.'**
+  String get scaleRequiredHint;
+
+  /// No description provided for @scaleColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Color'**
+  String get scaleColor;
+
+  /// No description provided for @scaleMarker.
+  ///
+  /// In en, this message translates to:
+  /// **'Marker'**
+  String get scaleMarker;
+
+  /// No description provided for @scaleGreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Green'**
+  String get scaleGreen;
+
+  /// No description provided for @scaleBlue.
+  ///
+  /// In en, this message translates to:
+  /// **'Blue'**
+  String get scaleBlue;
+
+  /// No description provided for @scalePurple.
+  ///
+  /// In en, this message translates to:
+  /// **'Purple'**
+  String get scalePurple;
+
+  /// No description provided for @scalePink.
+  ///
+  /// In en, this message translates to:
+  /// **'Pink'**
+  String get scalePink;
+
+  /// No description provided for @scaleTerracotta.
+  ///
+  /// In en, this message translates to:
+  /// **'Terracotta'**
+  String get scaleTerracotta;
+
+  /// No description provided for @scaleOlive.
+  ///
+  /// In en, this message translates to:
+  /// **'Olive'**
+  String get scaleOlive;
+
+  /// No description provided for @scaleCurrentColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Current color'**
+  String get scaleCurrentColor;
+
+  /// No description provided for @scaleCircle.
+  ///
+  /// In en, this message translates to:
+  /// **'Circle'**
+  String get scaleCircle;
+
+  /// No description provided for @scaleTriangle.
+  ///
+  /// In en, this message translates to:
+  /// **'Triangle'**
+  String get scaleTriangle;
+
+  /// No description provided for @scaleSquare.
+  ///
+  /// In en, this message translates to:
+  /// **'Square'**
+  String get scaleSquare;
+
+  /// No description provided for @scaleDiamond.
+  ///
+  /// In en, this message translates to:
+  /// **'Diamond'**
+  String get scaleDiamond;
+
+  /// No description provided for @scalePreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get scalePreview;
+
+  /// No description provided for @scalePreviewName.
+  ///
+  /// In en, this message translates to:
+  /// **'Scale name'**
+  String get scalePreviewName;
+
+  /// No description provided for @scaleRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Fixed range: 0–10'**
+  String get scaleRange;
+
+  /// No description provided for @scaleContribution.
+  ///
+  /// In en, this message translates to:
+  /// **'Contribution to the summary score'**
+  String get scaleContribution;
+
+  /// No description provided for @scaleContributionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'How this scale affects the summary score.'**
+  String get scaleContributionHint;
+
+  /// No description provided for @scaleDirect.
+  ///
+  /// In en, this message translates to:
+  /// **'Higher is better'**
+  String get scaleDirect;
+
+  /// No description provided for @scaleDirectHint.
+  ///
+  /// In en, this message translates to:
+  /// **'0 → 0, 10 → 10 in the formula.'**
+  String get scaleDirectHint;
+
+  /// No description provided for @scaleReverse.
+  ///
+  /// In en, this message translates to:
+  /// **'Lower is better'**
+  String get scaleReverse;
+
+  /// No description provided for @scaleReverseHint.
+  ///
+  /// In en, this message translates to:
+  /// **'0 → 10, 10 → 0 in the formula.'**
+  String get scaleReverseHint;
+
+  /// No description provided for @scaleNoContribution.
+  ///
+  /// In en, this message translates to:
+  /// **'Do not include'**
+  String get scaleNoContribution;
+
+  /// No description provided for @scaleNoContributionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Does not affect the summary score.'**
+  String get scaleNoContributionHint;
+
+  /// No description provided for @scaleContributionError.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how this scale contributes.'**
+  String get scaleContributionError;
+
+  /// No description provided for @scaleRecalculate.
+  ///
+  /// In en, this message translates to:
+  /// **'Recalculate past scores?'**
+  String get scaleRecalculate;
+
+  /// No description provided for @scaleRecalculateHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This change recalculates summary scores for past entries with this scale. The original ratings from 0 to 10 will not change.'**
+  String get scaleRecalculateHint;
+
+  /// No description provided for @scaleRecalculateAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Save and recalculate'**
+  String get scaleRecalculateAction;
+
+  /// No description provided for @scaleDisable.
+  ///
+  /// In en, this message translates to:
+  /// **'Disable scale'**
+  String get scaleDisable;
+
+  /// No description provided for @scaleDisableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Disable this scale?'**
+  String get scaleDisableTitle;
+
+  /// No description provided for @scaleDisableHint.
+  ///
+  /// In en, this message translates to:
+  /// **'It will no longer appear in new entries. Saved ratings and their contribution to the summary score are kept.'**
+  String get scaleDisableHint;
+
+  /// No description provided for @summaryOverall.
+  ///
+  /// In en, this message translates to:
+  /// **'Summary score'**
+  String get summaryOverall;
+
+  /// No description provided for @summaryVisibilityError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save series visibility.'**
+  String get summaryVisibilityError;
+
+  /// No description provided for @entryRequiredLegend.
+  ///
+  /// In en, this message translates to:
+  /// **'Required scales are marked with *.'**
+  String get entryRequiredLegend;
+
+  /// No description provided for @emptyDiaryEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a rating, activity, sleep, note, or state tag before saving.'**
+  String get emptyDiaryEntry;
+
+  /// No description provided for @entryDisabledScale.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} (disabled)'**
+  String entryDisabledScale(String name);
+
+  /// No description provided for @entryScoreCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} scale used} other{{count} scales used}}'**
+  String entryScoreCount(int count);
+
+  /// No description provided for @entryScoreRule.
+  ///
+  /// In en, this message translates to:
+  /// **'The score averages the ratings used. Reverse scales count as 10 minus the rating. Missing and excluded ratings do not count.'**
+  String get entryScoreRule;
 }
 
 class _AppLocalizationsDelegate

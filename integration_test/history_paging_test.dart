@@ -52,11 +52,15 @@ void main() {
           await seed.create(
             Entry(
               date: date,
-              mood: entry == 0 && day == 0 ? 10 : 4 + entry,
-              energy: 6,
-              anxiety: 2,
-              focus: entry == 1 && day == 0 ? 7 : null,
-              aggression: entry == 1 && day == 0 ? 3 : null,
+              ratings: {
+                'mood': entry == 0 && day == 0 ? 10 : 4 + entry,
+                'energy': 6,
+                'anxiety': 2,
+                if (entry == 1 && day == 0) ...{
+                  'focus': 7,
+                  'aggression': 3,
+                },
+              },
               note: entry == 0 && day == 0 ? null : note,
               eventMinuteOfDay: entry == 1 && day == 0 ? 9 * 60 + 25 : null,
               historicalEventPeriod: entry == 2 && day == 0 ? 'morning' : null,

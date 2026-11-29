@@ -266,9 +266,7 @@ void main() {
       createdAt: DateTime(2025),
       entry: Entry(
         date: DateTime(2025),
-        mood: 5,
-        energy: 5,
-        anxiety: 5,
+        ratings: const {'mood': 5, 'energy': 5, 'anxiety': 5},
         note: 'Synthetic entry',
       ),
     );

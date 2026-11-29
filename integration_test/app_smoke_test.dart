@@ -142,7 +142,7 @@ void main() {
       final rows = await repository.readAll();
       expect(rows, hasLength(1));
       expect(rows.single.entry.note, note);
-      expect(rows.single.entry.mood, 9);
+      expect(rows.single.entry.ratings['mood'], 9);
       expect(
         rows.single.activities.map((activity) => (activity.id, activity.groupId)),
         unorderedEquals([(1, 1), (10, 4)]),

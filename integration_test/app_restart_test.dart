@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:goodmood_mobile/activities/activity_picker.dart';
 import 'package:goodmood_mobile/main.dart';
 import 'package:goodmood_mobile/preferences/preferences_store.dart';
+import 'package:goodmood_mobile/scales/diary_scale_editor.dart';
 import 'package:integration_test/integration_test.dart';
 
 import 'dart:io';
@@ -16,6 +17,7 @@ import 'package:sqflite/sqflite.dart';
 const phase = String.fromEnvironment('restartPhase');
 const runId = String.fromEnvironment('restartRun', defaultValue: 'default');
 const note = '<synthetic> restart offline keeps this entry ($runId)';
+const scaleName = 'Stamina';
 
 // Кадры для визуальной приёмки 4.2; без define доказательство не зависит
 // от преобразования поверхности.
@@ -120,6 +122,10 @@ void main() {
         findsOneWidget,
       );
       expect(
+        find.descendant(of: noteCard, matching: find.text('$scaleName  0')),
+        findsOneWidget,
+      );
+      expect(
         find.descendant(
           of: noteCard,
           matching: find.byKey(const ValueKey('feed-activities-overflow')),
@@ -147,12 +153,17 @@ void main() {
         ),
         findsNothing,
       );
+      expect(
+        find.descendant(of: noActivityCard, matching: find.textContaining(scaleName)),
+        findsNothing,
+      );
       await capture(binding, tester, 'feed');
 
       await tester.tap(find.text(note));
       await tester.pumpAndSettle();
       expect(find.textContaining('Time: '), findsOneWidget);
       expect(find.textContaining('Added: '), findsOneWidget);
+      expect(find.text('$scaleName: 0'), findsOneWidget);
       expect(find.text('No entries yet.'), findsNothing);
       expect(find.text('Activities (2)'), findsOneWidget);
       expect(find.text('Walk'), findsOneWidget);
@@ -195,6 +206,34 @@ void main() {
     }
 
     expect(phase, 'seed');
+    final navigation = find.byType(NavigationBar);
+    Finder nav(String label) =>
+        find.descendant(of: navigation, matching: find.text(label));
+    await tester.tap(nav('Settings'));
+    await tester.pumpAndSettle();
+    final scales = find.byKey(const ValueKey('settings-diary-scales'));
+    await tester.ensureVisible(scales);
+    await tester.tap(scales);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add scale'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('scale-name')), scaleName);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    final scaleEditorScroll = find.descendant(
+      of: find.byType(DiaryScaleEditor),
+      matching: find.byType(Scrollable),
+    ).first;
+    final direct = find.byKey(const ValueKey('scale-contribution-direct'));
+    await reveal(tester, direct, scaleEditorScroll);
+    await tester.tap(direct);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('scale-save')));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(nav('Feed'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('root-new-entry')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('event-time')));
@@ -208,6 +247,7 @@ void main() {
       ('Mood (0–10)', '3'),
       ('Energy (0–10)', '7'),
       ('Anxiety (0–10)', '4'),
+      ('$scaleName (0–10)', '0'),
     ]) {
       final field = find.byKey(ValueKey(pair.$1));
       await tester.scrollUntilVisible(field, 150, scrollable: formScroll);

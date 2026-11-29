@@ -243,7 +243,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get formSubtitle =>
-      'Настроение, энергия и тревога обязательны. Остальное — по желанию.';
+      'Укажите оценки от 0 до 10 или оставьте поля пустыми.';
 
   @override
   String get noteHint => 'Что хочется запомнить?';
@@ -328,7 +328,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get summary => 'Сводка';
 
   @override
-  String get summaryPreview => 'Настроение · 7 дней';
+  String get summaryPreview => 'Сводный балл · 7 дней';
 
   @override
   String get summaryEmpty => 'Нет данных для выбранных показателей.';
@@ -717,7 +717,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get backupCleartextWarning =>
-      'Эта копия не зашифрована и не защищена паролем. Любой, у кого есть файл, сможет прочитать ваши заметки и архив, увидеть личные названия групп и активностей и узнать, какие активности вы отмечали. Храните копию в безопасном месте.';
+      'Эта копия не зашифрована и не защищена паролем. Любой, у кого есть файл, сможет прочитать ваши заметки и архив, увидеть личные названия групп, активностей и шкал, отмеченные активности и оценки по шкалам. Храните копию в безопасном месте.';
 
   @override
   String get backupSave => 'Сохранить копию';
@@ -1067,4 +1067,215 @@ class AppLocalizationsRu extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get scaleCatalogTitle => 'Шкалы дневника';
+
+  @override
+  String get scaleCatalogSubtitle => 'Состав формы, порядок и оформление.';
+
+  @override
+  String get scaleActiveTab => 'Активные';
+
+  @override
+  String get scaleDisabledTab => 'Отключённые';
+
+  @override
+  String get scaleAdd => 'Добавить шкалу';
+
+  @override
+  String get scaleOrderHint =>
+      'Перетащите шкалу за ручку или нажмите на неё, чтобы изменить порядок.';
+
+  @override
+  String get scaleOrderHandle => 'Изменить порядок шкалы';
+
+  @override
+  String scaleMoved(int position, int total) {
+    return 'Позиция $position из $total.';
+  }
+
+  @override
+  String get scaleDisabledHint =>
+      'Отключённые шкалы скрыты в новых записях. Сохранённые оценки остаются.';
+
+  @override
+  String get scaleNoActive => 'Нет активных шкал';
+
+  @override
+  String get scaleNoActiveHint =>
+      'Добавьте новую шкалу или восстановите отключённую.';
+
+  @override
+  String get scaleNoDisabled => 'Нет отключённых шкал';
+
+  @override
+  String get scaleNoDisabledHint =>
+      'Здесь появятся шкалы, которые вы отключите.';
+
+  @override
+  String get scaleRestore => 'Восстановить';
+
+  @override
+  String get scaleReadError => 'Не удалось загрузить шкалы.';
+
+  @override
+  String get scaleWriteError =>
+      'Не удалось сохранить изменения шкал. Попробуйте снова.';
+
+  @override
+  String get scaleNew => 'Новая шкала';
+
+  @override
+  String get scaleEdit => 'Изменить шкалу';
+
+  @override
+  String get scaleName => 'Название';
+
+  @override
+  String get scaleNameExample => 'Например, Сосредоточенность';
+
+  @override
+  String get scaleNameError => 'Введите название шкалы.';
+
+  @override
+  String get scaleRequired => 'Обязательная';
+
+  @override
+  String get scaleOptional => 'Необязательная';
+
+  @override
+  String get scaleRequiredTitle => 'Обязательная шкала';
+
+  @override
+  String get scaleRequiredHint => 'Без оценки нельзя сохранить новую запись.';
+
+  @override
+  String get scaleColor => 'Цвет';
+
+  @override
+  String get scaleMarker => 'Маркер';
+
+  @override
+  String get scaleGreen => 'Зелёный';
+
+  @override
+  String get scaleBlue => 'Синий';
+
+  @override
+  String get scalePurple => 'Фиолетовый';
+
+  @override
+  String get scalePink => 'Розовый';
+
+  @override
+  String get scaleTerracotta => 'Терракотовый';
+
+  @override
+  String get scaleOlive => 'Оливковый';
+
+  @override
+  String get scaleCurrentColor => 'Текущий цвет';
+
+  @override
+  String get scaleCircle => 'Круг';
+
+  @override
+  String get scaleTriangle => 'Треугольник';
+
+  @override
+  String get scaleSquare => 'Квадрат';
+
+  @override
+  String get scaleDiamond => 'Ромб';
+
+  @override
+  String get scalePreview => 'Предпросмотр';
+
+  @override
+  String get scalePreviewName => 'Название шкалы';
+
+  @override
+  String get scaleRange => 'Фиксированный диапазон 0–10';
+
+  @override
+  String get scaleContribution => 'Направление в формуле';
+
+  @override
+  String get scaleContributionHint => 'Как эта шкала влияет на сводный балл.';
+
+  @override
+  String get scaleDirect => 'Больше — лучше';
+
+  @override
+  String get scaleDirectHint => '0 → 0, 10 → 10 в формуле.';
+
+  @override
+  String get scaleReverse => 'Меньше — лучше';
+
+  @override
+  String get scaleReverseHint => '0 → 10, 10 → 0 в формуле.';
+
+  @override
+  String get scaleNoContribution => 'Не учитывать';
+
+  @override
+  String get scaleNoContributionHint => 'Не влияет на сводный балл.';
+
+  @override
+  String get scaleContributionError => 'Выберите вклад этой шкалы.';
+
+  @override
+  String get scaleRecalculate => 'Пересчитать прошлые баллы?';
+
+  @override
+  String get scaleRecalculateHint =>
+      'Изменение пересчитает сводный балл в прошлых записях с этой шкалой. Исходные оценки от 0 до 10 не изменятся.';
+
+  @override
+  String get scaleRecalculateAction => 'Сохранить и пересчитать';
+
+  @override
+  String get scaleDisable => 'Отключить шкалу';
+
+  @override
+  String get scaleDisableTitle => 'Отключить эту шкалу?';
+
+  @override
+  String get scaleDisableHint =>
+      'Шкала исчезнет из новых записей. Сохранённые оценки и их вклад в сводный балл останутся.';
+
+  @override
+  String get summaryOverall => 'Сводный балл';
+
+  @override
+  String get summaryVisibilityError => 'Не удалось сохранить видимость ряда.';
+
+  @override
+  String get entryRequiredLegend => 'Обязательные шкалы помечены звёздочкой.';
+
+  @override
+  String get emptyDiaryEntry =>
+      'Перед сохранением добавьте оценку, активность, сон, заметку или метку состояния.';
+
+  @override
+  String entryDisabledScale(String name) {
+    return '$name (отключена)';
+  }
+
+  @override
+  String entryScoreCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Учтено $count шкал',
+      few: 'Учтены $count шкалы',
+      one: 'Учтена $count шкала',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get entryScoreRule =>
+      'Балл — среднее учтённых оценок. Для обратной шкалы используется 10 минус оценка. Пропуски и исключённые шкалы не учитываются.';
 }
