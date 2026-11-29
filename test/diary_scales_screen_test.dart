@@ -210,8 +210,74 @@ void main() {
     expect(find.text(l.scaleReadError), findsOneWidget);
     catalog.failRead = false;
     await _tap(tester, find.text(l.retry));
+
     expect(find.text(l.mood), findsOneWidget);
   });
+
+  for (final language in ['en', 'ru']) {
+    for (final brightness in Brightness.values) {
+      testWidgets(
+        'pinned state row opens restricted editor in $language ${brightness.name}',
+        (tester) async {
+          final catalog = _Catalog([
+            _overall(-1),
+            _scale('mood', 0),
+            _scale('energy', 1),
+          ]);
+          final l = await _open(
+            tester,
+            catalog,
+            language: language,
+            brightness: brightness,
+          );
+          // Закреплённая строка первая, без ручки и кнопок перестановки.
+          expect(find.text(l.summaryOverall), findsOneWidget);
+          expect(_control('scale-handle-overall'), findsNothing);
+          expect(_control('scale-up-overall'), findsNothing);
+          expect(_control('scale-down-overall'), findsNothing);
+          expect(_control('scale-handle-mood'), findsOneWidget);
+          expect(
+            tester.getTopLeft(_control('scale-row-overall')).dy,
+            lessThan(tester.getTopLeft(_control('scale-row-mood')).dy),
+          );
+          // Перестановка обычных шкал не затрагивает «Состояние».
+          await _tap(tester, _control('scale-handle-mood'));
+          await _tap(tester, _control('scale-down-mood'));
+          expect(catalog.lastReorderIds, ['energy', 'mood']);
+          expect(catalog.ids.indexOf(summaryScaleId), 0);
+
+          // Ограниченный редактор: только цвет, маркер и предпросмотр.
+          await _tap(tester, _control('scale-edit-overall'));
+          expect(find.text(l.summaryOverall), findsWidgets);
+          expect(_control('scale-name'), findsNothing);
+          expect(find.byType(SwitchListTile), findsNothing);
+          expect(_control('scale-contribution-none'), findsNothing);
+          expect(_control('scale-disable'), findsNothing);
+          await _tap(tester, find.byTooltip(l.scaleBlue));
+          await _tap(tester, find.byTooltip(l.scaleDiamond));
+          // Ошибка записи сохраняет черновик и выбранный внешний вид.
+          catalog.failWrite = true;
+          await _tap(tester, _control('scale-save'));
+          expect(find.text(l.scaleWriteError), findsOneWidget);
+          final blue = tester.widget<IconButton>(
+            find.ancestor(
+              of: find.byTooltip(l.scaleBlue),
+              matching: find.byType(IconButton),
+            ),
+          );
+          expect(blue.isSelected, isTrue);
+          catalog.failWrite = false;
+          await _tap(tester, _control('scale-save'));
+          final saved = catalog.scales.firstWhere((s) => s.id == summaryScaleId);
+          expect(saved.name, isNull);
+          expect(saved.color, 0xff42759f);
+          expect(saved.marker, ScaleMarker.diamond);
+          expect(saved.contribution, ScaleContribution.none);
+          expect(saved.isRequired, isFalse);
+        },
+      );
+    }
+  }
 }
 
 DiaryScale _scale(String id, int position) => DiaryScale(
@@ -225,6 +291,17 @@ DiaryScale _scale(String id, int position) => DiaryScale(
   position: position,
 );
 
+DiaryScale _overall(int position) => DiaryScale(
+  id: summaryScaleId,
+  name: null,
+  isRequired: false,
+  color: 0xff315c39,
+  marker: ScaleMarker.circle,
+  contribution: ScaleContribution.none,
+  isEnabled: true,
+  position: position,
+);
+
 class _Catalog implements DiaryScaleCatalog {
   _Catalog(this.scales);
 
@@ -233,6 +310,7 @@ class _Catalog implements DiaryScaleCatalog {
   bool failRead = false;
   bool failWrite = false;
   int writeAttempts = 0;
+  List<String>? lastReorderIds;
 
   List<String> get ids => [for (final scale in scales) scale.id];
 
@@ -272,9 +350,12 @@ class _Catalog implements DiaryScaleCatalog {
   @override
   Future<void> reorder(List<String> enabledIds) async {
     _checkWrite();
+    // Полезная нагрузка не содержит закреплённую шкалу «Состояние».
+    lastReorderIds = List.of(enabledIds);
     final byId = {for (final scale in scales) scale.id: scale};
     final order = enabledIds.iterator;
     for (var index = 0; index < scales.length; index++) {
+      if (scales[index].id == summaryScaleId) continue;
       if (!scales[index].isEnabled) continue;
       order.moveNext();
       scales[index] = _apply(byId[order.current]!, position: index);

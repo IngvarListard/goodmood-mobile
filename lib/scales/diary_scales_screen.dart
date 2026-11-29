@@ -174,11 +174,21 @@ class _DiaryScalesScreenState extends State<DiaryScalesScreen>
 
   Widget _active(AppLocalizations l, List<DiaryScale> scales) {
     final colors = Theme.of(context).colorScheme;
+    // Производная шкала «Состояние» закреплена первой строкой
+    // и не участвует в сортировке.
+    final pinned = [
+      for (final scale in scales)
+        if (scale.id == summaryScaleId) scale,
+    ];
+    final ordinary = [
+      for (final scale in scales)
+        if (scale.id != summaryScaleId) scale,
+    ];
     return ReorderableListView.builder(
       key: const PageStorageKey('diary-scales-active'),
       padding: const EdgeInsets.all(16),
       buildDefaultDragHandles: false,
-      onReorderItem: (from, to) => _move(scales, from, to),
+      onReorderItem: (from, to) => _move(ordinary, from, to),
       header: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -188,7 +198,8 @@ class _DiaryScalesScreenState extends State<DiaryScalesScreen>
             label: Text(l.scaleAdd),
           ),
           const SizedBox(height: 12),
-          if (scales.length > 1)
+          for (final scale in pinned) _pinnedRow(l, scale),
+          if (ordinary.length > 1)
             Text(l.scaleOrderHint, style: TextStyle(color: colors.onSurfaceVariant)),
           if (_announcement case final announcement?)
             Semantics(
@@ -200,9 +211,9 @@ class _DiaryScalesScreenState extends State<DiaryScalesScreen>
           const SizedBox(height: 8),
         ],
       ),
-      itemCount: scales.length,
+      itemCount: ordinary.length,
       itemBuilder: (context, index) {
-        final scale = scales[index];
+        final scale = ordinary[index];
         final open = _orderId == scale.id;
         return Card.outlined(
           key: ValueKey('scale-row-${scale.id}'),
@@ -211,7 +222,7 @@ class _DiaryScalesScreenState extends State<DiaryScalesScreen>
             children: [
               Row(
                 children: [
-                  if (scales.length > 1)
+                  if (ordinary.length > 1)
                     ReorderableDragStartListener(
                       key: ValueKey('scale-handle-${scale.id}'),
                       index: index,
@@ -241,15 +252,15 @@ class _DiaryScalesScreenState extends State<DiaryScalesScreen>
                         key: ValueKey('scale-up-${scale.id}'),
                         onPressed: _busy || index == 0
                             ? null
-                            : () => _move(scales, index, index - 1),
+                            : () => _move(ordinary, index, index - 1),
                         icon: const Icon(Icons.arrow_upward),
                         label: Text(l.catalogMoveUp),
                       ),
                       OutlinedButton.icon(
                         key: ValueKey('scale-down-${scale.id}'),
-                        onPressed: _busy || index == scales.length - 1
+                        onPressed: _busy || index == ordinary.length - 1
                             ? null
-                            : () => _move(scales, index, index + 1),
+                            : () => _move(ordinary, index, index + 1),
                         icon: const Icon(Icons.arrow_downward),
                         label: Text(l.catalogMoveDown),
                       ),
@@ -262,6 +273,26 @@ class _DiaryScalesScreenState extends State<DiaryScalesScreen>
       },
     );
   }
+
+  /// Закреплённая строка «Состояние»: без ручки перетаскивания,
+  /// открывает ограниченный редактор внешнего вида.
+  Widget _pinnedRow(AppLocalizations l, DiaryScale scale) => Card.outlined(
+    key: ValueKey('scale-row-${scale.id}'),
+    margin: const EdgeInsets.only(bottom: 8),
+    child: Row(
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 12),
+          child: Icon(
+            Icons.push_pin,
+            size: 20,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+        ),
+        Expanded(child: _editTile(l, scale)),
+      ],
+    ),
+  );
 
   Widget _disabled(AppLocalizations l, List<DiaryScale> scales) => ListView(
     key: const PageStorageKey('diary-scales-disabled'),

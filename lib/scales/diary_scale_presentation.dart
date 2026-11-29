@@ -12,6 +12,7 @@ String diaryScaleName(AppLocalizations l, DiaryScale scale) =>
       'anxiety' => l.anxiety,
       'focus' => l.focus,
       'aggression' => l.aggression,
+      'overall' => l.summaryOverall,
       _ => throw StateError('A custom scale must have a name'),
     };
 

@@ -105,6 +105,23 @@ class _DiaryScaleEditorState extends State<DiaryScaleEditor> {
 
   Future<void> _save() async {
     if (_busy) return;
+    // Для производной шкалы «Состояние» меняются только цвет и маркер:
+    // имя, обязательность и вклад не редактируются.
+    if (widget.scale?.id == summaryScaleId) {
+      FocusScope.of(context).unfocus();
+      final draft = DiaryScaleDraft(
+        name: null,
+        isRequired: false,
+        color: _color,
+        marker: _marker,
+        contribution: ScaleContribution.none,
+      );
+      await _write(
+        () => widget.catalog.update(widget.scale!.id, draft),
+        DiaryScaleEditResult.saved,
+      );
+      return;
+    }
     final l = AppLocalizations.of(context)!;
     final name = _name.text.trim();
     final contribution = _contribution;
@@ -127,7 +144,6 @@ class _DiaryScaleEditorState extends State<DiaryScaleEditor> {
       });
       return;
     }
-    FocusScope.of(context).unfocus();
     final scale = widget.scale;
     if (scale != null && contribution != scale.contribution) {
       final accepted = await _confirm(
@@ -199,6 +215,9 @@ class _DiaryScaleEditorState extends State<DiaryScaleEditor> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final scale = widget.scale;
+    // Ограниченный режим для производной шкалы «Состояние»:
+    // доступны только цвет, маркер и предпросмотр.
+    final isSummary = scale?.id == summaryScaleId;
     final palette = {
       _green: l.scaleGreen,
       0xff42759f: l.scaleBlue,
@@ -222,7 +241,15 @@ class _DiaryScaleEditorState extends State<DiaryScaleEditor> {
     return PopScope<DiaryScaleEditResult>(
       canPop: !_busy,
       child: Scaffold(
-        appBar: AppBar(title: Text(scale == null ? l.scaleNew : l.scaleEdit)),
+        appBar: AppBar(
+          title: Text(
+            scale == null
+                ? l.scaleNew
+                : isSummary
+                ? diaryScaleName(l, scale)
+                : l.scaleEdit,
+          ),
+        ),
         body: SafeArea(
           top: false,
           child: Column(
@@ -232,32 +259,41 @@ class _DiaryScaleEditorState extends State<DiaryScaleEditor> {
                   padding: const EdgeInsets.all(16),
                   keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                   children: [
-                    TextField(
-                      key: const ValueKey('scale-name'),
-                      controller: _name,
-                      focusNode: _nameFocus,
-                      autofocus: scale == null,
-                      enabled: !_busy,
-                      textCapitalization: TextCapitalization.sentences,
-                      onChanged: (_) => setState(() => _nameError = false),
-                      decoration: InputDecoration(
-                        labelText: l.scaleName,
-                        hintText: l.scaleNameExample,
-                        errorText: _nameError ? l.scaleNameError : null,
-                        border: const OutlineInputBorder(),
+                    if (isSummary) ...[
+                      Text(
+                        diaryScaleName(l, scale!),
+                        key: const ValueKey('scale-summary-name'),
+                        style: theme.textTheme.titleMedium,
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    Card.outlined(
-                      margin: EdgeInsets.zero,
-                      child: SwitchListTile(
-                        title: Text(l.scaleRequiredTitle),
-                        subtitle: Text(l.scaleRequiredHint),
-                        value: _required,
-                        onChanged: _busy ? null : (value) => setState(() => _required = value),
+                      const SizedBox(height: 16),
+                    ] else ...[
+                      TextField(
+                        key: const ValueKey('scale-name'),
+                        controller: _name,
+                        focusNode: _nameFocus,
+                        autofocus: scale == null,
+                        enabled: !_busy,
+                        textCapitalization: TextCapitalization.sentences,
+                        onChanged: (_) => setState(() => _nameError = false),
+                        decoration: InputDecoration(
+                          labelText: l.scaleName,
+                          hintText: l.scaleNameExample,
+                          errorText: _nameError ? l.scaleNameError : null,
+                          border: const OutlineInputBorder(),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 16),
+                      const SizedBox(height: 12),
+                      Card.outlined(
+                        margin: EdgeInsets.zero,
+                        child: SwitchListTile(
+                          title: Text(l.scaleRequiredTitle),
+                          subtitle: Text(l.scaleRequiredHint),
+                          value: _required,
+                          onChanged: _busy ? null : (value) => setState(() => _required = value),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                     Text(l.scaleColor, style: theme.textTheme.titleSmall),
                     const SizedBox(height: 4),
                     Wrap(
@@ -294,6 +330,7 @@ class _DiaryScaleEditorState extends State<DiaryScaleEditor> {
                     const SizedBox(height: 12),
                     _preview(l),
                     const SizedBox(height: 16),
+                    if (!isSummary)
                     Column(
                       key: _contributionGroup,
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -334,12 +371,12 @@ class _DiaryScaleEditorState extends State<DiaryScaleEditor> {
                           ),
                       ],
                     ),
-                    if (scale != null && _contribution != scale.contribution)
+                    if (!isSummary && scale != null && _contribution != scale.contribution)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         child: Text(l.scaleRecalculateHint, style: TextStyle(color: colors.onSurfaceVariant)),
                       ),
-                    if (scale?.isEnabled ?? false)
+                    if (!isSummary && (scale?.isEnabled ?? false))
                       Align(
                         alignment: AlignmentDirectional.centerStart,
                         child: OutlinedButton(
@@ -414,7 +451,11 @@ class _DiaryScaleEditorState extends State<DiaryScaleEditor> {
 
   Widget _preview(AppLocalizations l) {
     final theme = Theme.of(context);
-    final name = _name.text.trim();
+    // В ограниченном режиме имя производной шкалы локализовано
+    // и не редактируется, признак обязательности не показывается.
+    final scale = widget.scale;
+    final isSummary = scale?.id == summaryScaleId;
+    final name = isSummary ? diaryScaleName(l, scale!) : _name.text.trim();
     return Card.filled(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -431,7 +472,7 @@ class _DiaryScaleEditorState extends State<DiaryScaleEditor> {
               children: [
                 DiaryScaleMarker(marker: _marker, color: _color),
                 Text(name.isEmpty ? l.scalePreviewName : name, style: theme.textTheme.titleSmall),
-                Text(_required ? l.scaleRequired : l.scaleOptional),
+                if (!isSummary) Text(_required ? l.scaleRequired : l.scaleOptional),
               ],
             ),
             const SizedBox(height: 4),
