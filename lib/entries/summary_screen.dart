@@ -35,13 +35,35 @@ Color _seriesInk(Color chosen, ColorScheme colors) {
   return ink;
 }
 
-_Series _overallSeries(AppLocalizations l, ColorScheme colors) => (
-  id: summaryScaleId,
-  name: l.summaryOverall,
-  ink: _seriesInk(const Color(0xff315c39), colors),
-  marker: ScaleMarker.circle,
-  enabled: true,
+const _stateDefaultColor = 0xff315c39;
+
+_Series _scaleSeries(AppLocalizations l, ColorScheme colors, DiaryScale scale) => (
+  id: scale.id,
+  name: diaryScaleName(l, scale),
+  ink: _seriesInk(Color(scale.color), colors),
+  marker: scale.marker,
+  enabled: scale.isEnabled,
 );
+
+/// Серия «Состояние» берётся из строки overall в общих определениях шкал;
+/// если строка отсутствует (снимок до миграции), используется вид
+/// по умолчанию и локализованное имя.
+_Series _stateSeries(
+  AppLocalizations l,
+  ColorScheme colors,
+  List<DiaryScale> scales,
+) {
+  for (final scale in scales) {
+    if (scale.id == summaryScaleId) return _scaleSeries(l, colors, scale);
+  }
+  return (
+    id: summaryScaleId,
+    name: l.summaryOverall,
+    ink: _seriesInk(const Color(_stateDefaultColor), colors),
+    marker: ScaleMarker.circle,
+    enabled: true,
+  );
+}
 
 class SummaryPreview extends StatelessWidget {
   const SummaryPreview({
@@ -135,7 +157,7 @@ class SummaryPreview extends StatelessWidget {
                               child: CustomPaint(
                                 painter: _ChartPainter(
                                   snapshot.data!,
-                                  [_overallSeries(l, colors)],
+                                  [_stateSeries(l, colors, snapshot.data!.scales)],
                                   surface: colors.surface,
                                   inset: 12,
                                 ),
@@ -292,25 +314,20 @@ class _SummaryScreenState extends State<SummaryScreen> {
                 final availableIds = {
                   for (final day in data.days) ...day.values.keys,
                 };
+                // «Состояние» идёт первой серией: строка overall в списках
+                // определений занимает position -1.
                 final available = <_Series>[
                   if (availableIds.contains(summaryScaleId))
-                    _overallSeries(l, colors),
+                    _stateSeries(l, colors, data.scales),
                   for (final scale in data.scales)
-                    if (availableIds.contains(scale.id))
-                      (
-                        id: scale.id,
-                        name: diaryScaleName(l, scale),
-                        ink: _seriesInk(Color(scale.color), colors),
-                        marker: scale.marker,
-                        enabled: scale.isEnabled,
-                      ),
+                    if (scale.id != summaryScaleId &&
+                        availableIds.contains(scale.id))
+                      _scaleSeries(l, colors, scale),
                 ];
                 final series = [
                   for (final item in available)
                     if (!hidden.contains(item.id)) item,
                 ];
-                final showOverall =
-                    series.isNotEmpty && series.first.id == summaryScaleId;
                 final number = NumberFormat('0.##', l.localeName);
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -338,23 +355,10 @@ class _SummaryScreenState extends State<SummaryScreen> {
                           _setVisible(change.id, change.visible, hidden),
                         ),
                       ),
-                    if (showOverall) ...[
-                      Text(
-                        l.summaryOverall,
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                      _Chart(data: data, series: [series.first]),
-                    ],
-                    if (series.length > (showOverall ? 1 : 0)) ...[
-                      Text(
-                        l.scaleCatalogTitle,
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                      _Chart(
-                        data: data,
-                        series: showOverall ? series.sublist(1) : series,
-                      ),
-                    ],
+                    // Одна общая диаграмма: «Состояние» строится тем же
+                    // рисовальщиком и той же сеткой 0–10, что и обычные
+                    // шкалы; чип скрывает серию только на этом полотне.
+                    if (series.isNotEmpty) _Chart(data: data, series: series),
                     if (widget.periodStore != null)
                       FutureBuilder<List<StatePeriod>>(
                         future: periods,
@@ -672,6 +676,7 @@ class _Chart extends StatelessWidget {
                     image: true,
                     label: series.map((item) => item.name).join(', '),
                     child: CustomPaint(
+                      key: const ValueKey('summary-chart'),
                       size: Size.infinite,
                       painter: _ChartPainter(
                         data,

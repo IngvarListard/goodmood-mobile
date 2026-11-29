@@ -18,6 +18,16 @@ const _historical = DiaryScale(
   isEnabled: false,
   position: 1,
 );
+const _overall = DiaryScale(
+  id: summaryScaleId,
+  name: null,
+  isRequired: false,
+  color: 0xff315c39,
+  marker: ScaleMarker.circle,
+  contribution: ScaleContribution.none,
+  isEnabled: true,
+  position: -1,
+);
 
 const _current = DiaryScale(
   id: 'current',
@@ -66,7 +76,7 @@ class _Catalog implements DiaryScaleCatalog {
 }
 
 class _Store implements EntryStore {
-  _Store([this._scales = const [_current, _historical]]);
+  _Store([this._scales = const [_overall, _current, _historical]]);
 
   final List<DiaryScale> _scales;
   bool failRead = false;
@@ -105,12 +115,25 @@ class _Store implements EntryStore {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// Локализация захватывается при первой сборке, чтобы ожидания не зависели
+/// от точного текста ARB (значение переименовывается отдельно).
+AppLocalizations? _l10n;
+
+Widget _captureL10n(Widget home) => Builder(
+  builder: (context) {
+    _l10n ??= AppLocalizations.of(context)!;
+    return home;
+  },
+);
+
 Widget _app(Widget home) => MaterialApp(
   localizationsDelegates: AppLocalizations.localizationsDelegates,
   supportedLocales: AppLocalizations.supportedLocales,
   locale: const Locale('en'),
-  home: home,
+  home: _captureL10n(home),
 );
+
+String get _stateName => _l10n!.summaryOverall;
 
 Finder _chip(String id) => find.descendant(
   of: find.byKey(ValueKey('summary-series-$id')),
@@ -158,6 +181,17 @@ void main() {
     expect(preview, findsOneWidget);
     await tester.tap(preview);
     await tester.pumpAndSettle();
+    // Одна общая диаграмма: «Состояние» и обычные шкалы на одном полотне.
+    final semantics = tester.ensureSemantics();
+    // Хэндл закрываем явно: проверка фреймворка идёт до tearDown.
+    // Дерево нужно перестроить после включения семантики.
+    await tester.pump();
+    // Фреймворк сливает статистику в один узел семантики, поэтому
+    // лейбл диаграммы проверяем подстрокой, а не точным совпадением.
+    expect(
+      find.bySemanticsLabel(RegExp('$_stateName, Current scale')),
+      findsOneWidget,
+    );
     store.scaleCatalog.failWrite = true;
     await tester.tap(_chip(summaryScaleId));
     await tester.pumpAndSettle();
@@ -168,7 +202,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<FilterChip>(_chip(summaryScaleId)).selected, isFalse);
     expect(store.scaleCatalog.hidden, {summaryScaleId});
-    expect(find.text('Summary score: 0'), findsNothing);
+    // Чип скрывает «Состояние» только с общей диаграммы; полотно остаётся.
+    expect(find.byKey(const ValueKey('summary-chart')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('$_stateName, Current scale')), findsNothing);
+    semantics.dispose();
+    expect(find.text('$_stateName: 0'), findsNothing);
     expect(find.text('Current scale: 0'), findsOneWidget);
     await tester.tap(_chip('current'));
     await tester.pumpAndSettle();
@@ -186,14 +224,24 @@ void main() {
     final store = _Store();
     await tester.pumpWidget(_app(SummaryScreen(store: store)));
     await tester.pumpAndSettle();
-    expect(find.text('Summary score: 0'), findsOneWidget);
+    expect(find.text('$_stateName: 0'), findsOneWidget);
     expect(find.text('Current scale: 0'), findsOneWidget);
     expect(find.text('Historical scale: 9'), findsNothing);
     await tester.tap(find.text('30 days'));
     await tester.pumpAndSettle();
-    expect(find.text('Summary score: 4.5'), findsOneWidget);
+    expect(find.text('$_stateName: 4.5'), findsOneWidget);
     expect(find.text('Current scale: 0'), findsOneWidget);
     expect(find.text('Historical scale: 9'), findsOneWidget);
+    // В 30-дневном окне все три серии — на одной диаграмме.
+    final semantics = tester.ensureSemantics();
+    // Хэндл закрываем явно: проверка фреймворка идёт до tearDown.
+    // Дерево нужно перестроить после включения семантики.
+    await tester.pump();
+    expect(
+      find.bySemanticsLabel(RegExp('$_stateName, Current scale, Historical scale')),
+      findsOneWidget,
+    );
+    semantics.dispose();
     store.failRead = true;
     await tester.tap(find.text('7 days'));
     await tester.pumpAndSettle();

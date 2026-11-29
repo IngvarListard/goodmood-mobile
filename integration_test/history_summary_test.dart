@@ -22,22 +22,49 @@ void main() {
       ));
       var summary = await repository.readSummary(days: 7, through: date);
       expect(summary.average('mood'), 0);
-      expect(summary.average(summaryScaleId), closeTo(8 / 3, 1e-10));
+      // Строка «Состояние» — реальная строка diary_scales с настройками
+      // по умолчанию, идущая в определениях первой.
+      final state = summary.scales.first;
+      expect(state.id, summaryScaleId);
+      expect(state.name, isNull);
+      expect(state.color, 0xff315c39);
+      expect(state.marker, ScaleMarker.circle);
+      expect(state.contribution, ScaleContribution.none);
+      expect(state.isEnabled, isTrue);
       await repository.moveToTrash(id);
       summary = await repository.readSummary(days: 7, through: date);
       expect(summary.days.every((day) => day.values.isEmpty), isTrue);
       await repository.restoreFromTrash(id);
       await repository.scaleCatalog.setSeriesVisible(summaryScaleId, false);
-      await repository.scaleCatalog.setSeriesVisible('mood', false);
+      // Внешний вид «Состояния» настраивается только по цвету и маркеру;
+      // строка overall хранит эти настройки как обычная строка каталога.
+      await repository.scaleCatalog.update(
+        summaryScaleId,
+        const DiaryScaleDraft(
+          name: null,
+          isRequired: false,
+          color: 0xff445566,
+          marker: ScaleMarker.diamond,
+          contribution: ScaleContribution.none,
+        ),
+      );
     } finally {
       await repository.close();
     }
     repository = await EntryRepository.open(databasePath: databasePath);
     try {
-      expect(await repository.scaleCatalog.readHiddenSeries(), {summaryScaleId, 'mood'});
+      expect(await repository.scaleCatalog.readHiddenSeries(), {summaryScaleId});
       final summary = await repository.readSummary(days: 7, through: date);
       expect(summary.average('mood'), 0);
       expect(summary.average(summaryScaleId), closeTo(8 / 3, 1e-10));
+      // Обновлённый вид «Состояния» сохраняется между перезапусками.
+      final state = summary.scales.first;
+      expect(state.id, summaryScaleId);
+      expect(state.color, 0xff445566);
+      expect(state.marker, ScaleMarker.diamond);
+      expect(state.name, isNull);
+      expect(state.contribution, ScaleContribution.none);
+      expect(state.isEnabled, isTrue);
     } finally {
       await repository.close();
     }
