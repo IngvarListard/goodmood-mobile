@@ -203,11 +203,7 @@ class _GoodMoodAppState extends State<GoodMoodApp> {
           key: historyKey,
           openStore: widget.openStore ?? _openDiary,
           insightStore: widget.insightStore,
-          insightDismissalStore:
-              widget.insightDismissalStore ??
-              (widget.openStore == null
-                  ? const SqliteInsightDismissalStore()
-                  : null),
+          insightDismissalStore: widget.insightDismissalStore,
         ),
       ),
     );
@@ -625,6 +621,9 @@ class _HistoryScreenState extends State<HistoryScreen>
   bool dismissalError = false;
   bool dismissalBusy = false;
   DateTime? undoDay;
+  InsightDismissalStore? get _dismissalStore =>
+      widget.insightDismissalStore ??
+      (store is InsightDismissalStore ? store as InsightDismissalStore : null);
   void _scheduleDayChange() {
     dayTimer?.cancel();
     final now = DateTime.now();
@@ -649,7 +648,7 @@ class _HistoryScreenState extends State<HistoryScreen>
     final today = DateUtils.dateOnly(DateTime.now());
     try {
       final hidden =
-          await widget.insightDismissalStore?.isHidden(today) ?? false;
+          await _dismissalStore?.isHidden(today) ?? false;
       if (!mounted ||
           generation != matchGeneration ||
           today != DateUtils.dateOnly(DateTime.now())) {
@@ -726,7 +725,7 @@ class _HistoryScreenState extends State<HistoryScreen>
     final insights =
         widget.insightStore ??
         (current is InsightStore ? current as InsightStore : null);
-    final dismissal = widget.insightDismissalStore;
+    final dismissal = _dismissalStore;
     if (current == null ||
         insights == null ||
         dismissal == null ||
@@ -755,7 +754,7 @@ class _HistoryScreenState extends State<HistoryScreen>
   }
 
   Future<void> _hideInsight() async {
-    final dismissal = widget.insightDismissalStore;
+    final dismissal = _dismissalStore;
     if (dismissal == null || dismissalBusy) return;
     final day = DateUtils.dateOnly(DateTime.now());
     setState(() {
@@ -780,7 +779,7 @@ class _HistoryScreenState extends State<HistoryScreen>
   }
 
   Future<void> _undoHide(DateTime day) async {
-    final dismissal = widget.insightDismissalStore;
+    final dismissal = _dismissalStore;
     if (dismissal == null || dismissalBusy) return;
     setState(() {
       dismissalBusy = true;
@@ -1252,7 +1251,7 @@ class _HistoryScreenState extends State<HistoryScreen>
                                           ),
                                     ),
                                   ),
-                                  if (widget.insightDismissalStore != null)
+                                  if (_dismissalStore != null)
                                     PopupMenuButton<String>(
                                       icon: Icon(
                                         Icons.more_horiz,

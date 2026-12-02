@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import '../activities/activity.dart';
 import '../activities/activity_schema.dart';
 import '../entries/entry.dart';
+import '../entries/entry_schema.dart';
 import '../insights/insight_repository.dart';
 import '../scales/diary_scale.dart';
 import '../scales/diary_scale_schema.dart';
@@ -50,8 +51,8 @@ class MobileBackup {
     _validate();
   }
 
-  static const formatVersion = 4;
-  static const schemaVersion = DiaryScaleSchema.version;
+  static const formatVersion = 5;
+  static const schemaVersion = EntrySchema.version;
   static const maxPlaintextSize = 32 * 1024 * 1024 - (8 + 1 + 32);
   // The fixed columns are part of the v1–v3 wire format, not the current catalog.
   static const _fixedScaleIds = ['mood', 'energy', 'anxiety', 'focus', 'aggression'];
@@ -73,11 +74,15 @@ class MobileBackup {
     ],
     'entry_activities': ['entry_id', 'activity_id'],
   };
-  static const tableColumns = <String, List<String>>{
+  static const _v4TableColumns = <String, List<String>>{
     ..._activityTableColumns,
     'diary_scales': ['id', 'name', 'is_required', 'color', 'marker', 'contribution', 'is_enabled', 'position'],
     'entry_ratings': ['entry_id', 'scale_id', 'value'],
     'hidden_series': ['scale_id'],
+  };
+  static const tableColumns = <String, List<String>>{
+    ..._v4TableColumns,
+    'dismissals': ['day'],
   };
   static const _integerColumns = <String, Set<String>>{
     'entries': {'id', 'created_at', 'sleep_minutes', 'deleted_at', 'event_minute_of_day'},
@@ -93,6 +98,7 @@ class MobileBackup {
     'diary_scales': {'is_required', 'color', 'is_enabled', 'position'},
     'entry_ratings': {'entry_id', 'value'},
     'hidden_series': {},
+    'dismissals': {},
   };
   static const _requiredColumns = <String, Set<String>>{
     'entries': {'id', 'date', 'stable_id'},
@@ -108,6 +114,7 @@ class MobileBackup {
     'diary_scales': {'id', 'is_required', 'color', 'marker', 'contribution', 'is_enabled', 'position'},
     'entry_ratings': {'entry_id', 'scale_id', 'value'},
     'hidden_series': {'scale_id'},
+    'dismissals': {'day'},
   };
 
   final Map<String, List<Map<String, Object?>>> tables;
@@ -145,14 +152,20 @@ class MobileBackup {
           root['archive'] is! List) {
         throw const MobileBackupException('invalid');
       }
-      if (!const {(1, 10), (2, 11), (3, 12), (formatVersion, schemaVersion)}
-          .contains((root['version'], root['schemaVersion']))) {
+      if (!const {
+        (1, 10),
+        (2, 11),
+        (3, 12),
+        (4, 14),
+        (formatVersion, schemaVersion),
+      }.contains((root['version'], root['schemaVersion']))) {
         throw const MobileBackupException('version');
       }
       final version = root['version'] as int;
       final columns = switch (version) {
         1 || 2 => _baseTableColumns,
         3 => _activityTableColumns,
+        4 => _v4TableColumns,
         _ => tableColumns,
       };
       final rawTables = root['tables'] as Map<String, dynamic>;
@@ -170,7 +183,7 @@ class MobileBackup {
             throw const MobileBackupException('invalid');
           }
           final result = Map<String, Object?>.from(row);
-          if (version < formatVersion && name == 'entries') {
+          if (version < 4 && name == 'entries') {
             for (final id in _fixedScaleIds) {
               if (!result.containsKey(id)) {
                 throw const MobileBackupException('invalid');
@@ -199,11 +212,14 @@ class MobileBackup {
         tables['activities'] = ActivitySchema.starterActivityRows;
         tables['entry_activities'] = [];
       }
-      if (version < formatVersion) {
+      if (version < 4) {
         tables['diary_scales'] = DiaryScaleSchema.starterRows
             .map((row) => Map<String, Object?>.of(row)).toList();
         tables['entry_ratings'] = legacyRatings;
         tables['hidden_series'] = [];
+      }
+      if (version < formatVersion) {
+        tables['dismissals'] = [];
       }
       final archive = (root['archive'] as List).map((item) {
         if (item is! Map<String, dynamic> ||
@@ -276,6 +292,7 @@ class MobileBackup {
           'reminder_settings' => row['slot'],
           'entry_ratings' => (row['entry_id'], row['scale_id']),
           'hidden_series' => row['scale_id'],
+          'dismissals' => row['day'],
           'entry_activities' => (row['entry_id'], row['activity_id']),
           _ => row['id'],
         };
@@ -372,6 +389,9 @@ class MobileBackup {
           (row['enabled'] == 1 && minute == null)) {
         throw const MobileBackupException('invalid');
       }
+    }
+    if (tables['dismissals']!.any((row) => !EntrySchema.isValidDay(row['day']))) {
+      throw const MobileBackupException('invalid');
     }
     final groups = <String, Map<String, List<Map<String, Object?>>>>{};
     const legacyTables = [

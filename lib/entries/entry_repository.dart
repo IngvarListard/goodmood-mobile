@@ -10,6 +10,7 @@ import 'package:sqflite/sqflite.dart';
 import '../activities/activity.dart';
 import '../activities/activity_catalog.dart';
 import '../activities/activity_schema.dart';
+import '../insights/insight_dismissal.dart';
 import '../insights/insight_repository.dart';
 import '../portability/mobile_backup.dart';
 import '../preferences/preferences_store.dart';
@@ -18,6 +19,7 @@ import '../scales/diary_scale.dart';
 import '../scales/diary_scale_catalog.dart';
 import '../scales/diary_scale_schema.dart';
 import 'entry.dart';
+import 'entry_schema.dart';
 import 'history_summary.dart';
 import 'state_period.dart';
 
@@ -102,7 +104,7 @@ abstract interface class EntryStore {
   Future<void> close();
 }
 
-class EntryRepository implements EntryStore, InsightStore, PeriodStore {
+class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightDismissalStore {
   EntryRepository._(this._database, this._now, this._nativeReminders);
 
   final Database _database;
@@ -271,6 +273,7 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
         'entry_activities' => 'entry_id, activity_id',
         'entry_ratings' => 'entry_id, scale_id',
         'hidden_series' => 'scale_id',
+        'dismissals' => 'day',
         _ => 'id',
       };
       final rows = await db.query(table, columns: columns, orderBy: order);
@@ -317,6 +320,8 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
     return backup;
   }
 
+  // Скрытие на сегодня — транзиентное состояние: оно заменяется вместе с
+  // данными, но одно не требует отдельной страховочной копии.
   Future<bool> _hasMobileUserData(DatabaseExecutor db) async {
     for (final table in const [
       'entries', 'entry_tombstones', 'insights', 'state_periods',
@@ -496,7 +501,7 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
         'entry_ratings', 'hidden_series', 'diary_scales',
         'entry_activities', 'activities', 'activity_groups',
         'entries', 'entry_tombstones', 'insights', 'state_periods', 'preferences',
-        'reminder_settings', 'legacy_archive', 'legacy_provenance',
+        'reminder_settings', 'legacy_archive', 'legacy_provenance', 'dismissals',
       ]) {
         await txn.delete(table);
       }
@@ -504,6 +509,7 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
         'entries', 'entry_tombstones', 'insights', 'state_periods',
         'activity_groups', 'activities', 'entry_activities',
         'diary_scales', 'entry_ratings', 'hidden_series',
+        'dismissals',
       ]) {
         for (final row in backup.tables[table]!) {
           await txn.insert(table, row, conflictAlgorithm: ConflictAlgorithm.abort);
@@ -820,6 +826,7 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
     Future<void> validateCurrentSchema(
       DatabaseExecutor db, {
       bool beforeRatings = false,
+      bool requireDismissals = true,
     }) async {
       await validate(db, beforeRatings ? v11EntrySchema : normalizedEntrySchema);
       final tables = await db.rawQuery(
@@ -845,6 +852,15 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
       );
       if (indexes.length != 1 || indexes.single['sql'] != periodIndex) {
         throw StateError('Incompatible periods index');
+      }
+      if (requireDismissals) {
+        final dismissals = await db.rawQuery(
+          "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'dismissals'",
+        );
+        if (dismissals.length != 1 ||
+            dismissals.single['sql'] != EntrySchema.dismissalsTable) {
+          throw StateError('Incompatible dismissals schema');
+        }
       }
     }
 
@@ -959,7 +975,11 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
     }
 
     Future<void> normalizeRatings(DatabaseExecutor db) async {
-      await validateCurrentSchema(db, beforeRatings: true);
+      await validateCurrentSchema(
+        db,
+        beforeRatings: true,
+        requireDismissals: false,
+      );
       // Android's platform SQLite may predate ALTER TABLE DROP COLUMN.
       // Keep FKs on and stage the child rows so none cascade on parent rebuild.
       final entryObjects = await db.rawQuery('''
@@ -1012,9 +1032,68 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
     }
 
 
+    final databaseFilePath =
+        databasePath ?? path.join(databaseDirectory!, 'entries.db');
+    final legacyDismissalPath =
+        path.join(path.dirname(databaseFilePath), 'insight_dismissals.db');
+    Future<List<String>?> readLegacyDismissals() async {
+      // Синтетические базы в тестах не должны читать или удалять
+      // пользовательский файл скрытий из общего каталога.
+      if (databasePath != null &&
+          path.basename(databaseFilePath) != 'entries.db') {
+        return null;
+      }
+      if (!await databaseFactory.databaseExists(legacyDismissalPath)) {
+        return null;
+      }
+      Database? legacy;
+      try {
+        legacy = await openDatabase(
+          legacyDismissalPath,
+          readOnly: true,
+          singleInstance: false,
+        );
+        final schema = await legacy.rawQuery(
+          "SELECT sql FROM sqlite_master "
+          "WHERE type = 'table' AND name = 'dismissals'",
+        );
+        if (schema.length != 1 ||
+            schema.single['sql'] != EntrySchema.dismissalsTable) {
+          return null;
+        }
+        final rows = await legacy.query('dismissals', columns: ['day']);
+        final days = <String>[];
+        for (final row in rows) {
+          final day = EntrySchema.normalizeDay(row['day'] as String);
+          if (day == null) return null;
+          days.add(day);
+        }
+        return days;
+      } catch (_) {
+        return null;
+      } finally {
+        await legacy?.close();
+      }
+    }
+
+    Future<void> installDismissals(
+      DatabaseExecutor db,
+      List<String>? days,
+    ) async {
+      await db.execute(EntrySchema.dismissalsTableIfNotExists);
+      for (final day in days ?? const <String>[]) {
+        await db.insert(
+          'dismissals',
+          {'day': day},
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+      }
+    }
+
+    final legacyDismissals = await readLegacyDismissals();
     final db = await openDatabase(
-      databasePath ?? path.join(databaseDirectory!, 'entries.db'),
-      version: DiaryScaleSchema.version,
+      databaseFilePath,
+      version: EntrySchema.version,
       singleInstance: false,
       // sqflite invokes this before the schema transaction. SQLite ignores
       // changes to foreign_keys while a transaction is in progress.
@@ -1038,6 +1117,7 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
         await installStableIdentityObjects(db);
         await installActivitySchema(db);
         await installRatingTables(db);
+        await installDismissals(db, legacyDismissals);
         await validateCurrentSchema(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
@@ -1143,6 +1223,9 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
         } else if (oldVersion < 14) {
           await installSummaryScale(db);
         }
+        if (oldVersion < EntrySchema.version) {
+          await installDismissals(db, legacyDismissals);
+        }
       },
       onDowngrade: (db, oldVersion, newVersion) async {
         throw StateError('Unsupported entries schema version: $oldVersion');
@@ -1158,6 +1241,13 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
       } catch (_) {
         await db.close();
         rethrow;
+      }
+    }
+    if (legacyDismissals != null) {
+      try {
+        await deleteDatabase(legacyDismissalPath);
+      } catch (_) {
+        // Старый файл остаётся как есть; повторного импорта при v15 нет.
       }
     }
     return EntryRepository._(
@@ -2044,6 +2134,32 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore {
 
   @override
   Future<void> restoreInsight(int id) => _setInsightTrashed(id, false);
+
+  @override
+  Future<bool> isHidden(DateTime localDay) async {
+    final rows = await _database.query(
+      'dismissals',
+      columns: ['day'],
+      where: 'day = ?',
+      whereArgs: [EntrySchema.formatDay(localDay)],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
+  }
+
+  @override
+  Future<void> hide(DateTime localDay) => _database.insert(
+    'dismissals',
+    {'day': EntrySchema.formatDay(localDay)},
+    conflictAlgorithm: ConflictAlgorithm.ignore,
+  );
+
+  @override
+  Future<void> unhide(DateTime localDay) => _database.delete(
+    'dismissals',
+    where: 'day = ?',
+    whereArgs: [EntrySchema.formatDay(localDay)],
+  );
 
   @override
   Future<void> close() => _database.close();

@@ -116,6 +116,7 @@ void main() {
     await db.update('reminder_settings', {'minute': 600, 'enabled': 1},
         where: 'slot = ?', whereArgs: [0]);
     await db.close();
+    await source.hide(DateTime(2024, 3, 31));
     final backup = await source.createMobileBackup(openArchive: copyArchive);
     final decoded = MobileBackup.parse(backup.encode());
     expect(decoded.tables['entry_activities'], [
@@ -134,6 +135,7 @@ void main() {
     });
     expect(restored.archive.map((item) => item.toJson()),
         backup.archive.map((item) => item.toJson()));
+    expect(await target.isHidden(DateTime(2024, 3, 31)), isTrue);
     final restoredCatalog = await target.activityCatalog.readCatalog();
     expect(restoredCatalog.groups.first.id, group);
     expect(restoredCatalog.groups[1].name, 'Synthetic movement');
@@ -258,6 +260,7 @@ void main() {
       raw['version'] = version;
       raw['schemaVersion'] = schemaVersion;
       final tables = raw['tables'] as Map<String, dynamic>;
+      tables.remove('dismissals');
       tables.remove('diary_scales');
       tables.remove('entry_ratings');
       tables.remove('hidden_series');
@@ -324,6 +327,33 @@ void main() {
       }
     });
   }
+
+  testWidgets('v4 backup restores with an empty dismissal set', (_) async {
+    await source.hide(DateTime(2024, 3, 31));
+    final backup = await source.createMobileBackup(openArchive: copyArchive);
+    final raw = jsonDecode(utf8.decode(backup.encode())) as Map<String, dynamic>;
+    raw['version'] = 4;
+    raw['schemaVersion'] = 14;
+    (raw['tables'] as Map<String, dynamic>).remove('dismissals');
+    final old = MobileBackup.parse(_payloadBytes(raw));
+    expect(await target.restoreMobileBackup(old, sealArchive: copyArchive), isTrue);
+    final restored = await target.createMobileBackup(openArchive: copyArchive);
+    expect(restored.tables['dismissals'], isEmpty);
+    expect(restored.archive.map((item) => item.toJson()),
+        backup.archive.map((item) => item.toJson()));
+  });
+
+  testWidgets('a lone dismissal needs no safety copy but is replaced', (
+    _,
+  ) async {
+    await target.hide(DateTime(2024, 3, 31));
+    final incoming = await source.createMobileBackup(openArchive: copyArchive);
+    expect((await target.previewMobileRestore(incoming)).hasUserData, isFalse);
+    expect(await target.restoreMobileBackup(incoming, sealArchive: copyArchive),
+        isTrue);
+    final restored = await target.createMobileBackup(openArchive: copyArchive);
+    expect(restored.tables['dismissals'], isEmpty);
+  });
 
   testWidgets('an intentionally empty catalog is restored and needs a safety copy', (_) async {
     final starter = await target.createMobileBackup(openArchive: copyArchive);
@@ -502,6 +532,8 @@ void main() {
     expect(() => MobileBackup.parse(Uint8List.fromList(utf8.encode(jsonEncode(raw)))), throwsA(isA<MobileBackupException>()));
     (raw['tables'] as Map<String, dynamic>).remove('unknown');
     ((raw['tables'] as Map<String, dynamic>)['preferences'] as List).single['id'] = '1';
+    expect(() => MobileBackup.parse(Uint8List.fromList(utf8.encode(jsonEncode(raw)))), throwsA(isA<MobileBackupException>()));
+    ((raw['tables'] as Map<String, dynamic>)['dismissals'] as List).add({'day': '2024-02-30'});
     expect(() => MobileBackup.parse(Uint8List.fromList(utf8.encode(jsonEncode(raw)))), throwsA(isA<MobileBackupException>()));
     const version = '"version":${MobileBackup.formatVersion}';
     final duplicate = utf8.decode(backup.encode()).replaceFirst(version, '$version,$version');
