@@ -149,8 +149,14 @@ class _ActivityEditorPageState extends State<_ActivityEditorPage> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(
+    return PopScope(
+      canPop: _step == 1 && !_saving,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || _saving) return;
+        _back();
+      },
+      child: Scaffold(
+        appBar: AppBar(
         leading: BackButton(onPressed: _back),
         title: Text(
           _edited == null ? l.activityEditorNewTitle : l.activityEditorEditTitle,
