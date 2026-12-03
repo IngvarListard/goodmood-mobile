@@ -216,6 +216,7 @@ class _ActivityEditorPageState extends State<_ActivityEditorPage> {
           },
         ),
       ),
+      ),
     );
   }
 
