@@ -110,6 +110,60 @@ void main() {
   );
 
   test(
+    'purge rollback keeps the legacy archive when the entry delete fails',
+    () async {
+      final db = await HostDatabase.create();
+      var now = DateTime.utc(2024, 1, 1, 12);
+      final repo = await EntryRepository.open(
+        databasePath: db.path,
+        now: () => now,
+      );
+      addTearDown(() async {
+        await repo.close();
+        await db.dispose();
+      });
+
+      const diary = LegacyIdentity('synthetic-source', 1, 'entries', '42');
+      final imported = await repo.importLegacyBatch([
+        LegacyImportRow(
+          identity: diary,
+          entry: Entry(date: DateTime(2024, 1, 1), ratings: const {'mood': 1}),
+          ciphertext: Uint8List.fromList([1, 2, 3]),
+        ),
+      ]);
+      final id = imported.single.localId!;
+      await repo.moveToTrash(id);
+
+      final raw = await openDatabase(db.path, singleInstance: false);
+      await raw.execute('''
+        CREATE TRIGGER fail_purge BEFORE DELETE ON entries
+        WHEN OLD.id = $id
+        BEGIN SELECT RAISE(ABORT, 'synthetic purge failure'); END;
+      ''');
+      await raw.close();
+
+      now = now.add(const Duration(hours: 720));
+      await expectLater(repo.purgeExpiredTrash(), throwsA(anything));
+
+      final check = await openDatabase(db.path, singleInstance: false);
+      expect(
+        await check.query('entries', where: 'id = ?', whereArgs: [id]),
+        hasLength(1),
+      );
+      await check.close();
+      expect(await repo.readLegacyArchive(diary), orderedEquals([1, 2, 3]));
+
+      final repair = await openDatabase(db.path, singleInstance: false);
+      await repair.execute('DROP TRIGGER fail_purge');
+      await repair.close();
+
+      await repo.purgeExpiredTrash();
+      expect(await repo.readById(id), isNull);
+      expect(await repo.readLegacyArchive(diary), isNull);
+    },
+  );
+
+  test(
     'paging after deleting the boundary day does not skip live days',
     () async {
       final db = await HostDatabase.create();
