@@ -39,6 +39,7 @@ class GoodMoodApp extends StatefulWidget {
     this.insightDismissalStore,
     this.preferencesStore,
     this.now,
+    this.reminderLaunches,
   });
 
   final Future<EntryStore> Function()? openStore;
@@ -48,6 +49,9 @@ class GoodMoodApp extends StatefulWidget {
 
   /// Источник текущего времени для тестов; null — системные часы.
   final DateTime Function()? now;
+
+  /// Тестовый вход напоминаний; в Android его заменяет канал.
+  final Stream<String>? reminderLaunches;
 
   @override
   State<GoodMoodApp> createState() => _GoodMoodAppState();
@@ -68,6 +72,7 @@ class _GoodMoodAppState extends State<GoodMoodApp> {
   late final routeObserver = _RootRouteObserver(_openReminder);
   String? pendingReminder;
   int reminderGeneration = 0;
+  StreamSubscription<String>? _reminderSubscription;
   bool get remindersEnabled =>
       !kIsWeb &&
       widget.openStore == null &&
@@ -76,12 +81,15 @@ class _GoodMoodAppState extends State<GoodMoodApp> {
   Future<void> _takeReminder() async {
     try {
       final launch = await takeReminderLaunch();
-      if (launch != null && mounted) {
-        reminderGeneration++;
-        pendingReminder = launch;
-        _openReminder();
-      }
+      if (launch != null) _deliverReminder(launch);
     } catch (_) {}
+  }
+
+  void _deliverReminder(String launch) {
+    if (!mounted) return;
+    reminderGeneration++;
+    pendingReminder = launch;
+    _openReminder();
   }
 
   void _openReminder() {
@@ -120,6 +128,7 @@ class _GoodMoodAppState extends State<GoodMoodApp> {
   void initState() {
     super.initState();
     _initialPreferencesRead = _read();
+    _reminderSubscription = widget.reminderLaunches?.listen(_deliverReminder);
     if (remindersEnabled) {
       reminderChannel.setMethodCallHandler((call) async {
         if (call.method == 'reminderOpened') await _takeReminder();
@@ -165,6 +174,7 @@ class _GoodMoodAppState extends State<GoodMoodApp> {
 
   @override
   void dispose() {
+    _reminderSubscription?.cancel();
     if (remindersEnabled) reminderChannel.setMethodCallHandler(null);
     super.dispose();
   }
