@@ -126,4 +126,72 @@ void main() {
     expect((await reopened.query('unrelated')).single['value'], 'synthetic');
     await reopened.close();
   });
+
+  testWidgets('interrupted v15 migration keeps v14 and the legacy source', (
+    _,
+  ) async {
+    final initial = await EntryRepository.open(databasePath: entriesPath);
+    await initial.close();
+
+    final main = await openDatabase(entriesPath, singleInstance: false);
+    await main.execute('DROP TABLE dismissals');
+    await main.execute(
+      'CREATE TABLE dismissals (day TEXT PRIMARY KEY NOT NULL)',
+    );
+    await main.execute('''
+      CREATE TRIGGER synthetic_abort BEFORE INSERT ON dismissals
+      BEGIN SELECT RAISE(ABORT, 'synthetic'); END
+    ''');
+    await main.setVersion(14);
+    await main.close();
+
+    final legacy = await openDatabase(
+      legacyPath,
+      version: 1,
+      singleInstance: false,
+      onCreate: (db, version) async {
+        await db.execute(
+          'CREATE TABLE dismissals (day TEXT PRIMARY KEY NOT NULL)',
+        );
+      },
+    );
+    await legacy.insert('dismissals', {'day': '2024-04-01'});
+    await legacy.close();
+
+    await expectLater(
+      EntryRepository.open(databasePath: entriesPath),
+      throwsA(anything),
+    );
+    expect(await databaseExists(legacyPath), isTrue);
+
+    final preserved = await openDatabase(entriesPath, singleInstance: false);
+    expect(await preserved.getVersion(), 14);
+    expect(await preserved.query('dismissals'), isEmpty);
+    await preserved.execute('DROP TRIGGER synthetic_abort');
+    await preserved.close();
+
+    final migrated = await EntryRepository.open(databasePath: entriesPath);
+    expect(await migrated.isHidden(DateTime(2024, 4, 1)), isTrue);
+    expect(await databaseExists(legacyPath), isFalse);
+    await migrated.unhide(DateTime(2024, 4, 1));
+    await migrated.close();
+
+    final returned = await openDatabase(
+      legacyPath,
+      version: 1,
+      singleInstance: false,
+      onCreate: (db, version) async {
+        await db.execute(
+          'CREATE TABLE dismissals (day TEXT PRIMARY KEY NOT NULL)',
+        );
+      },
+    );
+    await returned.insert('dismissals', {'day': '2024-04-01'});
+    await returned.close();
+
+    final reopened = await EntryRepository.open(databasePath: entriesPath);
+    expect(await reopened.isHidden(DateTime(2024, 4, 1)), isFalse);
+    expect(await databaseExists(legacyPath), isFalse);
+    await reopened.close();
+  });
 }

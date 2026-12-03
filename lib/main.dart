@@ -38,12 +38,16 @@ class GoodMoodApp extends StatefulWidget {
     this.insightStore,
     this.insightDismissalStore,
     this.preferencesStore,
+    this.now,
   });
 
   final Future<EntryStore> Function()? openStore;
   final InsightStore? insightStore;
   final InsightDismissalStore? insightDismissalStore;
   final PreferencesStore? preferencesStore;
+
+  /// Источник текущего времени для тестов; null — системные часы.
+  final DateTime Function()? now;
 
   @override
   State<GoodMoodApp> createState() => _GoodMoodAppState();
@@ -204,6 +208,7 @@ class _GoodMoodAppState extends State<GoodMoodApp> {
           openStore: widget.openStore ?? _openDiary,
           insightStore: widget.insightStore,
           insightDismissalStore: widget.insightDismissalStore,
+          now: widget.now,
         ),
       ),
     );
@@ -582,11 +587,13 @@ class HistoryScreen extends StatefulWidget {
     this.insightStore,
     this.insightDismissalStore,
     this.readOnly = false,
+    this.now,
   });
   final Future<EntryStore> Function() openStore;
   final InsightStore? insightStore;
   final InsightDismissalStore? insightDismissalStore;
   final bool readOnly;
+  final DateTime Function()? now;
 
   @override
   State<HistoryScreen> createState() => _HistoryScreenState();
@@ -1039,7 +1046,8 @@ class _HistoryScreenState extends State<HistoryScreen>
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         settings: const RouteSettings(name: '/new-entry'),
-        builder: (_) => EntryForm(store: store!),
+        builder: (_) =>
+            EntryForm(store: store!, now: widget.now ?? DateTime.now),
       ),
     );
     if (saved == true && mounted) {
@@ -2061,8 +2069,16 @@ class _FormScoreThumbShape extends RoundSliderThumbShape {
 }
 
 class EntryForm extends StatefulWidget {
-  const EntryForm({super.key, required this.store, this.initial});
+  const EntryForm({
+    super.key,
+    required this.store,
+    this.initial,
+    this.now = DateTime.now,
+  });
   final EntryStore store;
+
+  /// Источник текущего времени; в тестах подменяется.
+  final DateTime Function() now;
 
   /// Заполненная запись для правки; null — создание новой.
   final SavedEntry? initial;
@@ -2082,7 +2098,7 @@ class _EntryFormState extends State<EntryForm> {
   final note = TextEditingController();
   final scorePointers = <int, TextEditingController>{};
   final startingScores = <TextEditingController>{};
-  DateTime date = DateUtils.dateOnly(DateTime.now());
+  late DateTime date;
   bool dateSelected = false;
   int? eventMinuteOfDay;
   StateLabel? stateLabel;
@@ -2098,6 +2114,7 @@ class _EntryFormState extends State<EntryForm> {
   @override
   void initState() {
     super.initState();
+    date = DateUtils.dateOnly(widget.now());
     _loadScales();
     final initial = widget.initial;
     if (initial == null) return;
@@ -2199,9 +2216,11 @@ class _EntryFormState extends State<EntryForm> {
   }
 
   void _next() {
-    if (selectingActivities || leaving || loadingScales || scaleReadError) return;
+    if (selectingActivities || leaving || loadingScales || scaleReadError) {
+      return;
+    }
     if (!formKey.currentState!.validate() ||
-        _validatedDate(DateTime.now()) == null) {
+        _validatedDate(widget.now()) == null) {
       return;
     }
     FocusScope.of(context).unfocus();
@@ -2251,7 +2270,7 @@ class _EntryFormState extends State<EntryForm> {
     final initial = widget.initial;
     if (initial == null && !selectingActivities) return;
     if (initial != null && !formKey.currentState!.validate()) return;
-    final savedAt = DateTime.now();
+    final savedAt = widget.now();
     final effectiveDate = _validatedDate(savedAt);
     if (effectiveDate == null) return;
     final ratings = <String, int>{

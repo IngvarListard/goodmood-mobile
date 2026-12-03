@@ -38,6 +38,10 @@ class FakeActivityCatalog implements ActivityCatalog {
   final deletedActivityIds = <int>[];
   final deletedGroupIds = <int>[];
   final updatedActivityIds = <int>[];
+  int readFailures = 0;
+  Object? readError;
+  int createActivityFailures = 0;
+  Object? createActivityError;
   var _nextGroupId =
       groups.fold<int>(0, (max, group) => group.id > max ? group.id : max) +
       1;
@@ -50,6 +54,10 @@ class FakeActivityCatalog implements ActivityCatalog {
 
   @override
   Future<ActivityCatalogSnapshot> readCatalog() async {
+    if (readFailures > 0) {
+      readFailures--;
+      throw readError ?? StateError('synthetic catalog read failure');
+    }
     final groupList = List.of(_groups)
       ..sort((a, b) => a.position.compareTo(b.position));
     final groupPosition = {
@@ -185,6 +193,11 @@ class FakeActivityCatalog implements ActivityCatalog {
     required String name,
     required ActivityIcon icon,
   }) async {
+    if (createActivityFailures > 0) {
+      createActivityFailures--;
+      throw createActivityError ??
+          StateError('synthetic activity write failure');
+    }
     if (!isValidActivityName(name)) {
       throw const ActivityCatalogException('invalid_name');
     }
@@ -452,7 +465,10 @@ class FakeStore implements EntryStore {
   }
 
   @override
-  Future<void> purgeExpiredTrash() async {}
+  Future<void> purgeExpiredTrash() async {
+    purgeCalls++;
+    events.add('purge');
+  }
   int attempts = 0;
   bool fail = false;
   bool unknown = false;
@@ -465,6 +481,8 @@ class FakeStore implements EntryStore {
   bool failRead = false;
   bool failNextPage = false;
   int pageReads = 0;
+  int purgeCalls = 0;
+  final events = <String>[];
 
   @override
   Future<int> create(
@@ -550,6 +568,7 @@ class FakeStore implements EntryStore {
   @override
   Future<List<SavedEntry>> readPage({DateTime? before}) async {
     pageReads++;
+    events.add('page');
     if (failRead || (before != null && failNextPage)) {
       failNextPage = false;
       throw StateError('synthetic read failure');

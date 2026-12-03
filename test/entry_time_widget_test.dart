@@ -364,4 +364,28 @@ void main() {
       });
     }
   }
+
+  testWidgets('implicit today follows the save instant across midnight', (
+    tester,
+  ) async {
+    var now = DateTime(2026, 1, 1, 23, 59);
+    final store = helpers.FakeStore();
+    await tester.pumpWidget(
+      GoodMoodApp(openStore: () async => store, now: () => now),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'New entry'));
+    await tester.pumpAndSettle();
+    await helpers.enterCore(tester);
+    await helpers.tapNext(tester);
+    await tester.pumpAndSettle();
+
+    now = DateTime(2026, 1, 2, 0, 1);
+    await helpers.tapActivitySave(tester);
+    await tester.pumpAndSettle();
+
+    final saved = store.entries.single;
+    expect(saved.entry.date, DateTime(2026, 1, 2));
+    expect(saved.entry.eventMinuteOfDay, 1);
+  });
 }
