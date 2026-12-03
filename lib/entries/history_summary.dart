@@ -12,12 +12,11 @@ class _Mean {
   double get value => total / count;
 }
 
-int? _contribution(DiaryScale scale, int value) =>
-    switch (scale.contribution) {
-      ScaleContribution.direct => value,
-      ScaleContribution.reverse => 10 - value,
-      ScaleContribution.none => null,
-    };
+int? _contribution(DiaryScale scale, int value) => switch (scale.contribution) {
+  ScaleContribution.direct => value,
+  ScaleContribution.reverse => 10 - value,
+  ScaleContribution.none => null,
+};
 
 class SummaryDay {
   const SummaryDay(this.date, this.values);

@@ -23,14 +23,17 @@ void main() {
   final focus = _scale('focus', ScaleContribution.none);
   final date = DateTime(2024, 3, 1);
 
-  test('scores zero and inversions without scoring missing or excluded inputs', () {
-    final scales = [mood, anxiety, focus];
-    expect(HistorySummary.scoreEntry({'mood': 8, 'anxiety': 8}, scales), 5);
-    expect(HistorySummary.scoreEntry({'mood': 8}, scales), 8);
-    expect(HistorySummary.scoreEntry({'anxiety': 10}, scales), 0);
-    expect(HistorySummary.scoreEntry({'focus': 0}, scales), isNull);
-    expect(HistorySummary.scoreEntry({}, scales), isNull);
-  });
+  test(
+    'scores zero and inversions without scoring missing or excluded inputs',
+    () {
+      final scales = [mood, anxiety, focus];
+      expect(HistorySummary.scoreEntry({'mood': 8, 'anxiety': 8}, scales), 5);
+      expect(HistorySummary.scoreEntry({'mood': 8}, scales), 8);
+      expect(HistorySummary.scoreEntry({'anxiety': 10}, scales), 0);
+      expect(HistorySummary.scoreEntry({'focus': 0}, scales), isNull);
+      expect(HistorySummary.scoreEntry({}, scales), isNull);
+    },
+  );
 
   test('weights by entry within a day, then equally by present days', () {
     final summary = HistorySummary.calculate(
@@ -60,22 +63,27 @@ void main() {
     expect(summary.average('energy'), isNull);
   });
 
-  test('changing a disabled scale formula recomputes without rewriting ratings', () {
-    final entries = [(date: date, ratings: {'mood': 4, 'anxiety': 10})];
-    HistorySummary calculate(DiaryScale scale) => HistorySummary.calculate(
-      days: 7,
-      through: date,
-      entries: entries,
-      scales: [mood, scale],
-    );
-    expect(calculate(anxiety).average(summaryScaleId), 2);
-    final changed = calculate(
-      _scale('anxiety', ScaleContribution.direct, enabled: false),
-    );
-    expect(changed.average(summaryScaleId), 7);
-    expect(changed.average('anxiety'), 10);
-    expect(entries.single.ratings, {'mood': 4, 'anxiety': 10});
-  });
+  test(
+    'changing a disabled scale formula recomputes without rewriting ratings',
+    () {
+      final entries = [
+        (date: date, ratings: {'mood': 4, 'anxiety': 10}),
+      ];
+      HistorySummary calculate(DiaryScale scale) => HistorySummary.calculate(
+        days: 7,
+        through: date,
+        entries: entries,
+        scales: [mood, scale],
+      );
+      expect(calculate(anxiety).average(summaryScaleId), 2);
+      final changed = calculate(
+        _scale('anxiety', ScaleContribution.direct, enabled: false),
+      );
+      expect(changed.average(summaryScaleId), 7);
+      expect(changed.average('anxiety'), 10);
+      expect(entries.single.ratings, {'mood': 4, 'anxiety': 10});
+    },
+  );
 
   test('accepts only 3, 7 and 30 day windows', () {
     HistorySummary calculate(int days) => HistorySummary.calculate(

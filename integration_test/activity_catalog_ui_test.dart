@@ -28,9 +28,12 @@ class _RussianLightPreferences implements PreferencesStore {
   Future<void> write(AppPreferences value) async {}
 }
 
-
 /// Доскролливает элемент, пока он не выйдет из-под закреплённой панели.
-Future<void> reveal(WidgetTester tester, Finder finder, Finder scrollable) async {
+Future<void> reveal(
+  WidgetTester tester,
+  Finder finder,
+  Finder scrollable,
+) async {
   await tester.scrollUntilVisible(finder, 200, scrollable: scrollable);
   await tester.pumpAndSettle();
   for (var i = 0; i < 6 && finder.hitTestable().evaluate().isEmpty; i++) {
@@ -43,7 +46,11 @@ Future<void> reveal(WidgetTester tester, Finder finder, Finder scrollable) async
 /// Открывает/закрывает панель строки каталога тапом по самой строке
 /// (`catalog-activity-row-<id>` на InkWell); ключ Column охватывает и раскрытую
 /// панель, поэтому центр «раскрытой» строки попадает в кнопки панели.
-Future<void> tapRowHeader(WidgetTester tester, Finder scrollable, int id) async {
+Future<void> tapRowHeader(
+  WidgetTester tester,
+  Finder scrollable,
+  int id,
+) async {
   final row = find.byKey(ValueKey('catalog-activity-row-$id'));
   await tester.scrollUntilVisible(row, 200, scrollable: scrollable);
   await tester.pumpAndSettle();
@@ -55,6 +62,7 @@ Future<void> tapRowHeader(WidgetTester tester, Finder scrollable, int id) async 
   await tester.tap(row);
   await tester.pumpAndSettle();
 }
+
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -76,9 +84,7 @@ void main() {
           await tester.pumpAndSettle();
           surfaceConverted = true;
         }
-        final output = File(
-          path.join(directory, 'activity-catalog-$name.png'),
-        );
+        final output = File(path.join(directory, 'activity-catalog-$name.png'));
         await output.writeAsBytes(await binding.takeScreenshot(name));
         // ignore: avoid_print
         print('ACTIVITY_CATALOG_CAPTURE ${output.path}');
@@ -111,10 +117,12 @@ void main() {
         await tester.tap(_key('root-new-entry'));
         await tester.pumpAndSettle();
         expect(find.byType(Form), findsOneWidget);
-        final formScroll = find.descendant(
-          of: find.byType(Form),
-          matching: find.byType(Scrollable),
-        ).first;
+        final formScroll = find
+            .descendant(
+              of: find.byType(Form),
+              matching: find.byType(Scrollable),
+            )
+            .first;
         for (final (label, score) in [
           ('Настроение', '5'),
           ('Энергия', '6'),
@@ -130,11 +138,7 @@ void main() {
         FocusManager.instance.primaryFocus?.unfocus();
         await tester.pumpAndSettle();
         final entryNext = _key('entry-next');
-        await tester.scrollUntilVisible(
-          entryNext,
-          200,
-          scrollable: formScroll,
-        );
+        await tester.scrollUntilVisible(entryNext, 200, scrollable: formScroll);
         await tester.tap(entryNext);
         await tester.pumpAndSettle();
 
@@ -280,11 +284,7 @@ void main() {
 
         // Move «Тренировка» up inside «Движение».
         final gymRow = _key('catalog-activity-2');
-        await tester.scrollUntilVisible(
-          gymRow,
-          200,
-          scrollable: catalogScroll,
-        );
+        await tester.scrollUntilVisible(gymRow, 200, scrollable: catalogScroll);
         await tapRowHeader(tester, catalogScroll, 2);
         await tester.pumpAndSettle();
         final gymUp = _key('catalog-activity-up-2');
@@ -292,11 +292,7 @@ void main() {
         await tester.tap(gymUp);
         await tester.pumpAndSettle();
         // The panel closed after the move; reopen it to check the order.
-        await tester.scrollUntilVisible(
-          gymRow,
-          200,
-          scrollable: catalogScroll,
-        );
+        await tester.scrollUntilVisible(gymRow, 200, scrollable: catalogScroll);
         await tapRowHeader(tester, catalogScroll, 2);
         await tester.pumpAndSettle();
         expect(tester.widget<OutlinedButton>(gymUp).onPressed, isNull);

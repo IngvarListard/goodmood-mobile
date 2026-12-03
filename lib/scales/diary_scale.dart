@@ -1,6 +1,12 @@
 const summaryScaleId = 'overall';
 
-const builtinDiaryScaleIds = ['mood', 'energy', 'anxiety', 'focus', 'aggression'];
+const builtinDiaryScaleIds = [
+  'mood',
+  'energy',
+  'anxiety',
+  'focus',
+  'aggression',
+];
 
 enum ScaleMarker { circle, triangle, square, diamond }
 
@@ -19,6 +25,7 @@ class DiaryScale {
   });
 
   final String id;
+
   /// Null means use the localized name for the built-in ID.
   final String? name;
   final bool isRequired;

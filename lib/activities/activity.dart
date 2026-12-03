@@ -15,8 +15,8 @@ bool isValidActivityName(String name) =>
 
 bool isValidActivityGroupNameFields(String? name, String? nameKey) =>
     name == null
-        ? activityGroupNameKeys.contains(nameKey)
-        : nameKey == null && isValidActivityName(name);
+    ? activityGroupNameKeys.contains(nameKey)
+    : nameKey == null && isValidActivityName(name);
 
 bool isValidActivityNameFields(String? name, String? nameKey) => name == null
     ? activityNameKeys.contains(nameKey)

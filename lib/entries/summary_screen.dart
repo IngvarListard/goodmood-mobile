@@ -27,7 +27,8 @@ Color _seriesInk(Color chosen, ColorScheme colors) {
   var ink = chosen;
   for (var i = 0; i < 8; i++) {
     final luminance = ink.computeLuminance();
-    final contrast = (math.max(luminance, surface) + .05) /
+    final contrast =
+        (math.max(luminance, surface) + .05) /
         (math.min(luminance, surface) + .05);
     if (contrast >= 3) break;
     ink = Color.lerp(ink, colors.onSurface, .22)!;
@@ -37,7 +38,11 @@ Color _seriesInk(Color chosen, ColorScheme colors) {
 
 const _stateDefaultColor = 0xff315c39;
 
-_Series _scaleSeries(AppLocalizations l, ColorScheme colors, DiaryScale scale) => (
+_Series _scaleSeries(
+  AppLocalizations l,
+  ColorScheme colors,
+  DiaryScale scale,
+) => (
   id: scale.id,
   name: diaryScaleName(l, scale),
   ink: _seriesInk(Color(scale.color), colors),
@@ -157,7 +162,13 @@ class SummaryPreview extends StatelessWidget {
                               child: CustomPaint(
                                 painter: _ChartPainter(
                                   snapshot.data!,
-                                  [_stateSeries(l, colors, snapshot.data!.scales)],
+                                  [
+                                    _stateSeries(
+                                      l,
+                                      colors,
+                                      snapshot.data!.scales,
+                                    ),
+                                  ],
                                   surface: colors.surface,
                                   inset: 12,
                                 ),
@@ -608,7 +619,10 @@ class _SeriesChip extends StatelessWidget {
         size: 14,
       ),
       selected: selected,
-      selectedColor: Color.alphaBlend(ink.withValues(alpha: .15), colors.surface),
+      selectedColor: Color.alphaBlend(
+        ink.withValues(alpha: .15),
+        colors.surface,
+      ),
       backgroundColor: colors.surface,
       side: selected
           ? BorderSide(color: ink, width: 1.5)

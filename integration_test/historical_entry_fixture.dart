@@ -1,6 +1,7 @@
 import 'package:goodmood_mobile/scales/diary_scale.dart';
 import 'package:goodmood_mobile/scales/diary_scale_schema.dart';
 import 'package:sqflite/sqflite.dart';
+
 // Latest-schema fixtures must remove the catalog before rebuilding entries.
 Map<String, Object?> withoutFixedRatings(Map<String, Object?> row) =>
     Map.of(row)
@@ -13,9 +14,11 @@ Map<String, Object?> withoutFixedRatings(Map<String, Object?> row) =>
 // Rebuild the actual fixed-column definitions when preparing old schemas.
 Future<void> restoreFixedEntries(Database db, {required int version}) async {
   await removeActivityCatalog(db);
-  final schema = (await db.rawQuery(
-    "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'entries'",
-  )).single['sql'] as String;
+  final schema =
+      (await db.rawQuery(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'entries'",
+          )).single['sql']
+          as String;
   final fixed = schema.replaceFirst('            sleep_minutes INTEGER,', '''
             mood INTEGER NOT NULL,
             energy INTEGER,
@@ -24,9 +27,11 @@ Future<void> restoreFixedEntries(Database db, {required int version}) async {
             aggression INTEGER,
             sleep_minutes INTEGER,''');
   final boundary = version == 9 ? ', stable_id TEXT' : ', event_minute_of_day';
-  final markerTrigger = (await db.rawQuery(
-    "SELECT sql FROM sqlite_master WHERE name = 'entry_tombstones_stable_id_insert'",
-  )).single['sql'] as String;
+  final markerTrigger =
+      (await db.rawQuery(
+            "SELECT sql FROM sqlite_master WHERE name = 'entry_tombstones_stable_id_insert'",
+          )).single['sql']
+          as String;
   final identityObjects = await db.rawQuery(
     "SELECT sql FROM sqlite_master WHERE name IN ('entries_stable_id', 'entries_stable_id_insert')",
   );
@@ -102,9 +107,13 @@ Future<void> removeActivityCatalog(Database db) async {
 // Remove v10 identities while retaining the exact v9 table definitions.
 Future<void> restoreV9Entries(Database db) async {
   await restoreFixedEntries(db, version: 9);
-  await db.execute('ALTER TABLE entry_tombstones RENAME TO tombstones_v10_fixture');
+  await db.execute(
+    'ALTER TABLE entry_tombstones RENAME TO tombstones_v10_fixture',
+  );
   await db.execute('CREATE TABLE entry_tombstones (id INTEGER PRIMARY KEY)');
-  await db.execute('INSERT INTO entry_tombstones SELECT id FROM tombstones_v10_fixture');
+  await db.execute(
+    'INSERT INTO entry_tombstones SELECT id FROM tombstones_v10_fixture',
+  );
   await db.execute('DROP TABLE tombstones_v10_fixture');
 }
 

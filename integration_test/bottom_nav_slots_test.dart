@@ -54,16 +54,16 @@ void main() {
             of: find.byType(NavigationBar),
             matching: find.text(label),
           );
-          int selected() =>
-              tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
+          int selected() => tester
+              .widget<NavigationBar>(find.byType(NavigationBar))
+              .selectedIndex;
           Future<void> back() async {
             await tester.tap(find.byType(BackButton));
             await tester.pumpAndSettle();
           }
+
           expect(
-            Theme.of(
-              tester.element(find.byType(NavigationBar)),
-            ).brightness,
+            Theme.of(tester.element(find.byType(NavigationBar))).brightness,
             brightness,
           );
 

@@ -15,17 +15,16 @@ Future<int?> openActivityEditor(
   required ActivityCatalog catalog,
   int? initialGroupId,
   Activity? activity,
-}) =>
-    Navigator.of(context).push<int>(
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (context) => _ActivityEditorPage(
-          catalog: catalog,
-          initialGroupId: initialGroupId,
-          activity: activity,
-        ),
-      ),
-    );
+}) => Navigator.of(context).push<int>(
+  MaterialPageRoute(
+    fullscreenDialog: true,
+    builder: (context) => _ActivityEditorPage(
+      catalog: catalog,
+      initialGroupId: initialGroupId,
+      activity: activity,
+    ),
+  ),
+);
 
 /// Group-name dialog used to create or rename a group.
 ///
@@ -40,7 +39,8 @@ Future<String?> openActivityGroupNameEditor(
   if (!context.mounted) return null;
   return showDialog<String>(
     context: context,
-    builder: (context) => _ActivityGroupNameDialog(groups: groups, group: group),
+    builder: (context) =>
+        _ActivityGroupNameDialog(groups: groups, group: group),
   );
 }
 
@@ -129,8 +129,8 @@ class _ActivityEditorPageState extends State<_ActivityEditorPage> {
   }
 
   void _retry() => setState(() {
-        _catalog = Future.sync(widget.catalog.readCatalog);
-      });
+    _catalog = Future.sync(widget.catalog.readCatalog);
+  });
 
   void _back() {
     if (_step == 1) {
@@ -157,65 +157,67 @@ class _ActivityEditorPageState extends State<_ActivityEditorPage> {
       },
       child: Scaffold(
         appBar: AppBar(
-        leading: BackButton(onPressed: _back),
-        title: Text(
-          _edited == null ? l.activityEditorNewTitle : l.activityEditorEditTitle,
+          leading: BackButton(onPressed: _back),
+          title: Text(
+            _edited == null
+                ? l.activityEditorNewTitle
+                : l.activityEditorEditTitle,
+          ),
+          toolbarHeight: 60,
+          titleSpacing: 0,
+          titleTextStyle: theme.textTheme.titleLarge?.copyWith(
+            color: theme.colorScheme.onSurface,
+            fontWeight: FontWeight.w500,
+          ),
         ),
-        toolbarHeight: 60,
-        titleSpacing: 0,
-        titleTextStyle: theme.textTheme.titleLarge?.copyWith(
-          color: theme.colorScheme.onSurface,
-          fontWeight: FontWeight.w500,
-        ),
-      ),
-      body: SafeArea(
-        top: false,
-        child: FutureBuilder<ActivityCatalogSnapshot>(
-          future: _catalog,
-          builder: (context, result) {
-            return Column(
-              children: [
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                    children: [
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          l.activityEditorStep(_step),
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      if (result.connectionState != ConnectionState.done)
-                        const Center(
-                          child: Padding(
-                            padding: EdgeInsets.all(16),
-                            child: CircularProgressIndicator(),
+        body: SafeArea(
+          top: false,
+          child: FutureBuilder<ActivityCatalogSnapshot>(
+            future: _catalog,
+            builder: (context, result) {
+              return Column(
+                children: [
+                  Expanded(
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                      children: [
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            l.activityEditorStep(_step),
+                            style: theme.textTheme.bodySmall,
                           ),
-                        )
-                      else if (result.hasError)
-                        _notice(
-                          context,
-                          l.activityReadError,
-                          actionLabel: l.retry,
-                          onAction: _retry,
-                        )
-                      else if (_step == 1)
-                        _nameStep(context)
-                      else if (_step == 2)
-                        _groupStep(context, result.requireData)
-                      else
-                        _iconStep(context),
-                    ],
+                        ),
+                        const SizedBox(height: 12),
+                        if (result.connectionState != ConnectionState.done)
+                          const Center(
+                            child: Padding(
+                              padding: EdgeInsets.all(16),
+                              child: CircularProgressIndicator(),
+                            ),
+                          )
+                        else if (result.hasError)
+                          _notice(
+                            context,
+                            l.activityReadError,
+                            actionLabel: l.retry,
+                            onAction: _retry,
+                          )
+                        else if (_step == 1)
+                          _nameStep(context)
+                        else if (_step == 2)
+                          _groupStep(context, result.requireData)
+                        else
+                          _iconStep(context),
+                      ],
+                    ),
                   ),
-                ),
-                _footer(context, result.data),
-              ],
-            );
-          },
+                  _footer(context, result.data),
+                ],
+              );
+            },
+          ),
         ),
-      ),
       ),
     );
   }
@@ -275,7 +277,11 @@ class _ActivityEditorPageState extends State<_ActivityEditorPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _heading(context, l.activityEditorGroupLabel, l.activityEditorGroupHint),
+        _heading(
+          context,
+          l.activityEditorGroupLabel,
+          l.activityEditorGroupHint,
+        ),
         RadioGroup<String>(
           groupValue: newMode || selectedId == null
               ? _newGroupValue
@@ -331,12 +337,14 @@ class _ActivityEditorPageState extends State<_ActivityEditorPage> {
     });
     String? name;
     try {
-      name = await openActivityGroupNameEditor(context, catalog: widget.catalog);
+      name = await openActivityGroupNameEditor(
+        context,
+        catalog: widget.catalog,
+      );
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l.activityEditorWriteError)),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l.activityEditorWriteError)));
       }
     }
     if (!mounted) return;
@@ -407,14 +415,12 @@ class _ActivityEditorPageState extends State<_ActivityEditorPage> {
                     tooltip: activityBuiltinDisplayName(l, key),
                     iconSize: 28,
                     style: IconButton.styleFrom(
-                      backgroundColor:
-                          !emojiActive && key == _builtinKey
-                              ? colors.primaryContainer
-                              : null,
-                      foregroundColor:
-                          !emojiActive && key == _builtinKey
-                              ? colors.onPrimaryContainer
-                              : null,
+                      backgroundColor: !emojiActive && key == _builtinKey
+                          ? colors.primaryContainer
+                          : null,
+                      foregroundColor: !emojiActive && key == _builtinKey
+                          ? colors.onPrimaryContainer
+                          : null,
                     ),
                     onPressed: () => setState(() {
                       _builtinKey = key;
@@ -495,7 +501,10 @@ class _ActivityEditorPageState extends State<_ActivityEditorPage> {
         children: [
           Semantics(
             liveRegion: true,
-            child: Text(message, style: TextStyle(color: colors.onErrorContainer)),
+            child: Text(
+              message,
+              style: TextStyle(color: colors.onErrorContainer),
+            ),
           ),
           if (actionLabel != null && onAction != null)
             TextButton(onPressed: onAction, child: Text(actionLabel)),
@@ -511,14 +520,14 @@ class _ActivityEditorPageState extends State<_ActivityEditorPage> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: theme.colorScheme.outlineVariant)),
+        border: Border(
+          top: BorderSide(color: theme.colorScheme.outlineVariant),
+        ),
       ),
       child: Row(
         children: [
           TextButton(
-            style: TextButton.styleFrom(
-              visualDensity: VisualDensity.standard,
-            ),
+            style: TextButton.styleFrom(visualDensity: VisualDensity.standard),
             onPressed: _saving ? null : () => Navigator.of(context).pop(),
             child: Text(l.activityEditorCancel),
           ),
@@ -664,9 +673,8 @@ class _ActivityEditorPageState extends State<_ActivityEditorPage> {
     } catch (_) {
       if (mounted) {
         setState(() => _saving = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l.activityEditorWriteError)),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l.activityEditorWriteError)));
       }
     }
   }
@@ -708,7 +716,9 @@ class _ActivityGroupNameDialogState extends State<_ActivityGroupNameDialog> {
     final wanted = name.toLowerCase();
     final taken = widget.groups
         .where((group) => group.id != widget.group?.id)
-        .any((group) => activityGroupDisplayName(l, group).toLowerCase() == wanted);
+        .any(
+          (group) => activityGroupDisplayName(l, group).toLowerCase() == wanted,
+        );
     if (taken) {
       setState(() => _error = l.activityEditorGroupNameTaken);
       return;

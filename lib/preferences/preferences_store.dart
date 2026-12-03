@@ -28,7 +28,8 @@ class SqlitePreferencesStore implements PreferencesStore {
   final String? databasePath;
 
   Future<Database> _open() async {
-    final location = databasePath ?? path.join(await getDatabasesPath(), 'entries.db');
+    final location =
+        databasePath ?? path.join(await getDatabasesPath(), 'entries.db');
     final repository = await EntryRepository.open(databasePath: databasePath);
     await repository.close();
     return openDatabase(location, singleInstance: false);
@@ -36,7 +37,11 @@ class SqlitePreferencesStore implements PreferencesStore {
 
   static Future<AppPreferences> readLegacy(String location) async {
     if (!await databaseExists(location)) return const AppPreferences();
-    final db = await openDatabase(location, readOnly: true, singleInstance: false);
+    final db = await openDatabase(
+      location,
+      readOnly: true,
+      singleInstance: false,
+    );
     try {
       if (await db.getVersion() != 1) {
         throw StateError('Unsupported preferences database version');

@@ -58,7 +58,8 @@ void main() {
         of: find.byType(ActivityPicker),
         matching: find.byWidgetPredicate(
           (widget) =>
-              widget is Scrollable && widget.axisDirection == AxisDirection.down,
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
         ),
       );
       await tester.tap(walk);
@@ -144,7 +145,9 @@ void main() {
       expect(rows.single.entry.note, note);
       expect(rows.single.entry.ratings['mood'], 9);
       expect(
-        rows.single.activities.map((activity) => (activity.id, activity.groupId)),
+        rows.single.activities.map(
+          (activity) => (activity.id, activity.groupId),
+        ),
         unorderedEquals([(1, 1), (10, 4)]),
         reason: 'SQLite must retain both links through edit and trash restore',
       );

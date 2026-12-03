@@ -20,8 +20,10 @@ Finder _key(String value) => find.byKey(ValueKey(value));
 
 class _RussianLightPreferences implements PreferencesStore {
   @override
-  Future<AppPreferences> read() async =>
-      const AppPreferences(language: AppLanguage.russian, theme: AppTheme.light);
+  Future<AppPreferences> read() async => const AppPreferences(
+    language: AppLanguage.russian,
+    theme: AppTheme.light,
+  );
 
   @override
   Future<void> write(AppPreferences value) async {}
@@ -41,7 +43,9 @@ Future<void> _capture(
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('capture the real Russian light picker at 360 dp', (tester) async {
+  testWidgets('capture the real Russian light picker at 360 dp', (
+    tester,
+  ) async {
     expect(Platform.isAndroid, isTrue);
     final directory = await getDatabasesPath();
     final dbPath = path.join(
@@ -77,10 +81,9 @@ void main() {
       await tester.tap(_key('root-new-entry'));
       await tester.pumpAndSettle();
       expect(find.byType(Form), findsOneWidget);
-      final formScroll = find.descendant(
-        of: find.byType(Form),
-        matching: find.byType(Scrollable),
-      ).first;
+      final formScroll = find
+          .descendant(of: find.byType(Form), matching: find.byType(Scrollable))
+          .first;
       for (final (label, score) in [
         ('Настроение', '5'),
         ('Энергия', '6'),
@@ -112,13 +115,16 @@ void main() {
         media.size.height - media.viewPadding.bottom,
       );
       // ignore: avoid_print
-      print('ACTIVITY_PICKER_VIEW dp=${media.size} dpr=${media.devicePixelRatio} '
-          'usable=$usable scale=${media.textScaler.scale(16) / 16}');
+      print(
+        'ACTIVITY_PICKER_VIEW dp=${media.size} dpr=${media.devicePixelRatio} '
+        'usable=$usable scale=${media.textScaler.scale(16) / 16}',
+      );
 
       final scroll = find.descendant(
         of: picker,
         matching: find.byWidgetPredicate(
-          (widget) => widget is Scrollable &&
+          (widget) =>
+              widget is Scrollable &&
               widget.axisDirection == AxisDirection.down,
         ),
       );

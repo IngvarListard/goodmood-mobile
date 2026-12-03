@@ -199,7 +199,8 @@ class _ActivityPickerState extends State<ActivityPicker> {
               _footer(
                 context,
                 l,
-                ready: result.hasData &&
+                ready:
+                    result.hasData &&
                     result.connectionState == ConnectionState.done,
               ),
             ],
@@ -236,7 +237,10 @@ class _ActivityPickerState extends State<ActivityPicker> {
               ),
         isDense: true,
         constraints: const BoxConstraints(minHeight: 48),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 10,
+        ),
         filled: true,
         fillColor: colors.surfaceContainerLowest,
         border: border,
@@ -308,7 +312,10 @@ class _ActivityPickerState extends State<ActivityPicker> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
-                  padding: const EdgeInsetsDirectional.only(start: 4, bottom: 8),
+                  padding: const EdgeInsetsDirectional.only(
+                    start: 4,
+                    bottom: 8,
+                  ),
                   child: Semantics(
                     header: true,
                     child: Text(
@@ -357,7 +364,11 @@ class _ActivityPickerState extends State<ActivityPicker> {
     );
   }
 
-  Widget _footer(BuildContext context, AppLocalizations l, {required bool ready}) {
+  Widget _footer(
+    BuildContext context,
+    AppLocalizations l, {
+    required bool ready,
+  }) {
     final theme = Theme.of(context);
     final count = widget.selection.length;
     final countWidth = MediaQuery.textScalerOf(context)
@@ -367,7 +378,9 @@ class _ActivityPickerState extends State<ActivityPicker> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: theme.colorScheme.outlineVariant)),
+        border: Border(
+          top: BorderSide(color: theme.colorScheme.outlineVariant),
+        ),
       ),
       child: Row(
         children: [
@@ -453,7 +466,9 @@ class _ActivityButton extends StatelessWidget {
           visualDensity: VisualDensity.standard,
           minimumSize: const Size(48, 48),
           padding: const EdgeInsetsDirectional.fromSTEB(8, 6, 14, 6),
-          foregroundColor: selected ? colors.onPrimaryContainer : colors.onSurface,
+          foregroundColor: selected
+              ? colors.onPrimaryContainer
+              : colors.onSurface,
           backgroundColor: selected ? colors.primaryContainer : colors.surface,
           side: BorderSide(
             color: selected ? indicatorColor : colors.outlineVariant,
@@ -468,14 +483,18 @@ class _ActivityButton extends StatelessWidget {
               height: 20,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: selected ? indicatorColor : colors.surfaceContainerLowest,
+                color: selected
+                    ? indicatorColor
+                    : colors.surfaceContainerLowest,
                 border: Border.all(color: indicatorColor, width: 2),
               ),
               child: selected
                   ? Icon(
                       Icons.check,
                       size: 14,
-                      color: onPressed == null ? colors.surface : colors.onPrimary,
+                      color: onPressed == null
+                          ? colors.surface
+                          : colors.onPrimary,
                     )
                   : null,
             ),

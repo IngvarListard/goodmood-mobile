@@ -12,6 +12,7 @@ import 'package:goodmood_mobile/scales/diary_scale_schema.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
+
 import 'historical_entry_fixture.dart';
 
 const legacyEntriesSchema = '''
@@ -73,12 +74,17 @@ void main() {
     await deleteDatabase(testPath);
   });
   tearDown(() async => deleteDatabase(testPath));
-  testWidgets('v10 migration retains data and leaves event time unknown', (_) async {
+  testWidgets('v10 migration retains data and leaves event time unknown', (
+    _,
+  ) async {
     var repository = await EntryRepository.open(databasePath: testPath);
-    final id = await repository.create(Entry(
-      date: DateTime(2020), ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3},
-      note: 'synthetic migration',
-    ));
+    final id = await repository.create(
+      Entry(
+        date: DateTime(2020),
+        ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3},
+        note: 'synthetic migration',
+      ),
+    );
     await repository.close();
     var db = await openDatabase(testPath);
     await restoreFixedEntries(db, version: 10);
@@ -93,58 +99,94 @@ void main() {
     db = await openDatabase(testPath);
     expect(await db.getVersion(), 15);
     expect((await db.query('entries')).single, {
-      ...withoutFixedRatings(before), 'event_minute_of_day': null, 'historical_event_period': null,
+      ...withoutFixedRatings(before),
+      'event_minute_of_day': null,
+      'historical_event_period': null,
     });
-    await expectLater(db.update('entries', {'event_minute_of_day': 1440}), throwsA(anything));
-    await expectLater(db.update('entries', {'historical_event_period': 'night'}), throwsA(anything));
+    await expectLater(
+      db.update('entries', {'event_minute_of_day': 1440}),
+      throwsA(anything),
+    );
+    await expectLater(
+      db.update('entries', {'historical_event_period': 'night'}),
+      throwsA(anything),
+    );
     await db.close();
   });
 
-  testWidgets('v10 incompatible schema fails without changing data or version', (_) async {
+  testWidgets(
+    'v10 incompatible schema fails without changing data or version',
+    (_) async {
+      var repository = await EntryRepository.open(databasePath: testPath);
+      await repository.create(
+        Entry(
+          date: DateTime(2020),
+          ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3},
+        ),
+      );
+      await repository.close();
+      var db = await openDatabase(testPath);
+      await removeActivityCatalog(db);
+      final before = await db.query('entries');
+      await db.setVersion(10);
+      await db.close();
+      await expectLater(
+        EntryRepository.open(databasePath: testPath),
+        throwsA(anything),
+      );
+      db = await openDatabase(testPath);
+      expect(await db.getVersion(), 10);
+      expect(await db.query('entries'), before);
+      await db.close();
+    },
+  );
+
+  testWidgets(
+    'event fields and supplied creation instant survive updates and trash',
+    (_) async {
+      final savedAt = DateTime.utc(2024, 1, 2, 3, 4);
+      final repository = await EntryRepository.open(databasePath: testPath);
+      final id = await repository.create(
+        Entry(
+          date: DateTime(2020),
+          ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3},
+          eventMinuteOfDay: 0,
+          historicalEventPeriod: 'morning',
+        ),
+        savedAt: savedAt,
+      );
+      final saved = (await repository.readById(id))!;
+      expect(saved.createdAt, savedAt);
+      await repository.update(
+        saved,
+        Entry(
+          date: saved.entry.date,
+          ratings: const {'mood': 2, 'energy': 2, 'anxiety': 3},
+          eventMinuteOfDay: saved.entry.eventMinuteOfDay,
+          historicalEventPeriod: saved.entry.historicalEventPeriod,
+        ),
+      );
+      await repository.moveToTrash(id);
+      await repository.restoreFromTrash(id);
+      final restored = (await repository.readById(id))!;
+      expect(restored.createdAt, savedAt);
+      expect(restored.entry.eventMinuteOfDay, 0);
+      expect(restored.entry.historicalEventPeriod, 'morning');
+      await repository.close();
+    },
+  );
+
+  testWidgets('v8 migration preserves data, tombstones and entry indexes', (
+    _,
+  ) async {
     var repository = await EntryRepository.open(databasePath: testPath);
-    await repository.create(Entry(date: DateTime(2020), ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3}));
-    await repository.close();
-    var db = await openDatabase(testPath);
-    await removeActivityCatalog(db);
-    final before = await db.query('entries');
-    await db.setVersion(10);
-    await db.close();
-    await expectLater(EntryRepository.open(databasePath: testPath), throwsA(anything));
-    db = await openDatabase(testPath);
-    expect(await db.getVersion(), 10);
-    expect(await db.query('entries'), before);
-    await db.close();
-  });
-
-  testWidgets('event fields and supplied creation instant survive updates and trash', (_) async {
-    final savedAt = DateTime.utc(2024, 1, 2, 3, 4);
-    final repository = await EntryRepository.open(databasePath: testPath);
-    final id = await repository.create(Entry(
-      date: DateTime(2020), ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3},
-      eventMinuteOfDay: 0, historicalEventPeriod: 'morning',
-    ), savedAt: savedAt);
-    final saved = (await repository.readById(id))!;
-    expect(saved.createdAt, savedAt);
-    await repository.update(saved, Entry(
-      date: saved.entry.date, ratings: const {'mood': 2, 'energy': 2, 'anxiety': 3},
-      eventMinuteOfDay: saved.entry.eventMinuteOfDay,
-      historicalEventPeriod: saved.entry.historicalEventPeriod,
-    ));
-    await repository.moveToTrash(id);
-    await repository.restoreFromTrash(id);
-    final restored = (await repository.readById(id))!;
-    expect(restored.createdAt, savedAt);
-    expect(restored.entry.eventMinuteOfDay, 0);
-    expect(restored.entry.historicalEventPeriod, 'morning');
-    await repository.close();
-  });
-
-  testWidgets('v8 migration preserves data, tombstones and entry indexes', (_) async {
-    var repository = await EntryRepository.open(databasePath: testPath);
-    final id = await repository.create(Entry(
-      date: DateTime(2020), ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3},
-      note: 'synthetic',
-    ));
+    final id = await repository.create(
+      Entry(
+        date: DateTime(2020),
+        ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3},
+        note: 'synthetic',
+      ),
+    );
     await repository.close();
     var db = await openDatabase(testPath);
     await restorePreV9Entries(db);
@@ -154,7 +196,8 @@ void main() {
     await db.close();
     repository = await EntryRepository.open(
       databasePath: testPath,
-      readLegacyReminders: () async => throw StateError('unexpected settings migration'),
+      readLegacyReminders: () async =>
+          throw StateError('unexpected settings migration'),
     );
     expect((await repository.readById(id))!.entry.note, 'synthetic');
     await repository.close();
@@ -163,13 +206,18 @@ void main() {
     expect(await db.query('entry_tombstones'), [
       {'id': 99, 'stable_id': isA<String>()},
     ]);
-    expect(await db.rawQuery(
-      "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'synthetic_entries_date'",
-    ), isNotEmpty);
+    expect(
+      await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'synthetic_entries_date'",
+      ),
+      isNotEmpty,
+    );
     await db.close();
   });
 
-  testWidgets('v9 migration preserves entries, tombstones and legacy data', (_) async {
+  testWidgets('v9 migration preserves entries, tombstones and legacy data', (
+    _,
+  ) async {
     var repository = await EntryRepository.open(databasePath: testPath);
     await repository.close();
     var db = await openDatabase(testPath);
@@ -224,8 +272,18 @@ void main() {
     expect(tombstones[0], {'id': 43, 'stable_id': trashedId});
     expect(tombstones[1]['id'], 44);
     expect(entries, [
-      {...withoutFixedRatings(originalEntries[0]), 'stable_id': activeId, 'event_minute_of_day': null, 'historical_event_period': null},
-      {...withoutFixedRatings(originalEntries[1]), 'stable_id': trashedId, 'event_minute_of_day': null, 'historical_event_period': null},
+      {
+        ...withoutFixedRatings(originalEntries[0]),
+        'stable_id': activeId,
+        'event_minute_of_day': null,
+        'historical_event_period': null,
+      },
+      {
+        ...withoutFixedRatings(originalEntries[1]),
+        'stable_id': trashedId,
+        'event_minute_of_day': null,
+        'historical_event_period': null,
+      },
     ]);
     expect(await db.query('legacy_provenance'), [provenance]);
     final savedArchive = (await db.query('legacy_archive')).single;
@@ -246,32 +304,67 @@ void main() {
     await db.close();
   });
 
-  testWidgets('legacy batch is atomic and deleted identities stay blocked', (_) async {
+  testWidgets('legacy batch is atomic and deleted identities stay blocked', (
+    _,
+  ) async {
     var now = DateTime.utc(2024, 1, 1);
-    final repository = await EntryRepository.open(databasePath: testPath, now: () => now);
+    final repository = await EntryRepository.open(
+      databasePath: testPath,
+      now: () => now,
+    );
     const diary = LegacyIdentity('synthetic-source', 1, 'entries', '42');
     const linked = LegacyIdentity('synthetic-source', 1, 'insights', '7');
     const bad = LegacyIdentity('synthetic-source', 1, 'insights', '8');
     final sealed = Uint8List.fromList(List.generate(1200000, (i) => i % 251));
-    final entry = Entry(date: DateTime(2020), ratings: const {'mood': 1}, sleepMinutes: 1530);
-    final first = LegacyImportRow(identity: diary, entry: entry,
-        historicalCreatedAt: '2020-01-01 12:00:00', ciphertext: sealed);
-    await expectLater(repository.importLegacyBatch([
-      first, const LegacyImportRow(identity: bad),
-    ]), throwsA(isA<LegacyImportException>()));
+    final entry = Entry(
+      date: DateTime(2020),
+      ratings: const {'mood': 1},
+      sleepMinutes: 1530,
+    );
+    final first = LegacyImportRow(
+      identity: diary,
+      entry: entry,
+      historicalCreatedAt: '2020-01-01 12:00:00',
+      ciphertext: sealed,
+    );
+    await expectLater(
+      repository.importLegacyBatch([
+        first,
+        const LegacyImportRow(identity: bad),
+      ]),
+      throwsA(isA<LegacyImportException>()),
+    );
     expect(await repository.readAll(), isEmpty);
     expect(await repository.listLegacyArchive(), isEmpty);
-    await expectLater(repository.importLegacyBatch([
-      LegacyImportRow(identity: diary, entry: entry, ciphertext: sealed,
-          createdAt: DateTime(2020)),
-    ]), throwsA(isA<LegacyImportException>()));
-    await expectLater(repository.importLegacyBatch([
-      LegacyImportRow(identity: diary, entry: entry, ciphertext: sealed,
-          historicalCreatedAt: 'x' * (256 * 1024 + 1)),
-    ]), throwsA(isA<LegacyImportException>()));
+    await expectLater(
+      repository.importLegacyBatch([
+        LegacyImportRow(
+          identity: diary,
+          entry: entry,
+          ciphertext: sealed,
+          createdAt: DateTime(2020),
+        ),
+      ]),
+      throwsA(isA<LegacyImportException>()),
+    );
+    await expectLater(
+      repository.importLegacyBatch([
+        LegacyImportRow(
+          identity: diary,
+          entry: entry,
+          ciphertext: sealed,
+          historicalCreatedAt: 'x' * (256 * 1024 + 1),
+        ),
+      ]),
+      throwsA(isA<LegacyImportException>()),
+    );
     final imported = await repository.importLegacyBatch([
-      first, LegacyImportRow(identity: linked, relatedEntryKey: '42',
-          ciphertext: Uint8List.fromList([1, 2, 3])),
+      first,
+      LegacyImportRow(
+        identity: linked,
+        relatedEntryKey: '42',
+        ciphertext: Uint8List.fromList([1, 2, 3]),
+      ),
     ]);
     final id = imported.first.localId!;
     final saved = (await repository.readById(id))!;
@@ -281,65 +374,116 @@ void main() {
     expect(saved.historicalCreatedAt, '2020-01-01 12:00:00');
     expect(saved.entry.sleepMinutes, 1530);
     expect(await repository.readLegacyArchive(diary), orderedEquals(sealed));
-    final edited = await repository.update(saved, Entry(
-      date: saved.entry.date, ratings: const {'mood': 2},
-      sleepMinutes: 1530,
-    ));
+    final edited = await repository.update(
+      saved,
+      Entry(
+        date: saved.entry.date,
+        ratings: const {'mood': 2},
+        sleepMinutes: 1530,
+      ),
+    );
     expect(edited.historicalCreatedAt, saved.historicalCreatedAt);
-    expect((await repository.previewLegacyImport([
-      LegacyImportRow(identity: diary, expectedCiphertext: sealed),
-    ])).single.disposition, LegacyDisposition.unchanged);
-    await expectLater(repository.importLegacyBatch([
-      LegacyImportRow(identity: diary, expectedCiphertext: Uint8List.fromList([9])),
-    ]), throwsA(isA<LegacyImportException>()));
+    expect(
+      (await repository.previewLegacyImport([
+        LegacyImportRow(identity: diary, expectedCiphertext: sealed),
+      ])).single.disposition,
+      LegacyDisposition.unchanged,
+    );
+    await expectLater(
+      repository.importLegacyBatch([
+        LegacyImportRow(
+          identity: diary,
+          expectedCiphertext: Uint8List.fromList([9]),
+        ),
+      ]),
+      throwsA(isA<LegacyImportException>()),
+    );
     await repository.moveToTrash(id);
-    expect((await repository.previewLegacyImport([
-      LegacyImportRow(identity: diary, expectedCiphertext: sealed),
-    ])).single.disposition, LegacyDisposition.deleted);
-    await expectLater(repository.importLegacyBatch([
-      LegacyImportRow(identity: diary, expectedCiphertext: sealed),
-    ]), throwsA(isA<LegacyImportException>()));
+    expect(
+      (await repository.previewLegacyImport([
+        LegacyImportRow(identity: diary, expectedCiphertext: sealed),
+      ])).single.disposition,
+      LegacyDisposition.deleted,
+    );
+    await expectLater(
+      repository.importLegacyBatch([
+        LegacyImportRow(identity: diary, expectedCiphertext: sealed),
+      ]),
+      throwsA(isA<LegacyImportException>()),
+    );
     now = now.add(const Duration(days: 31));
     await repository.purgeExpiredTrash();
     expect(await repository.readLegacyArchive(diary), isNull);
     expect(await repository.readLegacyArchive(linked), [1, 2, 3]);
-    expect((await repository.lookupLegacyEntry(diary)).disposition, LegacyDisposition.deleted);
+    expect(
+      (await repository.lookupLegacyEntry(diary)).disposition,
+      LegacyDisposition.deleted,
+    );
     expect((await repository.listLegacyArchive()).single.relatedEntryKey, '42');
     await repository.close();
   });
 
-  testWidgets('legacy archive keeps hidden fields and never activates notifications', (_) async {
-    final repository = await EntryRepository.open(databasePath: testPath);
-    const diary = LegacyIdentity('synthetic-source', 1, 'entries', '42');
-    const snapshot = LegacyIdentity('synthetic-source', 1, 'user_notification_settings', 'morning');
-    await repository.importLegacyBatch([
-      LegacyImportRow(
-        identity: diary,
-        entry: Entry(date: DateTime(2020, 1, 2), ratings: const {'mood': 4, 'energy': 5, 'anxiety': 6}, sleepMinutes: 420, stateLabel: StateLabel.low),
-        historicalCreatedAt: '2020-01-02 12:00:00',
-        ciphertext: Uint8List.fromList([1, 2, 3]),
-      ),
-      LegacyImportRow(identity: snapshot, ciphertext: Uint8List.fromList([4, 5, 6])),
-    ]);
-    final saved = (await repository.readAll()).single;
-    expect(saved.entry.ratings, {'mood': 4, 'energy': 5, 'anxiety': 6});
-    final edited = await repository.update(saved, Entry(
-      date: saved.entry.date, ratings: {...saved.entry.ratings, 'mood': 7},
-      sleepMinutes: saved.entry.sleepMinutes,
-      stateLabel: saved.entry.stateLabel,
-    ));
-    expect(edited.entry.stateLabel, StateLabel.low);
-    expect(edited.entry.ratings, {'mood': 7, 'energy': 5, 'anxiety': 6});
-    expect(edited.historicalCreatedAt, saved.historicalCreatedAt);
-    expect((await repository.readById(saved.id))!.entry.stateLabel, StateLabel.low);
-    expect(await repository.readLegacyArchive(diary), [1, 2, 3]);
-    expect(await repository.readLegacyArchive(snapshot), [4, 5, 6]);
-    await repository.close();
-    final db = await openDatabase(testPath);
-    expect((await db.query('reminder_settings')).length, 4);
-    expect(await db.query('reminder_settings', where: 'enabled = 1 OR minute IS NOT NULL'), isEmpty);
-    await db.close();
-  });
+  testWidgets(
+    'legacy archive keeps hidden fields and never activates notifications',
+    (_) async {
+      final repository = await EntryRepository.open(databasePath: testPath);
+      const diary = LegacyIdentity('synthetic-source', 1, 'entries', '42');
+      const snapshot = LegacyIdentity(
+        'synthetic-source',
+        1,
+        'user_notification_settings',
+        'morning',
+      );
+      await repository.importLegacyBatch([
+        LegacyImportRow(
+          identity: diary,
+          entry: Entry(
+            date: DateTime(2020, 1, 2),
+            ratings: const {'mood': 4, 'energy': 5, 'anxiety': 6},
+            sleepMinutes: 420,
+            stateLabel: StateLabel.low,
+          ),
+          historicalCreatedAt: '2020-01-02 12:00:00',
+          ciphertext: Uint8List.fromList([1, 2, 3]),
+        ),
+        LegacyImportRow(
+          identity: snapshot,
+          ciphertext: Uint8List.fromList([4, 5, 6]),
+        ),
+      ]);
+      final saved = (await repository.readAll()).single;
+      expect(saved.entry.ratings, {'mood': 4, 'energy': 5, 'anxiety': 6});
+      final edited = await repository.update(
+        saved,
+        Entry(
+          date: saved.entry.date,
+          ratings: {...saved.entry.ratings, 'mood': 7},
+          sleepMinutes: saved.entry.sleepMinutes,
+          stateLabel: saved.entry.stateLabel,
+        ),
+      );
+      expect(edited.entry.stateLabel, StateLabel.low);
+      expect(edited.entry.ratings, {'mood': 7, 'energy': 5, 'anxiety': 6});
+      expect(edited.historicalCreatedAt, saved.historicalCreatedAt);
+      expect(
+        (await repository.readById(saved.id))!.entry.stateLabel,
+        StateLabel.low,
+      );
+      expect(await repository.readLegacyArchive(diary), [1, 2, 3]);
+      expect(await repository.readLegacyArchive(snapshot), [4, 5, 6]);
+      await repository.close();
+      final db = await openDatabase(testPath);
+      expect((await db.query('reminder_settings')).length, 4);
+      expect(
+        await db.query(
+          'reminder_settings',
+          where: 'enabled = 1 OR minute IS NOT NULL',
+        ),
+        isEmpty,
+      );
+      await db.close();
+    },
+  );
 
   testWidgets('archive pagination sorts numeric IDs numerically', (_) async {
     final repository = await EntryRepository.open(databasePath: testPath);
@@ -350,53 +494,95 @@ void main() {
           ciphertext: Uint8List.fromList([1]),
         ),
     ]);
-    final first = await repository.listLegacyArchive(table: 'insights', limit: 2);
-    final second = await repository.listLegacyArchive(table: 'insights', limit: 2, offset: 2);
-    expect([...first, ...second].map((item) => item.identity.key), ['1', '2', '10']);
+    final first = await repository.listLegacyArchive(
+      table: 'insights',
+      limit: 2,
+    );
+    final second = await repository.listLegacyArchive(
+      table: 'insights',
+      limit: 2,
+      offset: 2,
+    );
+    expect([...first, ...second].map((item) => item.identity.key), [
+      '1',
+      '2',
+      '10',
+    ]);
     await repository.close();
   });
 
-  testWidgets('archive groups chat and isolates related medication rows', (_) async {
+  testWidgets('archive groups chat and isolates related medication rows', (
+    _,
+  ) async {
     final repository = await EntryRepository.open(databasePath: testPath);
     final ciphertext = Uint8List.fromList([1]);
     await repository.importLegacyBatch([
       for (final pair in [('10', '2'), ('2', '10'), ('1', '2'), ('3', '10')])
         LegacyImportRow(
           identity: LegacyIdentity('source-a', 1, 'ai_chat_messages', pair.$1),
-          groupKey: pair.$2, ciphertext: ciphertext,
+          groupKey: pair.$2,
+          ciphertext: ciphertext,
         ),
       for (final table in ['medication_logs', 'medication_dose_changes'])
         for (final item in [
-          ('source-a', 1, '1', '7'), ('source-a', 1, '2', '8'),
-          ('source-a', 1, '5', '7'), ('source-a', 2, '3', '7'),
+          ('source-a', 1, '1', '7'),
+          ('source-a', 1, '2', '8'),
+          ('source-a', 1, '5', '7'),
+          ('source-a', 2, '3', '7'),
           ('source-b', 1, '4', '7'),
         ])
           LegacyImportRow(
             identity: LegacyIdentity(item.$1, item.$2, table, item.$3),
-            groupKey: item.$4, ciphertext: ciphertext,
+            groupKey: item.$4,
+            ciphertext: ciphertext,
           ),
     ]);
     final chat = [
-      ...await repository.listLegacyArchive(table: 'ai_chat_messages', limit: 2),
-      ...await repository.listLegacyArchive(table: 'ai_chat_messages', limit: 2, offset: 2),
+      ...await repository.listLegacyArchive(
+        table: 'ai_chat_messages',
+        limit: 2,
+      ),
+      ...await repository.listLegacyArchive(
+        table: 'ai_chat_messages',
+        limit: 2,
+        offset: 2,
+      ),
     ];
-    expect(chat.map((item) => (item.groupKey, item.identity.key)),
-        [('2', '1'), ('2', '10'), ('10', '2'), ('10', '3')]);
+    expect(chat.map((item) => (item.groupKey, item.identity.key)), [
+      ('2', '1'),
+      ('2', '10'),
+      ('10', '2'),
+      ('10', '3'),
+    ]);
     const parent = LegacyIdentity('source-a', 1, 'medications', '7');
     for (final table in ['medication_logs', 'medication_dose_changes']) {
       final rows = [
-        ...await repository.listLegacyArchive(table: table, parent: parent, limit: 1),
-        ...await repository.listLegacyArchive(table: table, parent: parent, limit: 1, offset: 1),
+        ...await repository.listLegacyArchive(
+          table: table,
+          parent: parent,
+          limit: 1,
+        ),
+        ...await repository.listLegacyArchive(
+          table: table,
+          parent: parent,
+          limit: 1,
+          offset: 1,
+        ),
       ];
       expect(rows.map((item) => item.identity.key), ['1', '5']);
       expect(rows.map((item) => item.groupKey), ['7', '7']);
-      expect(await repository.listLegacyArchive(
-          table: table, parent: parent, offset: 2), isEmpty);
+      expect(
+        await repository.listLegacyArchive(
+          table: table,
+          parent: parent,
+          offset: 2,
+        ),
+        isEmpty,
+      );
     }
     expect((await repository.listLegacyArchive(parent: parent)).length, 14);
     await repository.close();
   });
-
 
   testWidgets(
     'period suggestion scans seven calendar days and tolerates one gap',
@@ -870,7 +1056,13 @@ void main() {
     await repository.create(
       Entry(
         date: DateTime(2020, 1, 2),
-        ratings: const {'mood': 0, 'energy': 10, 'anxiety': 5, 'focus': 0, 'aggression': 0},
+        ratings: const {
+          'mood': 0,
+          'energy': 10,
+          'anxiety': 5,
+          'focus': 0,
+          'aggression': 0,
+        },
         sleepMinutes: 422,
         note: note,
       ),
@@ -883,7 +1075,10 @@ void main() {
       ),
     );
     await repository.create(
-      Entry(date: DateTime(2019), ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3}),
+      Entry(
+        date: DateTime(2019),
+        ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3},
+      ),
     );
     await repository.close();
     repository = await EntryRepository.open(databasePath: testPath);
@@ -897,7 +1092,11 @@ void main() {
     final complete = rows.singleWhere((r) => r.entry.note != null).entry;
     expect(complete.note, note);
     expect(
-      [complete.ratings['focus'], complete.ratings['aggression'], complete.sleepMinutes],
+      [
+        complete.ratings['focus'],
+        complete.ratings['aggression'],
+        complete.sleepMinutes,
+      ],
       [0, 0, 422],
     );
     expect(
@@ -926,9 +1125,7 @@ void main() {
       {'id': 4, 'date': '2020-01-02', 'created_at': 200},
       {'id': 5, 'date': '2020-01-03', 'created_at': 50},
     ]) {
-      await db.insert('entries', {
-        ...row,
-      });
+      await db.insert('entries', {...row});
     }
     await db.close();
 
@@ -943,7 +1140,10 @@ void main() {
       final count = day == 8 ? 12 : 1;
       for (var i = 0; i < count; i++) {
         await repository.create(
-          Entry(date: DateTime(2020, 1, day), ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3}),
+          Entry(
+            date: DateTime(2020, 1, day),
+            ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3},
+          ),
         );
       }
     }
@@ -968,7 +1168,12 @@ void main() {
         repository.create(
           Entry(
             date: DateTime(2024, month, day),
-            ratings: {'mood': mood, 'energy': mood, 'anxiety': mood, 'focus': ?focus},
+            ratings: {
+              'mood': mood,
+              'energy': mood,
+              'anxiety': mood,
+              'focus': ?focus,
+            },
             note: 'synthetic private note',
           ),
         );
@@ -1008,7 +1213,10 @@ void main() {
     final saved = (await repository.readById(changed))!;
     await repository.update(
       saved,
-      Entry(date: DateTime(2024, 2, 29), ratings: const {'mood': 10, 'energy': 0, 'anxiety': 0}),
+      Entry(
+        date: DateTime(2024, 2, 29),
+        ratings: const {'mood': 10, 'energy': 0, 'anxiety': 0},
+      ),
     );
     result = await summary(3);
     expect(result.days[0].values['mood'], 4);
@@ -1183,7 +1391,13 @@ void main() {
     await repository.create(
       Entry(
         date: DateTime(2019),
-        ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3, 'focus': 4, 'aggression': 5},
+        ratings: const {
+          'mood': 1,
+          'energy': 2,
+          'anxiety': 3,
+          'focus': 4,
+          'aggression': 5,
+        },
         sleepMinutes: 420,
         note: 'baseline',
       ),
@@ -1266,7 +1480,10 @@ void main() {
       ),
     );
     await repository.create(
-      Entry(date: DateTime(2020, 1, 3), ratings: const {'mood': 4, 'energy': 5, 'anxiety': 6}),
+      Entry(
+        date: DateTime(2020, 1, 3),
+        ratings: const {'mood': 4, 'energy': 5, 'anxiety': 6},
+      ),
     );
     final before = await repository.readAll();
     final target = before.last;
@@ -1289,7 +1506,11 @@ void main() {
     expect(fresh!.entry.date, DateTime(2020, 1, 5));
     expect(fresh.entry.note, 'edited');
     expect(
-      [fresh.entry.ratings['focus'], fresh.entry.ratings['aggression'], fresh.entry.sleepMinutes],
+      [
+        fresh.entry.ratings['focus'],
+        fresh.entry.ratings['aggression'],
+        fresh.entry.sleepMinutes,
+      ],
       [0, null, 437],
     );
     expect(fresh.createdAt, target.createdAt);
@@ -1323,9 +1544,15 @@ void main() {
         SavedEntry(
           id: 999,
           createdAt: DateTime.utc(2020),
-          entry: Entry(date: DateTime(2020), ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3}),
+          entry: Entry(
+            date: DateTime(2020),
+            ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3},
+          ),
         ),
-        Entry(date: DateTime(2020), ratings: const {'mood': 4, 'energy': 5, 'anxiety': 6}),
+        Entry(
+          date: DateTime(2020),
+          ratings: const {'mood': 4, 'energy': 5, 'anxiety': 6},
+        ),
       ),
       throwsA(isA<EntryWriteRolledBack>()),
     );
@@ -1351,7 +1578,15 @@ void main() {
     db = await openDatabase(testPath);
     expect(await db.getVersion(), 15);
     expect(await db.query('entries'), [
-      {...withoutFixedRatings(legacyEntry), 'deleted_at': null, 'state_label': null, 'historical_created_at': null, 'stable_id': isA<String>(), 'event_minute_of_day': null, 'historical_event_period': null},
+      {
+        ...withoutFixedRatings(legacyEntry),
+        'deleted_at': null,
+        'state_label': null,
+        'historical_created_at': null,
+        'stable_id': isA<String>(),
+        'event_minute_of_day': null,
+        'historical_event_period': null,
+      },
     ]);
     expect(await db.query('entry_tombstones'), isEmpty);
     await db.close();
@@ -1403,7 +1638,13 @@ void main() {
       await repository.create(
         Entry(
           date: DateTime(2020, 1, day),
-          ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3, 'focus': 4, 'aggression': 5},
+          ratings: const {
+            'mood': 1,
+            'energy': 2,
+            'anxiety': 3,
+            'focus': 4,
+            'aggression': 5,
+          },
           sleepMinutes: 432,
           note: 'day $day',
         ),
@@ -1457,7 +1698,10 @@ void main() {
       now: () => now,
     );
     final keep = await repository.create(
-      Entry(date: DateTime(2019), ratings: const {'mood': 4, 'energy': 5, 'anxiety': 6}),
+      Entry(
+        date: DateTime(2019),
+        ratings: const {'mood': 4, 'energy': 5, 'anxiety': 6},
+      ),
     );
     final id = await repository.create(
       Entry(
@@ -1504,7 +1748,10 @@ void main() {
     );
     expect(await repository.readTrash(), isEmpty);
     final next = await repository.create(
-      Entry(date: DateTime(2020), ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3}),
+      Entry(
+        date: DateTime(2020),
+        ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3},
+      ),
     );
     expect(next, greaterThan(id));
     await repository.close();
@@ -1570,16 +1817,25 @@ void main() {
     await db.close();
   });
 
-  testWidgets('v13 migration seeds the pinned summary row and is idempotent', (_) async {
+  testWidgets('v13 migration seeds the pinned summary row and is idempotent', (
+    _,
+  ) async {
     final repository = await EntryRepository.open(databasePath: testPath);
-    final custom = await repository.scaleCatalog.create(const DiaryScaleDraft(
-      name: 'Synthetic v13 scale', isRequired: false, color: 0xff4b7657,
-      marker: ScaleMarker.triangle, contribution: ScaleContribution.direct,
-    ));
-    final id = await repository.create(Entry(
-      date: DateTime(2020),
-      ratings: {'mood': 4, 'energy': 5, 'anxiety': 6, custom: 7},
-    ));
+    final custom = await repository.scaleCatalog.create(
+      const DiaryScaleDraft(
+        name: 'Synthetic v13 scale',
+        isRequired: false,
+        color: 0xff4b7657,
+        marker: ScaleMarker.triangle,
+        contribution: ScaleContribution.direct,
+      ),
+    );
+    final id = await repository.create(
+      Entry(
+        date: DateTime(2020),
+        ratings: {'mood': 4, 'energy': 5, 'anxiety': 6, custom: 7},
+      ),
+    );
     await repository.scaleCatalog.setSeriesVisible(summaryScaleId, false);
     await repository.close();
 
@@ -1598,24 +1854,37 @@ void main() {
     expect(summary.contribution, ScaleContribution.none);
     expect(summary.isEnabled, isTrue);
     expect(summary.position, -1);
-    expect((await migrated.readById(id))!.entry.ratings,
-        {'mood': 4, 'energy': 5, 'anxiety': 6, custom: 7});
+    expect((await migrated.readById(id))!.entry.ratings, {
+      'mood': 4,
+      'energy': 5,
+      'anxiety': 6,
+      custom: 7,
+    });
     expect(await migrated.scaleCatalog.readHiddenSeries(), {summaryScaleId});
     await migrated.close();
 
     // Повторное открытие не дублирует закреплённую строку и не меняет версию.
     final again = await EntryRepository.open(databasePath: testPath);
-    expect((await again.scaleCatalog.readAll())
-        .where((scale) => scale.id == summaryScaleId), hasLength(1));
+    expect(
+      (await again.scaleCatalog.readAll()).where(
+        (scale) => scale.id == summaryScaleId,
+      ),
+      hasLength(1),
+    );
     await again.close();
     db = await openDatabase(testPath);
     expect(await db.getVersion(), 15);
     expect(await db.query('diary_scales', orderBy: 'position'), [
       ...DiaryScaleSchema.starterRows,
       {
-        'id': custom, 'name': 'Synthetic v13 scale', 'is_required': 0,
-        'color': 0xff4b7657, 'marker': 'triangle', 'contribution': 'direct',
-        'is_enabled': 1, 'position': 5,
+        'id': custom,
+        'name': 'Synthetic v13 scale',
+        'is_required': 0,
+        'color': 0xff4b7657,
+        'marker': 'triangle',
+        'contribution': 'direct',
+        'is_enabled': 1,
+        'position': 5,
       },
     ]);
     expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
@@ -1626,10 +1895,12 @@ void main() {
     _,
   ) async {
     final repository = await EntryRepository.open(databasePath: testPath);
-    final id = await repository.create(Entry(
-      date: DateTime(2020),
-      ratings: const {'mood': 4, 'energy': 5, 'anxiety': 6},
-    ));
+    final id = await repository.create(
+      Entry(
+        date: DateTime(2020),
+        ratings: const {'mood': 4, 'energy': 5, 'anxiety': 6},
+      ),
+    );
     await repository.close();
 
     var db = await openDatabase(testPath);
@@ -1663,36 +1934,67 @@ void main() {
   testWidgets('the summary row accepts only appearance edits', (_) async {
     final repository = await EntryRepository.open(databasePath: testPath);
     final catalog = repository.scaleCatalog;
-    Matcher summaryError() => isA<DiaryScaleCatalogException>()
-        .having((error) => error.code, 'code', 'summary');
-    await expectLater(catalog.setEnabled(summaryScaleId, false), throwsA(summaryError()));
+    Matcher summaryError() => isA<DiaryScaleCatalogException>().having(
+      (error) => error.code,
+      'code',
+      'summary',
+    );
     await expectLater(
-      catalog.update(summaryScaleId, const DiaryScaleDraft(
-        name: 'Synthetic rename', isRequired: false, color: 0xff123456,
-        marker: ScaleMarker.diamond, contribution: ScaleContribution.none,
-      )),
+      catalog.setEnabled(summaryScaleId, false),
       throwsA(summaryError()),
     );
     await expectLater(
-      catalog.update(summaryScaleId, const DiaryScaleDraft(
-        name: null, isRequired: true, color: 0xff123456,
-        marker: ScaleMarker.diamond, contribution: ScaleContribution.none,
-      )),
+      catalog.update(
+        summaryScaleId,
+        const DiaryScaleDraft(
+          name: 'Synthetic rename',
+          isRequired: false,
+          color: 0xff123456,
+          marker: ScaleMarker.diamond,
+          contribution: ScaleContribution.none,
+        ),
+      ),
       throwsA(summaryError()),
     );
     await expectLater(
-      catalog.update(summaryScaleId, const DiaryScaleDraft(
-        name: null, isRequired: false, color: 0xff123456,
-        marker: ScaleMarker.diamond, contribution: ScaleContribution.direct,
-      )),
+      catalog.update(
+        summaryScaleId,
+        const DiaryScaleDraft(
+          name: null,
+          isRequired: true,
+          color: 0xff123456,
+          marker: ScaleMarker.diamond,
+          contribution: ScaleContribution.none,
+        ),
+      ),
       throwsA(summaryError()),
     );
-    await catalog.update(summaryScaleId, const DiaryScaleDraft(
-      name: null, isRequired: false, color: 0xff123456,
-      marker: ScaleMarker.diamond, contribution: ScaleContribution.none,
-    ));
-    final summary = (await catalog.readAll())
-        .singleWhere((scale) => scale.id == summaryScaleId);
+    await expectLater(
+      catalog.update(
+        summaryScaleId,
+        const DiaryScaleDraft(
+          name: null,
+          isRequired: false,
+          color: 0xff123456,
+          marker: ScaleMarker.diamond,
+          contribution: ScaleContribution.direct,
+        ),
+      ),
+      throwsA(summaryError()),
+    );
+    await catalog.update(
+      summaryScaleId,
+      const DiaryScaleDraft(
+        name: null,
+        isRequired: false,
+        color: 0xff123456,
+        marker: ScaleMarker.diamond,
+        contribution: ScaleContribution.none,
+      ),
+    );
+    final summary = (await catalog.readAll()).singleWhere(
+      (scale) => scale.id == summaryScaleId,
+    );
     expect(summary.name, isNull);
     expect(summary.isRequired, isFalse);
     expect(summary.color, 0xff123456);
@@ -1703,9 +2005,12 @@ void main() {
 
     // Производный ряд не принимает оценок записей.
     await expectLater(
-      repository.create(Entry(date: DateTime(2020), ratings: {
-        'mood': 3, 'energy': 3, 'anxiety': 3, summaryScaleId: 5,
-      })),
+      repository.create(
+        Entry(
+          date: DateTime(2020),
+          ratings: {'mood': 3, 'energy': 3, 'anxiety': 3, summaryScaleId: 5},
+        ),
+      ),
       throwsArgumentError,
     );
     await repository.close();

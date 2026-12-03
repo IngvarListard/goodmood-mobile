@@ -121,7 +121,8 @@ class _DiaryScalesScreenState extends State<DiaryScalesScreen>
     ids.insert(to, ids.removeAt(from));
     _mutate(
       () => widget.catalog.reorder(ids),
-      announcement: '${diaryScaleName(l, scales[from])}: '
+      announcement:
+          '${diaryScaleName(l, scales[from])}: '
           '${l.scaleMoved(to + 1, ids.length)}',
     );
   }
@@ -140,7 +141,10 @@ class _DiaryScalesScreenState extends State<DiaryScalesScreen>
           title: Text(l.scaleCatalogTitle),
           bottom: TabBar(
             controller: _tabs,
-            tabs: [Tab(text: l.scaleActiveTab), Tab(text: l.scaleDisabledTab)],
+            tabs: [
+              Tab(text: l.scaleActiveTab),
+              Tab(text: l.scaleDisabledTab),
+            ],
           ),
         ),
         body: SafeArea(
@@ -164,7 +168,10 @@ class _DiaryScalesScreenState extends State<DiaryScalesScreen>
                   controller: _tabs,
                   children: [
                     _active(l, all.where((scale) => scale.isEnabled).toList()),
-                    _disabled(l, all.where((scale) => !scale.isEnabled).toList()),
+                    _disabled(
+                      l,
+                      all.where((scale) => !scale.isEnabled).toList(),
+                    ),
                   ],
                 ),
         ),
@@ -200,11 +207,17 @@ class _DiaryScalesScreenState extends State<DiaryScalesScreen>
           const SizedBox(height: 12),
           for (final scale in pinned) _pinnedRow(l, scale),
           if (ordinary.length > 1)
-            Text(l.scaleOrderHint, style: TextStyle(color: colors.onSurfaceVariant)),
+            Text(
+              l.scaleOrderHint,
+              style: TextStyle(color: colors.onSurfaceVariant),
+            ),
           if (_announcement case final announcement?)
             Semantics(
               liveRegion: true,
-              child: Text(announcement, style: TextStyle(color: colors.onSurfaceVariant)),
+              child: Text(
+                announcement,
+                style: TextStyle(color: colors.onSurfaceVariant),
+              ),
             ),
           if (scales.isEmpty)
             _ScaleEmpty(title: l.scaleNoActive, hint: l.scaleNoActiveHint),
@@ -230,10 +243,13 @@ class _DiaryScalesScreenState extends State<DiaryScalesScreen>
                       child: Semantics(
                         expanded: open,
                         child: IconButton(
-                          tooltip: '${l.scaleOrderHandle}: ${diaryScaleName(l, scale)}',
+                          tooltip:
+                              '${l.scaleOrderHandle}: ${diaryScaleName(l, scale)}',
                           onPressed: _busy
                               ? null
-                              : () => setState(() => _orderId = open ? null : scale.id),
+                              : () => setState(
+                                  () => _orderId = open ? null : scale.id,
+                                ),
                           icon: const Icon(Icons.drag_indicator),
                         ),
                       ),
@@ -315,7 +331,9 @@ class _DiaryScalesScreenState extends State<DiaryScalesScreen>
                   key: ValueKey('scale-restore-${scale.id}'),
                   onPressed: _busy
                       ? null
-                      : () => _mutate(() => widget.catalog.setEnabled(scale.id, true)),
+                      : () => _mutate(
+                          () => widget.catalog.setEnabled(scale.id, true),
+                        ),
                   icon: const Icon(Icons.restore),
                   label: Text(l.scaleRestore),
                 ),
@@ -335,9 +353,9 @@ class _DiaryScalesScreenState extends State<DiaryScalesScreen>
     subtitle: scale.id == summaryScaleId
         ? null
         : Text(
-          '${scale.isRequired ? l.scaleRequired : l.scaleOptional} · '
-          '${scaleContributionLabel(l, scale.contribution)}',
-        ),
+            '${scale.isRequired ? l.scaleRequired : l.scaleOptional} · '
+            '${scaleContributionLabel(l, scale.contribution)}',
+          ),
     trailing: const Icon(Icons.edit_outlined),
   );
 }

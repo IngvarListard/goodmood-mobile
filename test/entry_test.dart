@@ -4,8 +4,10 @@ import 'package:goodmood_mobile/entries/entry.dart';
 void main() {
   test('event time and historical period preserve only valid values', () {
     Entry make(int? minute, String? period) => Entry(
-      date: DateTime(2020), ratings: const {'mood': 5, 'energy': 5, 'anxiety': 5},
-      eventMinuteOfDay: minute, historicalEventPeriod: period,
+      date: DateTime(2020),
+      ratings: const {'mood': 5, 'energy': 5, 'anxiety': 5},
+      eventMinuteOfDay: minute,
+      historicalEventPeriod: period,
     );
     expect(make(null, null).eventMinuteOfDay, isNull);
     expect(make(0, 'morning').eventMinuteOfDay, 0);

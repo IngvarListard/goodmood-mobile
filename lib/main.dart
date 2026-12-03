@@ -305,11 +305,7 @@ class _SettingsButton extends StatelessWidget {
 }
 
 class _SettingsScreen extends StatelessWidget {
-  const _SettingsScreen({
-    this.root = false,
-    this.store,
-    this.onScalesChanged,
-  });
+  const _SettingsScreen({this.root = false, this.store, this.onScalesChanged});
   final bool root;
   final EntryStore? store;
   final Future<void> Function()? onScalesChanged;
@@ -416,21 +412,26 @@ class _SettingsScreen extends StatelessWidget {
                         title: Text(l.scaleCatalogTitle),
                         subtitle: Text(l.scaleCatalogSubtitle),
                         trailing: const Icon(Icons.chevron_right),
-                        onTap: state.saving ? null : () async {
-                          final changed = await Navigator.of(context).push<bool>(
-                            MaterialPageRoute(
-                              builder: (_) => DiaryScalesScreen(
-                                catalog: current.scaleCatalog,
-                              ),
-                            ),
-                          );
-                          if (changed != true || !state.mounted) return;
-                          await Future.wait([
-                            if (state.historyKey.currentState case final history?)
-                              history._reloadScales(),
-                            if (onScalesChanged case final refresh?) refresh(),
-                          ]);
-                        },
+                        onTap: state.saving
+                            ? null
+                            : () async {
+                                final changed = await Navigator.of(context)
+                                    .push<bool>(
+                                      MaterialPageRoute(
+                                        builder: (_) => DiaryScalesScreen(
+                                          catalog: current.scaleCatalog,
+                                        ),
+                                      ),
+                                    );
+                                if (changed != true || !state.mounted) return;
+                                await Future.wait([
+                                  if (state.historyKey.currentState
+                                      case final history?)
+                                    history._reloadScales(),
+                                  if (onScalesChanged case final refresh?)
+                                    refresh(),
+                                ]);
+                              },
                       ),
                     ],
                     if (repository != null) ...[
@@ -438,18 +439,22 @@ class _SettingsScreen extends StatelessWidget {
                       ListTile(
                         title: Text(l.activityTitle),
                         trailing: const Icon(Icons.chevron_right),
-                        onTap: state.saving ? null : () async {
-                          final changed = await Navigator.of(context).push<bool>(
-                            MaterialPageRoute(
-                              builder: (_) => ActivityCatalogScreen(
-                                catalog: repository.activityCatalog,
-                              ),
-                            ),
-                          );
-                          if (changed == true && state.mounted) {
-                            await state.historyKey.currentState?._reloadData();
-                          }
-                        },
+                        onTap: state.saving
+                            ? null
+                            : () async {
+                                final changed = await Navigator.of(context)
+                                    .push<bool>(
+                                      MaterialPageRoute(
+                                        builder: (_) => ActivityCatalogScreen(
+                                          catalog: repository.activityCatalog,
+                                        ),
+                                      ),
+                                    );
+                                if (changed == true && state.mounted) {
+                                  await state.historyKey.currentState
+                                      ?._reloadData();
+                                }
+                              },
                       ),
                     ],
                     if (state.remindersEnabled && repository != null) ...[
@@ -457,20 +462,24 @@ class _SettingsScreen extends StatelessWidget {
                       ListTile(
                         title: Text(l.portabilityData),
                         trailing: const Icon(Icons.chevron_right),
-                        onTap: state.saving ? null : () async {
-                          final changed = await Navigator.of(context).push<bool>(
-                            MaterialPageRoute(
-                              builder: (_) => PortabilityScreen(
-                                repository: repository,
-                                backupEnabled: root,
-                              ),
-                            ),
-                          );
-                          if (changed == true && state.mounted) {
-                            await state._read();
-                            await state.historyKey.currentState?._reloadData();
-                          }
-                        },
+                        onTap: state.saving
+                            ? null
+                            : () async {
+                                final changed = await Navigator.of(context)
+                                    .push<bool>(
+                                      MaterialPageRoute(
+                                        builder: (_) => PortabilityScreen(
+                                          repository: repository,
+                                          backupEnabled: root,
+                                        ),
+                                      ),
+                                    );
+                                if (changed == true && state.mounted) {
+                                  await state._read();
+                                  await state.historyKey.currentState
+                                      ?._reloadData();
+                                }
+                              },
                       ),
                     ],
                     if (state.saving)
@@ -664,8 +673,7 @@ class _HistoryScreenState extends State<HistoryScreen>
     if (current == null || insights == null || widget.readOnly) return;
     final today = DateUtils.dateOnly(DateTime.now());
     try {
-      final hidden =
-          await _dismissalStore?.isHidden(today) ?? false;
+      final hidden = await _dismissalStore?.isHidden(today) ?? false;
       if (!mounted ||
           generation != matchGeneration ||
           today != DateUtils.dateOnly(DateTime.now())) {
@@ -1000,7 +1008,6 @@ class _HistoryScreenState extends State<HistoryScreen>
     }
   }
 
-
   Future<void> _cleanup() async {
     final current = store;
     if (current == null) return;
@@ -1079,12 +1086,12 @@ class _HistoryScreenState extends State<HistoryScreen>
     }
     if (scrollController.position.extentAfter <= 240) _loadMore();
   }
+
   void _scheduleAutomaticPageCheck() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _maybeLoadMore();
     });
   }
-
 
   Widget _feed(BuildContext context) {
     final l = AppLocalizations.of(context)!;
@@ -1536,10 +1543,7 @@ class _HistoryScreenState extends State<HistoryScreen>
             )
           else
             unavailable(),
-          _SettingsScreen(
-            root: true,
-            store: currentStore,
-          ),
+          _SettingsScreen(root: true, store: currentStore),
         ],
       ),
       bottomNavigationBar: Stack(
@@ -1590,7 +1594,8 @@ class _HistoryScreenState extends State<HistoryScreen>
                 color: Theme.of(context).brightness == Brightness.light
                     ? Colors.white
                     : Theme.of(context).colorScheme.onPrimary,
-                onPressed: store != null &&
+                onPressed:
+                    store != null &&
                         _PreferencesScope.maybeOf(context)?.saving != true
                     ? _newEntry
                     : null,
@@ -1677,7 +1682,10 @@ class _HistoryCard extends StatelessWidget {
             children: [
               _EntryRatingPills(entry: entry, scales: scales),
               if (entry.stateLabel case final label?)
-                Text(stateLabelText(l, label), style: theme.textTheme.bodySmall),
+                Text(
+                  stateLabelText(l, label),
+                  style: theme.textTheme.bodySmall,
+                ),
               if (saved.activities.isNotEmpty) ...[
                 const SizedBox(height: 5),
                 _ActivityChipsRow(activities: saved.activities),
@@ -1699,10 +1707,7 @@ class _HistoryCard extends StatelessWidget {
               if (eventTime != null)
                 Align(
                   alignment: Alignment.centerRight,
-                  child: Text(
-                    eventTime,
-                    style: theme.textTheme.bodySmall,
-                  ),
+                  child: Text(eventTime, style: theme.textTheme.bodySmall),
                 ),
             ],
           ),
@@ -1792,7 +1797,9 @@ class _ActivityChipsRow extends StatelessWidget {
         _border +
         measure(name, style);
     double overflowWidth(int count) =>
-        _chipPadding * 2 + _border + measure(l.entryActivitiesOverflow(count), overflowStyle);
+        _chipPadding * 2 +
+        _border +
+        measure(l.entryActivitiesOverflow(count), overflowStyle);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -2179,7 +2186,12 @@ class _EntryFormState extends State<EntryForm> {
 
   @override
   void dispose() {
-    for (final controller in [...scoreControllers.values, hours, minutes, note]) {
+    for (final controller in [
+      ...scoreControllers.values,
+      hours,
+      minutes,
+      note,
+    ]) {
       controller.dispose();
     }
     super.dispose();
@@ -2239,7 +2251,9 @@ class _EntryFormState extends State<EntryForm> {
 
   DateTime? _validatedDate(DateTime now) {
     final today = DateUtils.dateOnly(now);
-    final effectiveDate = widget.initial == null && !dateSelected ? today : date;
+    final effectiveDate = widget.initial == null && !dateSelected
+        ? today
+        : date;
     if (effectiveDate.isAfter(today)) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(AppLocalizations.of(context)!.futureDate)),
@@ -2250,15 +2264,13 @@ class _EntryFormState extends State<EntryForm> {
     final minute = eventMinuteOfDay;
     final l = AppLocalizations.of(context)!;
     if (widget.initial == null && !sameDay && minute == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l.pastTimeRequired)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l.pastTimeRequired)));
       return null;
     }
     if (sameDay && minute != null && minute > now.hour * 60 + now.minute) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l.futureTime)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l.futureTime)));
       return null;
     }
     return effectiveDate;
@@ -2266,10 +2278,8 @@ class _EntryFormState extends State<EntryForm> {
 
   Future<void> _checkHistory() => Navigator.of(context).push<void>(
     MaterialPageRoute(
-      builder: (_) => HistoryScreen(
-        openStore: () async => widget.store,
-        readOnly: true,
-      ),
+      builder: (_) =>
+          HistoryScreen(openStore: () async => widget.store, readOnly: true),
     ),
   );
 
@@ -2315,7 +2325,8 @@ class _EntryFormState extends State<EntryForm> {
           : null,
       note: note.text.isEmpty ? null : note.text,
       stateLabel: stateLabel,
-      eventMinuteOfDay: eventMinuteOfDay ??
+      eventMinuteOfDay:
+          eventMinuteOfDay ??
           (initial == null && DateUtils.isSameDay(effectiveDate, savedAt)
               ? savedAt.hour * 60 + savedAt.minute
               : null),
@@ -2698,21 +2709,23 @@ class _EntryFormState extends State<EntryForm> {
                     builder: (context, constraints) {
                       final today = DateUtils.dateOnly(DateTime.now());
                       final yesterday = DateTime(
-                        today.year, today.month, today.day - 1,
+                        today.year,
+                        today.month,
+                        today.day - 1,
                       );
                       final relative = date == today
                           ? l.today
                           : date == yesterday
-                              ? l.yesterday
-                              : null;
+                          ? l.yesterday
+                          : null;
                       final fullDate = _entryDay(context, date);
                       final shortDate = relative == null
                           ? DateFormat.yMMMd(l.localeName).format(date)
                           : '$relative, ${DateFormat.MMMd(l.localeName).format(date)}';
                       final timeLabel = eventMinuteOfDay == null
                           ? (widget.initial == null && date == today
-                              ? l.eventNow
-                              : l.eventTime)
+                                ? l.eventNow
+                                : l.eventTime)
                           : material.formatTimeOfDay(
                               TimeOfDay(
                                 hour: eventMinuteOfDay! ~/ 60,
@@ -2738,16 +2751,17 @@ class _EntryFormState extends State<EntryForm> {
                         painter.dispose();
                         return width;
                       }
-                      final stacked = constraints.maxWidth < 260 ||
+
+                      final stacked =
+                          constraints.maxWidth < 260 ||
                           MediaQuery.textScalerOf(context).scale(1) > 1.2;
-                      final timeWidth =
-                          (textWidth(timeLabel) + 19 + 8 + 16 + 4)
-                              .clamp(88.0, constraints.maxWidth);
+                      final timeWidth = (textWidth(timeLabel) + 19 + 8 + 16 + 4)
+                          .clamp(88.0, constraints.maxWidth);
                       final dateMaxWidth = stacked
                           ? constraints.maxWidth
                           : constraints.maxWidth - timeWidth - 10;
-                      final dateLabel = textWidth(fullDate) + 17 + 8 + 16 + 4 <=
-                              dateMaxWidth
+                      final dateLabel =
+                          textWidth(fullDate) + 17 + 8 + 16 + 4 <= dateMaxWidth
                           ? fullDate
                           : shortDate;
                       final dateWidth = (textWidth(dateLabel) + 17 + 8 + 16 + 4)
@@ -2764,52 +2778,63 @@ class _EntryFormState extends State<EntryForm> {
                       );
                       final dateButton = TextButton.icon(
                         style: buttonStyle,
-                        onPressed: saving ? null : () async {
-                          final today = DateUtils.dateOnly(DateTime.now());
-                          final selected = await showDatePicker(
-                            context: context,
-                            initialDate: date.isAfter(today) ? today : date,
-                            firstDate: DateTime(1),
-                            lastDate: today,
-                          );
-                          if (selected != null && mounted) {
-                            ScaffoldMessenger.of(this.context).hideCurrentSnackBar();
-                            setState(() {
-                              date = selected;
-                              dateSelected = true;
-                              dirty = true;
-                            });
-                          }
-                        },
+                        onPressed: saving
+                            ? null
+                            : () async {
+                                final today = DateUtils.dateOnly(
+                                  DateTime.now(),
+                                );
+                                final selected = await showDatePicker(
+                                  context: context,
+                                  initialDate: date.isAfter(today)
+                                      ? today
+                                      : date,
+                                  firstDate: DateTime(1),
+                                  lastDate: today,
+                                );
+                                if (selected != null && mounted) {
+                                  ScaffoldMessenger.of(this.context)
+                                      .hideCurrentSnackBar();
+                                  setState(() {
+                                    date = selected;
+                                    dateSelected = true;
+                                    dirty = true;
+                                  });
+                                }
+                              },
                         icon: const Icon(Icons.calendar_today, size: 17),
                         label: Text(
                           dateLabel,
                           style: textStyle,
-                          semanticsLabel: '${l.date}: ${_entryDay(context, date)}',
+                          semanticsLabel:
+                              '${l.date}: ${_entryDay(context, date)}',
                         ),
                       );
                       final timeButton = TextButton.icon(
                         key: const ValueKey('event-time'),
                         style: buttonStyle,
-                        onPressed: saving ? null : () async {
-                          final selected = await showTimePicker(
-                            context: context,
-                            initialTime: eventMinuteOfDay == null
-                                ? TimeOfDay.now()
-                                : TimeOfDay(
-                                    hour: eventMinuteOfDay! ~/ 60,
-                                    minute: eventMinuteOfDay! % 60,
-                                  ),
-                          );
-                          if (selected != null && mounted) {
-                            ScaffoldMessenger.of(this.context).hideCurrentSnackBar();
-                            setState(() {
-                              eventMinuteOfDay =
-                                  selected.hour * 60 + selected.minute;
-                              dirty = true;
-                            });
-                          }
-                        },
+                        onPressed: saving
+                            ? null
+                            : () async {
+                                final selected = await showTimePicker(
+                                  context: context,
+                                  initialTime: eventMinuteOfDay == null
+                                      ? TimeOfDay.now()
+                                      : TimeOfDay(
+                                          hour: eventMinuteOfDay! ~/ 60,
+                                          minute: eventMinuteOfDay! % 60,
+                                        ),
+                                );
+                                if (selected != null && mounted) {
+                                  ScaffoldMessenger.of(this.context)
+                                      .hideCurrentSnackBar();
+                                  setState(() {
+                                    eventMinuteOfDay =
+                                        selected.hour * 60 + selected.minute;
+                                    dirty = true;
+                                  });
+                                }
+                              },
                         icon: const Icon(Icons.access_time, size: 19),
                         label: Text(
                           timeLabel,

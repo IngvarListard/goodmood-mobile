@@ -63,7 +63,11 @@ class SqliteActivityCatalog implements ActivityCatalog {
       SELECT a.* FROM activities a JOIN activity_groups g ON g.id = a.group_id
       ORDER BY g.position, g.id, a.position, a.id
     ''');
-    final used = await txn.query(_links, columns: ['activity_id'], distinct: true);
+    final used = await txn.query(
+      _links,
+      columns: ['activity_id'],
+      distinct: true,
+    );
     return ActivityCatalogSnapshot(
       groups: List.unmodifiable(groups.map(ActivityGroup.fromRow)),
       activities: List.unmodifiable(activities.map(Activity.fromRow)),
@@ -126,7 +130,11 @@ class SqliteActivityCatalog implements ActivityCatalog {
     if (groupId != null && groupId != oldGroup) {
       await _requireGroup(txn, groupId);
       values['group_id'] = groupId;
-      values['position'] = await _nextPosition(txn, _activities, groupId: groupId);
+      values['position'] = await _nextPosition(
+        txn,
+        _activities,
+        groupId: groupId,
+      );
     }
     if (values.isNotEmpty) await _update(txn, _activities, id, values);
   });
@@ -138,10 +146,9 @@ class SqliteActivityCatalog implements ActivityCatalog {
   });
 
   @override
-  Future<void> setArchived(int id, {required bool archived}) =>
-      _inTransaction((txn) => _update(txn, _activities, id, {
-        'archived': archived ? 1 : 0,
-      }));
+  Future<void> setArchived(int id, {required bool archived}) => _inTransaction(
+    (txn) => _update(txn, _activities, id, {'archived': archived ? 1 : 0}),
+  );
 
   @override
   Future<void> deleteActivity(int id) => _inTransaction((txn) async {
@@ -205,7 +212,12 @@ class SqliteActivityCatalog implements ActivityCatalog {
     int id,
     Map<String, Object?> values,
   ) async {
-    final changed = await txn.update(table, values, where: 'id = ?', whereArgs: [id]);
+    final changed = await txn.update(
+      table,
+      values,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
     if (changed != 1) throw _missing(table);
   }
 
@@ -215,7 +227,9 @@ class SqliteActivityCatalog implements ActivityCatalog {
   }
 
   static ActivityCatalogException _missing(String table) =>
-      ActivityCatalogException(table == _groups ? 'group_not_found' : 'activity_not_found');
+      ActivityCatalogException(
+        table == _groups ? 'group_not_found' : 'activity_not_found',
+      );
 
   static Future<int> _nextPosition(
     Transaction txn,
@@ -245,7 +259,8 @@ class SqliteActivityCatalog implements ActivityCatalog {
     );
     final current = rows.indexWhere((row) => row['id'] == id);
     if (current == -1) throw _missing(table);
-    final target = current + offset.clamp(-current, rows.length - 1 - current).toInt();
+    final target =
+        current + offset.clamp(-current, rows.length - 1 - current).toInt();
     if (target == current) return;
 
     // Reassign positions after moving in the stable order. This also works for

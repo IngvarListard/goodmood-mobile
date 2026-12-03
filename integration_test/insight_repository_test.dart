@@ -5,6 +5,7 @@ import 'package:goodmood_mobile/insights/insight_repository.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
+
 import 'historical_entry_fixture.dart';
 
 const v1Schema = '''
@@ -568,10 +569,16 @@ void main() {
       now: () => now,
     );
     final entryId = await repo.create(
-      Entry(date: DateTime(2020), ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3}),
+      Entry(
+        date: DateTime(2020),
+        ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3},
+      ),
     );
     final secondEntryId = await repo.create(
-      Entry(date: DateTime(2020), ratings: const {'mood': 2, 'energy': 3, 'anxiety': 4}),
+      Entry(
+        date: DateTime(2020),
+        ratings: const {'mood': 2, 'energy': 3, 'anxiety': 4},
+      ),
     );
     final linked = await repo.createInsight(
       InsightDraft(

@@ -52,7 +52,11 @@ class _MarkerPainter extends CustomPainter {
         canvas.drawCircle(const Offset(10, 10), 7, paint);
       case ScaleMarker.triangle:
         canvas.drawPath(
-          Path()..moveTo(10, 2)..lineTo(18, 17)..lineTo(2, 17)..close(),
+          Path()
+            ..moveTo(10, 2)
+            ..lineTo(18, 17)
+            ..lineTo(2, 17)
+            ..close(),
           paint,
         );
       case ScaleMarker.square:

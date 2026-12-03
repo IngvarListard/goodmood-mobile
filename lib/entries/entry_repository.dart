@@ -27,6 +27,7 @@ class EntryWriteRolledBack implements Exception {
   const EntryWriteRolledBack(this.cause);
   final Object cause;
 }
+
 class LegacyIdentity {
   const LegacyIdentity(this.sourceId, this.ownerId, this.table, this.key);
   final String sourceId;
@@ -66,7 +67,12 @@ class LegacyImportStatus {
 }
 
 class LegacyArchiveItem {
-  const LegacyArchiveItem(this.identity, this.localId, this.relatedEntryKey, [this.groupKey]);
+  const LegacyArchiveItem(
+    this.identity,
+    this.localId,
+    this.relatedEntryKey, [
+    this.groupKey,
+  ]);
   final LegacyIdentity identity;
   final int? localId;
   final String? relatedEntryKey;
@@ -79,7 +85,6 @@ class LegacyImportException implements Exception {
   @override
   String toString() => 'LegacyImportException: $code';
 }
-
 
 abstract interface class EntryStore {
   ActivityCatalog get activityCatalog;
@@ -104,7 +109,8 @@ abstract interface class EntryStore {
   Future<void> close();
 }
 
-class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightDismissalStore {
+class EntryRepository
+    implements EntryStore, InsightStore, PeriodStore, InsightDismissalStore {
   EntryRepository._(this._database, this._now, this._nativeReminders);
 
   final Database _database;
@@ -116,14 +122,20 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
   @override
   late final ActivityCatalog activityCatalog = SqliteActivityCatalog(_database);
   @override
-  late final DiaryScaleCatalog scaleCatalog = SqliteDiaryScaleCatalog(_database);
+  late final DiaryScaleCatalog scaleCatalog = SqliteDiaryScaleCatalog(
+    _database,
+  );
 
   static const _retention = Duration(hours: 720);
   static const _legacyWhere =
       'source_id = ? AND owner_id = ? AND entity_table = ? AND entity_key = ?';
 
-  List<Object> _legacyArgs(LegacyIdentity id) =>
-      [id.sourceId, id.ownerId, id.table, id.key];
+  List<Object> _legacyArgs(LegacyIdentity id) => [
+    id.sourceId,
+    id.ownerId,
+    id.table,
+    id.key,
+  ];
 
   Map<String, Object> _legacyIdentityValues(LegacyIdentity id) => {
     'source_id': id.sourceId,
@@ -165,44 +177,77 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
   }) async {
     final identity = row.identity;
     final existing = await db.query(
-      'legacy_provenance', where: _legacyWhere, whereArgs: _legacyArgs(identity),
+      'legacy_provenance',
+      where: _legacyWhere,
+      whereArgs: _legacyArgs(identity),
     );
     if (existing.isEmpty) {
-      return LegacyImportStatus(identity,
-          row.expectedCiphertext == null ? LegacyDisposition.newItem : LegacyDisposition.conflict, null);
+      return LegacyImportStatus(
+        identity,
+        row.expectedCiphertext == null
+            ? LegacyDisposition.newItem
+            : LegacyDisposition.conflict,
+        null,
+      );
     }
     final localId = existing.single['local_id'] as int?;
     if (identity.table == 'entries' && localId != null) {
-      final deleted = await db.rawQuery('''
+      final deleted = await db.rawQuery(
+        '''
         SELECT id FROM entry_tombstones WHERE id = ?
         UNION ALL SELECT id FROM entries WHERE id = ? AND deleted_at IS NOT NULL
-      ''', [localId, localId]);
+      ''',
+        [localId, localId],
+      );
       if (deleted.isNotEmpty) {
         return LegacyImportStatus(identity, LegacyDisposition.deleted, localId);
       }
-      final active = await db.query('entries', columns: ['id'],
-          where: 'id = ?', whereArgs: [localId]);
+      final active = await db.query(
+        'entries',
+        columns: ['id'],
+        where: 'id = ?',
+        whereArgs: [localId],
+      );
       if (active.isEmpty) {
         return LegacyImportStatus(identity, LegacyDisposition.deleted, localId);
       }
     }
     if (lookup) {
-      final archive = await db.query('legacy_archive', columns: ['entity_key'],
-          where: _legacyWhere, whereArgs: _legacyArgs(identity), limit: 1);
-      return LegacyImportStatus(identity, archive.isEmpty
-          ? LegacyDisposition.conflict : LegacyDisposition.unchanged, localId);
+      final archive = await db.query(
+        'legacy_archive',
+        columns: ['entity_key'],
+        where: _legacyWhere,
+        whereArgs: _legacyArgs(identity),
+        limit: 1,
+      );
+      return LegacyImportStatus(
+        identity,
+        archive.isEmpty
+            ? LegacyDisposition.conflict
+            : LegacyDisposition.unchanged,
+        localId,
+      );
     }
     final actual = await _readLegacyCiphertext(db, identity);
-    return LegacyImportStatus(identity,
-        actual != null && row.expectedCiphertext != null &&
-                listEquals(actual, row.expectedCiphertext)
-            ? LegacyDisposition.unchanged : LegacyDisposition.conflict,
-        localId);
+    return LegacyImportStatus(
+      identity,
+      actual != null &&
+              row.expectedCiphertext != null &&
+              listEquals(actual, row.expectedCiphertext)
+          ? LegacyDisposition.unchanged
+          : LegacyDisposition.conflict,
+      localId,
+    );
   }
 
   Future<LegacyImportStatus> lookupLegacyEntry(LegacyIdentity identity) =>
-      _database.transaction((txn) => _legacyStatus(
-          txn, LegacyImportRow(identity: identity), lookup: true));
+      _database.transaction(
+        (txn) => _legacyStatus(
+          txn,
+          LegacyImportRow(identity: identity),
+          lookup: true,
+        ),
+      );
 
   Future<List<LegacyArchiveItem>> listLegacyArchive({
     String? table,
@@ -214,7 +259,8 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
       throw const LegacyImportException('pagination');
     }
     final filter = table == null ? null : parent;
-    final rows = await _database.rawQuery('''
+    final rows = await _database.rawQuery(
+      '''
       SELECT p.source_id, p.owner_id, p.entity_table, p.entity_key,
              p.local_id, p.related_entry_key, p.group_key
       FROM legacy_provenance p JOIN legacy_archive a
@@ -233,18 +279,38 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
         ) THEN CAST(p.entity_key AS INTEGER) END,
         p.entity_key
       LIMIT ? OFFSET ?
-    ''', [table, table, filter?.sourceId, filter?.sourceId, filter?.ownerId,
-      filter?.key, limit, offset]);
-    return rows.map((row) => LegacyArchiveItem(
-      LegacyIdentity(row['source_id'] as String, row['owner_id'] as int,
-          row['entity_table'] as String, row['entity_key'] as String),
-      row['local_id'] as int?, row['related_entry_key'] as String?,
-      row['group_key'] as String?,
-    )).toList();
+    ''',
+      [
+        table,
+        table,
+        filter?.sourceId,
+        filter?.sourceId,
+        filter?.ownerId,
+        filter?.key,
+        limit,
+        offset,
+      ],
+    );
+    return rows
+        .map(
+          (row) => LegacyArchiveItem(
+            LegacyIdentity(
+              row['source_id'] as String,
+              row['owner_id'] as int,
+              row['entity_table'] as String,
+              row['entity_key'] as String,
+            ),
+            row['local_id'] as int?,
+            row['related_entry_key'] as String?,
+            row['group_key'] as String?,
+          ),
+        )
+        .toList();
   }
 
   Future<List<LegacyImportStatus>> _previewLegacy(
-    DatabaseExecutor db, List<LegacyImportRow> rows,
+    DatabaseExecutor db,
+    List<LegacyImportRow> rows,
   ) async {
     final seen = <String>{};
     final result = <LegacyImportStatus>[];
@@ -258,8 +324,9 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
     return result;
   }
 
-  Future<List<LegacyImportStatus>> previewLegacyImport(List<LegacyImportRow> rows) =>
-      _database.transaction((txn) => _previewLegacy(txn, rows));
+  Future<List<LegacyImportStatus>> previewLegacyImport(
+    List<LegacyImportRow> rows,
+  ) => _database.transaction((txn) => _previewLegacy(txn, rows));
 
   Future<Map<String, List<Map<String, Object?>>>> _readMobileTables(
     DatabaseExecutor db,
@@ -297,8 +364,12 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
       ''');
       final archive = <(LegacyIdentity, Uint8List)>[];
       for (final row in rows) {
-        final id = LegacyIdentity(row['source_id'] as String, row['owner_id'] as int,
-            row['entity_table'] as String, row['entity_key'] as String);
+        final id = LegacyIdentity(
+          row['source_id'] as String,
+          row['owner_id'] as int,
+          row['entity_table'] as String,
+          row['entity_key'] as String,
+        );
         archive.add((id, (await _readLegacyCiphertext(txn, id))!));
       }
       return (tables: tables, archive: archive);
@@ -306,10 +377,15 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
     final archive = <MobileBackupArchive>[];
     for (final (id, ciphertext) in snapshot.archive) {
       final plaintext = await openArchive(ciphertext, id);
-      archive.add(MobileBackupArchive(
-        sourceId: id.sourceId, ownerId: id.ownerId, table: id.table,
-        key: id.key, document: MobileBackup.parseArchiveDocument(plaintext),
-      ));
+      archive.add(
+        MobileBackupArchive(
+          sourceId: id.sourceId,
+          ownerId: id.ownerId,
+          table: id.table,
+          key: id.key,
+          document: MobileBackup.parseArchiveDocument(plaintext),
+        ),
+      );
     }
     final backup = MobileBackup(tables: snapshot.tables, archive: archive);
     final bytes = backup.encode();
@@ -324,8 +400,12 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
   // данными, но одно не требует отдельной страховочной копии.
   Future<bool> _hasMobileUserData(DatabaseExecutor db) async {
     for (final table in const [
-      'entries', 'entry_tombstones', 'insights', 'state_periods',
-      'legacy_provenance', 'legacy_archive',
+      'entries',
+      'entry_tombstones',
+      'insights',
+      'state_periods',
+      'legacy_provenance',
+      'legacy_archive',
       'hidden_series',
     ]) {
       final rows = await db.rawQuery('SELECT 1 FROM "$table" LIMIT 1');
@@ -341,13 +421,19 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
     ''');
     if (preferences.isNotEmpty || reminders.isNotEmpty) return true;
     return !(await _matchesStarterRows(
-          db, 'activity_groups', ActivitySchema.starterGroupRows,
+          db,
+          'activity_groups',
+          ActivitySchema.starterGroupRows,
         ) &&
         await _matchesStarterRows(
-          db, 'activities', ActivitySchema.starterActivityRows,
+          db,
+          'activities',
+          ActivitySchema.starterActivityRows,
         ) &&
         await _matchesStarterRows(
-          db, 'diary_scales', DiaryScaleSchema.starterRows,
+          db,
+          'diary_scales',
+          DiaryScaleSchema.starterRows,
           orderBy: 'position, id',
         ));
   }
@@ -358,7 +444,11 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
     List<Map<String, Object?>> starter, {
     String orderBy = 'id',
   }) async {
-    final rows = await db.query(table, orderBy: orderBy, limit: starter.length + 1);
+    final rows = await db.query(
+      table,
+      orderBy: orderBy,
+      limit: starter.length + 1,
+    );
     if (rows.length != starter.length) return false;
     for (var i = 0; i < rows.length; i++) {
       if (!mapEquals(rows[i], starter[i])) return false;
@@ -378,17 +468,23 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
     ''');
     final ratingsByEntry = <int, Map<String, int>>{};
     for (final rating in backup.tables['entry_ratings']!) {
-      (ratingsByEntry[rating['entry_id'] as int] ??= {})[
-        rating['scale_id'] as String
-      ] = rating['value'] as int;
+      (ratingsByEntry[rating['entry_id'] as int] ??= {})[rating['scale_id']
+              as String] =
+          rating['value'] as int;
     }
     Future<void> checkEntry(Map<String, Object?> incoming, int oldId) async {
-      final current = await db.query('entries', where: 'id = ?', whereArgs: [oldId]);
-      final sameDeleted = current.length == 1 &&
-          current.single['deleted_at'] != null && incoming['deleted_at'] != null &&
-          MobileBackup.tableColumns['entries']!.where((column) =>
-              column != 'id' && column != 'stable_id').every(
-              (column) => current.single[column] == incoming[column]);
+      final current = await db.query(
+        'entries',
+        where: 'id = ?',
+        whereArgs: [oldId],
+      );
+      final sameDeleted =
+          current.length == 1 &&
+          current.single['deleted_at'] != null &&
+          incoming['deleted_at'] != null &&
+          MobileBackup.tableColumns['entries']!
+              .where((column) => column != 'id' && column != 'stable_id')
+              .every((column) => current.single[column] == incoming[column]);
       if (!sameDeleted ||
           !mapEquals(
             (await _readRatings(db, 'id = ?', [oldId]))[oldId] ?? const {},
@@ -397,6 +493,7 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
         throw const MobileBackupException('deleted');
       }
     }
+
     for (final incoming in backup.tables['entries']!) {
       for (final marker in markers) {
         if (marker['stable_id'] == incoming['stable_id']) {
@@ -452,11 +549,17 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
         item.table,
         item.key,
       );
-      final plaintext = Uint8List.fromList(utf8.encode(jsonEncode(item.document)));
+      final plaintext = Uint8List.fromList(
+        utf8.encode(jsonEncode(item.document)),
+      );
       try {
         final ciphertext = await sealArchive(plaintext, id);
-        sealed.add((id, identical(ciphertext, plaintext)
-            ? Uint8List.fromList(ciphertext) : ciphertext));
+        sealed.add((
+          id,
+          identical(ciphertext, plaintext)
+              ? Uint8List.fromList(ciphertext)
+              : ciphertext,
+        ));
       } finally {
         plaintext.fillRange(0, plaintext.length, 0);
       }
@@ -465,9 +568,13 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
       if (safetyCopy != null || await _hasMobileUserData(txn)) {
         final candidate = safetyCopy?.encode();
         try {
-          if (candidate == null || _safetyDigest == null ||
+          if (candidate == null ||
+              _safetyDigest == null ||
               sha256.convert(candidate) != _safetyDigest ||
-              sha256.convert(utf8.encode(jsonEncode(await _readMobileTables(txn)))) != _safetyTables) {
+              sha256.convert(
+                    utf8.encode(jsonEncode(await _readMobileTables(txn))),
+                  ) !=
+                  _safetyTables) {
             throw const MobileBackupException('changed');
           }
           final identities = await txn.rawQuery('''
@@ -480,8 +587,10 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
           for (var i = 0; i < identities.length; i++) {
             final row = identities[i];
             final (id, ciphertext) = _safetyArchive![i];
-            if (row['source_id'] != id.sourceId || row['owner_id'] != id.ownerId ||
-                row['entity_table'] != id.table || row['entity_key'] != id.key ||
+            if (row['source_id'] != id.sourceId ||
+                row['owner_id'] != id.ownerId ||
+                row['entity_table'] != id.table ||
+                row['entity_key'] != id.key ||
                 !listEquals(await _readLegacyCiphertext(txn, id), ciphertext)) {
               throw const MobileBackupException('changed');
             }
@@ -498,21 +607,43 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
       ''');
       final oldMarkers = await txn.query('entry_tombstones');
       for (final table in const [
-        'entry_ratings', 'hidden_series', 'diary_scales',
-        'entry_activities', 'activities', 'activity_groups',
-        'entries', 'entry_tombstones', 'insights', 'state_periods', 'preferences',
-        'reminder_settings', 'legacy_archive', 'legacy_provenance', 'dismissals',
+        'entry_ratings',
+        'hidden_series',
+        'diary_scales',
+        'entry_activities',
+        'activities',
+        'activity_groups',
+        'entries',
+        'entry_tombstones',
+        'insights',
+        'state_periods',
+        'preferences',
+        'reminder_settings',
+        'legacy_archive',
+        'legacy_provenance',
+        'dismissals',
       ]) {
         await txn.delete(table);
       }
       for (final table in const [
-        'entries', 'entry_tombstones', 'insights', 'state_periods',
-        'activity_groups', 'activities', 'entry_activities',
-        'diary_scales', 'entry_ratings', 'hidden_series',
+        'entries',
+        'entry_tombstones',
+        'insights',
+        'state_periods',
+        'activity_groups',
+        'activities',
+        'entry_activities',
+        'diary_scales',
+        'entry_ratings',
+        'hidden_series',
         'dismissals',
       ]) {
         for (final row in backup.tables[table]!) {
-          await txn.insert(table, row, conflictAlgorithm: ConflictAlgorithm.abort);
+          await txn.insert(
+            table,
+            row,
+            conflictAlgorithm: ConflictAlgorithm.abort,
+          );
         }
       }
       final reserved = <int>{
@@ -523,7 +654,8 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
       final remapped = <int, int>{};
       for (final marker in oldMarkers) {
         final matching = backup.tables['entry_tombstones']!.where(
-            (row) => row['stable_id'] == marker['stable_id']);
+          (row) => row['stable_id'] == marker['stable_id'],
+        );
         var id = marker['id'] as int;
         if (matching.isNotEmpty) {
           id = matching.single['id'] as int;
@@ -535,32 +667,38 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
             id = ++nextId;
           }
           reserved.add(id);
-          await txn.insert('entry_tombstones', {'id': id, 'stable_id': marker['stable_id']});
+          await txn.insert('entry_tombstones', {
+            'id': id,
+            'stable_id': marker['stable_id'],
+          });
         }
         remapped[marker['id'] as int] = id;
       }
       final preferences = backup.tables['preferences']!.single;
       await txn.insert('preferences', preferences);
       for (final row in backup.tables['reminder_settings']!) {
-        await txn.insert('reminder_settings', {
-          ...row,
-          'enabled': 0,
-        });
+        await txn.insert('reminder_settings', {...row, 'enabled': 0});
       }
       for (final row in backup.tables['legacy_provenance']!) {
         await txn.insert('legacy_provenance', row);
       }
       for (final row in preserved) {
-        final exists = backup.tables['legacy_provenance']!.any((incoming) =>
-            incoming['source_id'] == row['source_id'] &&
-            incoming['owner_id'] == row['owner_id'] &&
-            incoming['entity_table'] == row['entity_table'] &&
-            incoming['entity_key'] == row['entity_key']);
+        final exists = backup.tables['legacy_provenance']!.any(
+          (incoming) =>
+              incoming['source_id'] == row['source_id'] &&
+              incoming['owner_id'] == row['owner_id'] &&
+              incoming['entity_table'] == row['entity_table'] &&
+              incoming['entity_key'] == row['entity_key'],
+        );
         if (!exists) {
           await txn.insert('legacy_provenance', {
-            'source_id': row['source_id'], 'owner_id': row['owner_id'],
-            'entity_table': row['entity_table'], 'entity_key': row['entity_key'],
-            'local_id': remapped[row['local_id']]!, 'related_entry_key': null, 'group_key': null,
+            'source_id': row['source_id'],
+            'owner_id': row['owner_id'],
+            'entity_table': row['entity_table'],
+            'entity_key': row['entity_key'],
+            'local_id': remapped[row['local_id']]!,
+            'related_entry_key': null,
+            'group_key': null,
           });
         }
       }
@@ -581,7 +719,9 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
     return true;
   }
 
-  Future<List<LegacyImportStatus>> importLegacyBatch(List<LegacyImportRow> rows) async {
+  Future<List<LegacyImportStatus>> importLegacyBatch(
+    List<LegacyImportRow> rows,
+  ) async {
     try {
       return await _database.transaction((txn) async {
         final statuses = await _previewLegacy(txn, rows);
@@ -598,7 +738,8 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
             result.add(statuses[i]);
             continue;
           }
-          if (row.ciphertext == null || row.ciphertext!.isEmpty ||
+          if (row.ciphertext == null ||
+              row.ciphertext!.isEmpty ||
               (row.identity.table == 'entries') != (row.entry != null) ||
               (row.createdAt != null && !row.createdAt!.isUtc) ||
               (row.historicalCreatedAt != null &&
@@ -607,11 +748,13 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
           }
           int? localId;
           if (row.entry != null) {
-            final maximum = Sqflite.firstIntValue(await txn.rawQuery('''
+            final maximum = Sqflite.firstIntValue(
+              await txn.rawQuery('''
               SELECT MAX(id) FROM (
                 SELECT id FROM entries UNION ALL SELECT id FROM entry_tombstones
               )
-            '''));
+            '''),
+            );
             if (maximum == 9223372036854775807) {
               throw const LegacyImportException('id_exhausted');
             }
@@ -622,12 +765,16 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
             }
             for (final starter in DiaryScaleSchema.starterRows) {
               if (entry.ratings.containsKey(starter['id'])) {
-                await txn.insert('diary_scales', starter,
-                    conflictAlgorithm: ConflictAlgorithm.ignore);
+                await txn.insert(
+                  'diary_scales',
+                  starter,
+                  conflictAlgorithm: ConflictAlgorithm.ignore,
+                );
               }
             }
             await txn.insert('entries', {
-              'id': localId, ..._values(entry),
+              'id': localId,
+              ..._values(entry),
               'created_at': row.createdAt?.microsecondsSinceEpoch,
               'historical_created_at': row.historicalCreatedAt,
             });
@@ -635,14 +782,22 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
           }
           final identity = _legacyIdentityValues(row.identity);
           await txn.insert('legacy_provenance', {
-            ...identity, 'local_id': localId,
+            ...identity,
+            'local_id': localId,
             'related_entry_key': row.relatedEntryKey,
             'group_key': row.groupKey,
           });
           await txn.insert('legacy_archive', {
-            ...identity, 'ciphertext': row.ciphertext,
+            ...identity,
+            'ciphertext': row.ciphertext,
           });
-          result.add(LegacyImportStatus(row.identity, LegacyDisposition.newItem, localId));
+          result.add(
+            LegacyImportStatus(
+              row.identity,
+              LegacyDisposition.newItem,
+              localId,
+            ),
+          );
         }
         return result;
       });
@@ -652,7 +807,6 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
       throw const LegacyImportException('storage');
     }
   }
-
 
   static Future<EntryRepository> open({
     String? databasePath,
@@ -723,26 +877,39 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
         .replaceFirst('anxiety INTEGER NOT NULL', 'anxiety INTEGER')
         .replaceFirst(RegExp(r'\)$'), ', historical_created_at TEXT)');
     final v10EntrySchema = v9EntrySchema.replaceFirst(
-      RegExp(r'\)$'), ', stable_id TEXT)');
-    const minuteColumn = 'event_minute_of_day INTEGER CHECK (event_minute_of_day IS NULL OR (typeof(event_minute_of_day) = \'integer\' AND event_minute_of_day BETWEEN 0 AND 1439))';
-    const periodColumn = "historical_event_period TEXT CHECK (historical_event_period IS NULL OR historical_event_period IN ('morning', 'day', 'evening'))";
+      RegExp(r'\)$'),
+      ', stable_id TEXT)',
+    );
+    const minuteColumn =
+        'event_minute_of_day INTEGER CHECK (event_minute_of_day IS NULL OR (typeof(event_minute_of_day) = \'integer\' AND event_minute_of_day BETWEEN 0 AND 1439))';
+    const periodColumn =
+        "historical_event_period TEXT CHECK (historical_event_period IS NULL OR historical_event_period IN ('morning', 'day', 'evening'))";
     final v11EntrySchema = v10EntrySchema.replaceFirst(
-      RegExp(r'\)$'), ', $minuteColumn, $periodColumn)');
+      RegExp(r'\)$'),
+      ', $minuteColumn, $periodColumn)',
+    );
     final normalizedEntrySchema = v11EntrySchema.replaceFirst(
       RegExp(r' *mood INTEGER NOT NULL,[\s\S]*?aggression INTEGER,\n'),
       '',
     );
-    const entryColumns = 'id, date, created_at, sleep_minutes, note, deleted_at, '
+    const entryColumns =
+        'id, date, created_at, sleep_minutes, note, deleted_at, '
         'state_label, historical_created_at, stable_id, event_minute_of_day, '
         'historical_event_period';
     Future<void> addEventTime(DatabaseExecutor db) async {
       await db.execute('ALTER TABLE entries ADD COLUMN $minuteColumn');
       await db.execute('ALTER TABLE entries ADD COLUMN $periodColumn');
     }
-    const uuid = "lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))), 2) || '-' || substr('89ab', (random() & 3) + 1, 1) || substr(lower(hex(randomblob(2))), 2) || '-' || lower(hex(randomblob(6)))";
+
+    const uuid =
+        "lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))), 2) || '-' || substr('89ab', (random() & 3) + 1, 1) || substr(lower(hex(randomblob(2))), 2) || '-' || lower(hex(randomblob(6)))";
     Future<void> installStableIdentityObjects(DatabaseExecutor db) async {
-      await db.execute('CREATE UNIQUE INDEX entries_stable_id ON entries(stable_id)');
-      await db.execute('CREATE UNIQUE INDEX entry_tombstones_stable_id ON entry_tombstones(stable_id)');
+      await db.execute(
+        'CREATE UNIQUE INDEX entries_stable_id ON entries(stable_id)',
+      );
+      await db.execute(
+        'CREATE UNIQUE INDEX entry_tombstones_stable_id ON entry_tombstones(stable_id)',
+      );
       await db.execute('''
         CREATE TRIGGER entries_stable_id_insert AFTER INSERT ON entries
         WHEN NEW.stable_id IS NULL BEGIN
@@ -757,9 +924,12 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
         END
       ''');
     }
+
     Future<void> addStableIdentities(DatabaseExecutor db) async {
       await db.execute('ALTER TABLE entries ADD COLUMN stable_id TEXT');
-      await db.execute('ALTER TABLE entry_tombstones ADD COLUMN stable_id TEXT');
+      await db.execute(
+        'ALTER TABLE entry_tombstones ADD COLUMN stable_id TEXT',
+      );
       await db.execute('UPDATE entries SET stable_id = $uuid');
       await db.execute('''
         UPDATE entry_tombstones SET stable_id = COALESCE(
@@ -786,6 +956,7 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
         )
       ''');
     }
+
     Future<void> upgradeEntries(DatabaseExecutor db) async {
       final indexes = await db.rawQuery(
         "SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'entries' AND sql IS NOT NULL",
@@ -805,6 +976,7 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
       }
       await createLegacyTables(db);
     }
+
     final previousInsightSchema = insightSchema.trim().replaceFirst(
       RegExp(r'\)$'),
       ', state_label TEXT)',
@@ -821,24 +993,32 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
         throw StateError('Incompatible entries schema');
       }
     }
-    final currentTombstoneSchema =
-        tombstoneSchema.replaceFirst(RegExp(r'\)$'), ', stable_id TEXT)');
+
+    final currentTombstoneSchema = tombstoneSchema.replaceFirst(
+      RegExp(r'\)$'),
+      ', stable_id TEXT)',
+    );
     Future<void> validateCurrentSchema(
       DatabaseExecutor db, {
       bool beforeRatings = false,
       bool requireDismissals = true,
     }) async {
-      await validate(db, beforeRatings ? v11EntrySchema : normalizedEntrySchema);
+      await validate(
+        db,
+        beforeRatings ? v11EntrySchema : normalizedEntrySchema,
+      );
       final tables = await db.rawQuery(
         "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'entry_tombstones'",
       );
-      if (tables.length != 1 || tables.single['sql'] != currentTombstoneSchema) {
+      if (tables.length != 1 ||
+          tables.single['sql'] != currentTombstoneSchema) {
         throw StateError('Incompatible tombstone schema');
       }
       final insights = await db.rawQuery(
         "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'insights'",
       );
-      if (insights.length != 1 || insights.single['sql'] != currentInsightSchema) {
+      if (insights.length != 1 ||
+          insights.single['sql'] != currentInsightSchema) {
         throw StateError('Incompatible insights schema');
       }
       final periods = await db.rawQuery(
@@ -864,7 +1044,9 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
       }
     }
 
-    final databaseDirectory = databasePath == null ? await getDatabasesPath() : null;
+    final databaseDirectory = databasePath == null
+        ? await getDatabasesPath()
+        : null;
     Future<void> migrateSettings(DatabaseExecutor db) async {
       final preferences = databasePath != null && legacyPreferencesPath == null
           ? const AppPreferences()
@@ -875,22 +1057,32 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
       final Object? raw;
       if (readLegacyReminders != null) {
         raw = await readLegacyReminders();
-      } else if (databasePath == null && !kIsWeb &&
+      } else if (databasePath == null &&
+          !kIsWeb &&
           defaultTargetPlatform == TargetPlatform.android) {
-        raw = await reminderChannel.invokeMethod<Object?>('readLegacyConfiguration');
+        raw = await reminderChannel.invokeMethod<Object?>(
+          'readLegacyConfiguration',
+        );
       } else {
-        raw = List.generate(4, (slot) => {'slot': slot, 'minute': null, 'enabled': false});
+        raw = List.generate(
+          4,
+          (slot) => {'slot': slot, 'minute': null, 'enabled': false},
+        );
       }
       if (raw is! List || raw.length != 4) {
         throw const FormatException('Invalid legacy reminder configuration');
       }
       final slots = <int, Map>{};
       for (final item in raw) {
-        if (item is! Map || item['slot'] is! int ||
-            item['slot'] < 0 || item['slot'] > 3 ||
+        if (item is! Map ||
+            item['slot'] is! int ||
+            item['slot'] < 0 ||
+            item['slot'] > 3 ||
             item['enabled'] is! bool ||
-            (item['minute'] != null && (item['minute'] is! int ||
-                item['minute'] < 0 || item['minute'] >= 1440)) ||
+            (item['minute'] != null &&
+                (item['minute'] is! int ||
+                    item['minute'] < 0 ||
+                    item['minute'] >= 1440)) ||
             (item['enabled'] == true && item['minute'] == null) ||
             slots.containsKey(item['slot'])) {
           throw const FormatException('Invalid legacy reminder slot');
@@ -909,7 +1101,9 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
         'language': preferences.language.name,
         'theme': preferences.theme.name,
       });
-      await db.execute('CREATE TABLE reminder_settings (slot INTEGER PRIMARY KEY NOT NULL, minute INTEGER NULL, enabled INTEGER NOT NULL)');
+      await db.execute(
+        'CREATE TABLE reminder_settings (slot INTEGER PRIMARY KEY NOT NULL, minute INTEGER NULL, enabled INTEGER NOT NULL)',
+      );
       for (var slot = 0; slot < 4; slot++) {
         final item = slots[slot]!;
         await db.insert('reminder_settings', {
@@ -919,6 +1113,7 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
         });
       }
     }
+
     Future<void> installActivitySchema(DatabaseExecutor db) async {
       for (final statement in ActivitySchema.statements) {
         await db.execute(statement);
@@ -940,7 +1135,8 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
         "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'diary_scales'",
       );
       if (scales.length != 1 ||
-          scales.single['sql'] != DiaryScaleSchema.previousDiaryScalesTable.trim()) {
+          scales.single['sql'] !=
+              DiaryScaleSchema.previousDiaryScalesTable.trim()) {
         throw StateError('Incompatible diary scales schema');
       }
       // CHECK-ограничения v13 отвергают строку «overall»: пересобираем каталог.
@@ -1008,10 +1204,13 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
       ''');
       await installRatingTables(db);
       for (final id in builtinDiaryScaleIds) {
-        await db.rawInsert('''
+        await db.rawInsert(
+          '''
           INSERT INTO entry_ratings (entry_id, scale_id, value)
           SELECT id, ?, $id FROM entries_fixed_ratings WHERE $id IS NOT NULL
-        ''', [id]);
+        ''',
+          [id],
+        );
       }
       await db.execute('DROP TABLE entries_fixed_ratings');
       for (final row in [...entryObjects, ...markerTrigger]) {
@@ -1031,11 +1230,12 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
       await db.execute('DROP TABLE saved_entry_activities');
     }
 
-
     final databaseFilePath =
         databasePath ?? path.join(databaseDirectory!, 'entries.db');
-    final legacyDismissalPath =
-        path.join(path.dirname(databaseFilePath), 'insight_dismissals.db');
+    final legacyDismissalPath = path.join(
+      path.dirname(databaseFilePath),
+      'insight_dismissals.db',
+    );
     Future<List<String>?> readLegacyDismissals() async {
       // Синтетические базы в тестах не должны читать или удалять
       // пользовательский файл скрытий из общего каталога.
@@ -1082,11 +1282,9 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
     ) async {
       await db.execute(EntrySchema.dismissalsTableIfNotExists);
       for (final day in days ?? const <String>[]) {
-        await db.insert(
-          'dismissals',
-          {'day': day},
-          conflictAlgorithm: ConflictAlgorithm.ignore,
-        );
+        await db.insert('dismissals', {
+          'day': day,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
       }
     }
 
@@ -1122,102 +1320,116 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 11) {
-        if (oldVersion < 9) {
-        if (oldVersion == 1) {
-          await validate(db, schema.trim());
-          await db.execute('ALTER TABLE entries ADD COLUMN deleted_at INTEGER');
-          await db.execute(tombstoneSchema);
-        } else {
-          await validate(
-            db,
-            oldVersion < 4 ? upgradedSchema : currentEntrySchema,
-          );
-          final tables = await db.rawQuery(
-            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'entry_tombstones'",
-          );
-          if (tables.length != 1 || tables.single['sql'] != tombstoneSchema) {
-            throw StateError('Incompatible tombstone schema');
+          if (oldVersion < 9) {
+            if (oldVersion == 1) {
+              await validate(db, schema.trim());
+              await db.execute(
+                'ALTER TABLE entries ADD COLUMN deleted_at INTEGER',
+              );
+              await db.execute(tombstoneSchema);
+            } else {
+              await validate(
+                db,
+                oldVersion < 4 ? upgradedSchema : currentEntrySchema,
+              );
+              final tables = await db.rawQuery(
+                "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'entry_tombstones'",
+              );
+              if (tables.length != 1 ||
+                  tables.single['sql'] != tombstoneSchema) {
+                throw StateError('Incompatible tombstone schema');
+              }
+            }
+            if (oldVersion < 3) {
+              await db.execute(insightSchema);
+            } else {
+              final insights = await db.rawQuery(
+                "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'insights'",
+              );
+              if (insights.length != 1 ||
+                  insights.single['sql'] !=
+                      (oldVersion < 4
+                          ? insightSchema.trim()
+                          : oldVersion < 7
+                          ? previousInsightSchema
+                          : currentInsightSchema)) {
+                throw StateError('Incompatible insights schema');
+              }
+            }
+            if (oldVersion < 4) {
+              await db.execute(
+                'ALTER TABLE entries ADD COLUMN state_label TEXT',
+              );
+              await db.execute(
+                'ALTER TABLE insights ADD COLUMN state_label TEXT',
+              );
+            }
+            if (oldVersion == 5) {
+              final periods = await db.rawQuery(
+                "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'state_periods'",
+              );
+              if (periods.length != 1 ||
+                  periods.single['sql'] != legacyPeriodSchema.trim()) {
+                throw StateError('Incompatible periods schema');
+              }
+              await db.execute(
+                'ALTER TABLE state_periods RENAME TO state_periods_legacy',
+              );
+              await db.execute(periodSchema);
+              await db.execute(
+                'INSERT INTO state_periods SELECT * FROM state_periods_legacy',
+              );
+              await db.execute('DROP TABLE state_periods_legacy');
+            } else if (oldVersion < 5) {
+              await db.execute(periodSchema);
+            } else {
+              final periods = await db.rawQuery(
+                "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'state_periods'",
+              );
+              final indexes = await db.rawQuery(
+                "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'state_periods_one_open'",
+              );
+              if (periods.length != 1 ||
+                  periods.single['sql'] != periodSchema.trim() ||
+                  indexes.length != 1 ||
+                  indexes.single['sql'] != periodIndex) {
+                throw StateError('Incompatible periods schema or index');
+              }
+            }
+            if (oldVersion < 6) await db.execute(periodIndex);
+            if (oldVersion < 7) {
+              await db.execute(
+                'ALTER TABLE insights ADD COLUMN period_label TEXT',
+              );
+            }
+            if (oldVersion < 8) await migrateSettings(db);
+            await upgradeEntries(db);
+          } else if (oldVersion == 9) {
+            await validate(db, v9EntrySchema);
+            final tables = await db.rawQuery(
+              "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'entry_tombstones'",
+            );
+            if (tables.length != 1 || tables.single['sql'] != tombstoneSchema) {
+              throw StateError('Incompatible tombstone schema');
+            }
           }
-        }
-        if (oldVersion < 3) {
-          await db.execute(insightSchema);
-        } else {
-          final insights = await db.rawQuery(
-            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'insights'",
-          );
-          if (insights.length != 1 ||
-              insights.single['sql'] !=
-                  (oldVersion < 4
-                      ? insightSchema.trim()
-                      : oldVersion < 7 ? previousInsightSchema : currentInsightSchema)) {
-            throw StateError('Incompatible insights schema');
+          if (oldVersion < 10) {
+            await addStableIdentities(db);
+          } else {
+            await validate(db, v10EntrySchema);
+            final tables = await db.rawQuery(
+              "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'entry_tombstones'",
+            );
+            if (tables.length != 1 ||
+                tables.single['sql'] != currentTombstoneSchema) {
+              throw StateError('Incompatible tombstone schema');
+            }
           }
+          await addEventTime(db);
         }
-        if (oldVersion < 4) {
-          await db.execute('ALTER TABLE entries ADD COLUMN state_label TEXT');
-          await db.execute('ALTER TABLE insights ADD COLUMN state_label TEXT');
+        if (oldVersion < ActivitySchema.version) {
+          await installActivitySchema(db);
         }
-        if (oldVersion == 5) {
-          final periods = await db.rawQuery(
-            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'state_periods'",
-          );
-          if (periods.length != 1 ||
-              periods.single['sql'] != legacyPeriodSchema.trim()) {
-            throw StateError('Incompatible periods schema');
-          }
-          await db.execute(
-            'ALTER TABLE state_periods RENAME TO state_periods_legacy',
-          );
-          await db.execute(periodSchema);
-          await db.execute(
-            'INSERT INTO state_periods SELECT * FROM state_periods_legacy',
-          );
-          await db.execute('DROP TABLE state_periods_legacy');
-        } else if (oldVersion < 5) {
-          await db.execute(periodSchema);
-        } else {
-          final periods = await db.rawQuery(
-            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'state_periods'",
-          );
-          final indexes = await db.rawQuery(
-            "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'state_periods_one_open'",
-          );
-          if (periods.length != 1 ||
-              periods.single['sql'] != periodSchema.trim() ||
-              indexes.length != 1 ||
-              indexes.single['sql'] != periodIndex) {
-            throw StateError('Incompatible periods schema or index');
-          }
-        }
-        if (oldVersion < 6) await db.execute(periodIndex);
-        if (oldVersion < 7) {
-          await db.execute('ALTER TABLE insights ADD COLUMN period_label TEXT');
-        }
-        if (oldVersion < 8) await migrateSettings(db);
-          await upgradeEntries(db);
-        } else if (oldVersion == 9) {
-          await validate(db, v9EntrySchema);
-          final tables = await db.rawQuery(
-            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'entry_tombstones'",
-          );
-          if (tables.length != 1 || tables.single['sql'] != tombstoneSchema) {
-            throw StateError('Incompatible tombstone schema');
-          }
-        }
-        if (oldVersion < 10) {
-          await addStableIdentities(db);
-        } else {
-          await validate(db, v10EntrySchema);
-          final tables = await db.rawQuery(
-            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'entry_tombstones'",
-          );
-          if (tables.length != 1 || tables.single['sql'] != currentTombstoneSchema) {
-            throw StateError('Incompatible tombstone schema');
-          }
-        }
-        await addEventTime(db);
-        }
-        if (oldVersion < ActivitySchema.version) await installActivitySchema(db);
         if (oldVersion < 13) {
           await normalizeRatings(db);
         } else if (oldVersion < 14) {
@@ -1234,7 +1446,8 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
         await validateCurrentSchema(db);
       },
     );
-    if (databasePath == null && !kIsWeb &&
+    if (databasePath == null &&
+        !kIsWeb &&
         defaultTargetPlatform == TargetPlatform.android) {
       try {
         await reminderChannel.invokeMethod<Object?>('reconcile');
@@ -1253,7 +1466,8 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
     return EntryRepository._(
       db,
       now ?? DateTime.now,
-      databasePath == null && !kIsWeb &&
+      databasePath == null &&
+          !kIsWeb &&
           defaultTargetPlatform == TargetPlatform.android,
     );
   }
@@ -1571,15 +1785,20 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
 
   void _addActivityLink(Batch batch, int entryId, int activityId) {
     // An unavailable activity produces NULL and fails the link's constraint.
-    batch.rawInsert('''
+    batch.rawInsert(
+      '''
       INSERT INTO entry_activities (entry_id, activity_id)
       VALUES (?, (SELECT id FROM activities WHERE id = ? AND archived = 0))
-    ''', [entryId, activityId]);
+    ''',
+      [entryId, activityId],
+    );
   }
 
   void _addRating(Batch batch, int entryId, String scaleId, int value) {
     batch.insert('entry_ratings', {
-      'entry_id': entryId, 'scale_id': scaleId, 'value': value,
+      'entry_id': entryId,
+      'scale_id': scaleId,
+      'value': value,
     });
   }
 
@@ -1601,9 +1820,10 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
     Map<String, int> ratings, {
     Map<String, int>? previous,
   }) async {
-    final rows = await txn.query('diary_scales', columns: [
-      'id', 'is_enabled', 'is_required',
-    ]);
+    final rows = await txn.query(
+      'diary_scales',
+      columns: ['id', 'is_enabled', 'is_required'],
+    );
     final allowed = <String>{};
     for (final row in rows) {
       final id = row['id'] as String;
@@ -1611,7 +1831,9 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
       if (id == summaryScaleId) continue;
       if (row['is_enabled'] == 1) {
         allowed.add(id);
-        if (previous == null && row['is_required'] == 1 && !ratings.containsKey(id)) {
+        if (previous == null &&
+            row['is_required'] == 1 &&
+            !ratings.containsKey(id)) {
           throw ArgumentError('A required scale is missing');
         }
       } else if (previous?.containsKey(id) == true) {
@@ -1634,8 +1856,11 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
       throw ArgumentError('The summary scale does not accept ratings');
     }
     final selected = activityIds.isEmpty ? const <int>{} : Set.of(activityIds);
-    if (entry.ratings.isEmpty && selected.isEmpty && entry.sleepMinutes == null &&
-        (entry.note?.trim().isEmpty ?? true) && entry.stateLabel == null) {
+    if (entry.ratings.isEmpty &&
+        selected.isEmpty &&
+        entry.sleepMinutes == null &&
+        (entry.note?.trim().isEmpty ?? true) &&
+        entry.stateLabel == null) {
       throw ArgumentError('An entry must have content');
     }
     return _writeEntry((txn) async {
@@ -1687,7 +1912,9 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
         where: 'entry_id = ?',
         whereArgs: args,
       );
-      final previous = {for (final link in existing) link['activity_id'] as int};
+      final previous = {
+        for (final link in existing) link['activity_id'] as int,
+      };
       final batch = txn.batch();
       for (final activityId in previous) {
         if (!selected.contains(activityId)) {
@@ -1704,7 +1931,11 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
         }
       }
       if (batch.length != 0) await batch.commit(noResult: true);
-      final activities = await _readEntryActivities(txn, _activeEntryById, args);
+      final activities = await _readEntryActivities(
+        txn,
+        _activeEntryById,
+        args,
+      );
       final ratings = await _readRatings(txn, _activeEntryById, args);
       return _entryFromRow(
         rows.single,
@@ -1721,7 +1952,8 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
       throw ArgumentError('The summary scale does not accept ratings');
     }
     if (entry.sleepMinutes != saved.entry.sleepMinutes &&
-        entry.sleepMinutes != null && entry.sleepMinutes! > 1440) {
+        entry.sleepMinutes != null &&
+        entry.sleepMinutes! > 1440) {
       throw ArgumentError('Invalid edited entry');
     }
     final today = DateTime.now();
@@ -1731,7 +1963,8 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
     }
     return _writeEntry((txn) async {
       final args = [saved.id];
-      final previous = (await _readRatings(txn, _activeEntryById, args))[saved.id] ??
+      final previous =
+          (await _readRatings(txn, _activeEntryById, args))[saved.id] ??
           const <String, int>{};
       await _validateRatings(txn, entry.ratings, previous: previous);
       final changed = await txn.update(
@@ -1746,20 +1979,31 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
       final batch = txn.batch();
       for (final id in previous.keys) {
         if (!entry.ratings.containsKey(id)) {
-          batch.delete('entry_ratings', where: 'entry_id = ? AND scale_id = ?',
-              whereArgs: [saved.id, id]);
+          batch.delete(
+            'entry_ratings',
+            where: 'entry_id = ? AND scale_id = ?',
+            whereArgs: [saved.id, id],
+          );
         }
       }
       for (final rating in entry.ratings.entries) {
         if (!previous.containsKey(rating.key)) {
           _addRating(batch, saved.id, rating.key, rating.value);
         } else if (previous[rating.key] != rating.value) {
-          batch.update('entry_ratings', {'value': rating.value},
-              where: 'entry_id = ? AND scale_id = ?', whereArgs: [saved.id, rating.key]);
+          batch.update(
+            'entry_ratings',
+            {'value': rating.value},
+            where: 'entry_id = ? AND scale_id = ?',
+            whereArgs: [saved.id, rating.key],
+          );
         }
       }
       if (batch.length != 0) await batch.commit(noResult: true);
-      final activities = await _readEntryActivities(txn, _activeEntryById, args);
+      final activities = await _readEntryActivities(
+        txn,
+        _activeEntryById,
+        args,
+      );
       return SavedEntry(
         id: saved.id,
         createdAt: saved.createdAt,
@@ -1788,7 +2032,8 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
   @override
   Future<List<SavedEntry>> readPage({DateTime? before}) {
     final beforeDate = before == null ? null : _calendarDate(before);
-    final where = '''
+    final where =
+        '''
       deleted_at IS NULL AND date IN (
         SELECT DISTINCT date FROM entries
         WHERE deleted_at IS NULL ${beforeDate == null ? '' : 'AND date < ?'}
@@ -1796,12 +2041,8 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
       )
     ''';
     return _database.transaction(
-      (txn) => _readEntries(
-        txn,
-        where,
-        [?beforeDate],
-        orderBy: _activeEntriesOrder,
-      ),
+      (txn) =>
+          _readEntries(txn, where, [?beforeDate], orderBy: _activeEntriesOrder),
     );
   }
 
@@ -1817,23 +2058,32 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
     final start = DateTime(end.year, end.month, end.day - days + 1);
     final snapshot = await _database.transaction((txn) async {
       final scales = await SqliteDiaryScaleCatalog.readDefinitions(txn);
-      final rows = await txn.rawQuery('''
+      final rows = await txn.rawQuery(
+        '''
         SELECT e.id, e.date, r.scale_id, r.value
         FROM entries e JOIN entry_ratings r ON r.entry_id = e.id
         WHERE e.deleted_at IS NULL AND e.date >= ? AND e.date <= ?
-      ''', [_calendarDate(start), _calendarDate(end)]);
+      ''',
+        [_calendarDate(start), _calendarDate(end)],
+      );
       return (scales: scales, rows: rows);
     });
     final byEntry = <int, ({DateTime date, Map<String, int> ratings})>{};
     for (final row in snapshot.rows) {
-      final reading = byEntry.putIfAbsent(row['id'] as int, () => (
-        date: DateTime.parse(row['date'] as String),
-        ratings: <String, int>{},
-      ));
+      final reading = byEntry.putIfAbsent(
+        row['id'] as int,
+        () => (
+          date: DateTime.parse(row['date'] as String),
+          ratings: <String, int>{},
+        ),
+      );
       reading.ratings[row['scale_id'] as String] = row['value'] as int;
     }
     return HistorySummary.calculate(
-      entries: byEntry.values, scales: snapshot.scales, days: days, through: end,
+      entries: byEntry.values,
+      scales: snapshot.scales,
+      days: days,
+      through: end,
     );
   }
 
@@ -1858,12 +2108,9 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
   Future<List<SavedEntry>> readTrash() {
     final cutoff = _utcNow - _retention.inMicroseconds;
     return _database.transaction(
-      (txn) => _readEntries(
-        txn,
-        'deleted_at IS NOT NULL AND deleted_at > ?',
-        [cutoff],
-        orderBy: 'deleted_at DESC, id DESC',
-      ),
+      (txn) => _readEntries(txn, 'deleted_at IS NOT NULL AND deleted_at > ?', [
+        cutoff,
+      ], orderBy: 'deleted_at DESC, id DESC'),
     );
   }
 
@@ -1898,7 +2145,8 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
       ''',
         [cutoff],
       );
-      await txn.rawDelete('''
+      await txn.rawDelete(
+        '''
         DELETE FROM legacy_archive WHERE entity_table = 'entries' AND EXISTS (
           SELECT 1 FROM legacy_provenance p JOIN entries e ON e.id = p.local_id
           WHERE p.source_id = legacy_archive.source_id
@@ -1907,7 +2155,9 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
             AND p.entity_key = legacy_archive.entity_key
             AND e.deleted_at IS NOT NULL AND e.deleted_at <= ?
         )
-      ''', [cutoff]);
+      ''',
+        [cutoff],
+      );
       await txn.delete(
         'entries',
         where: 'deleted_at IS NOT NULL AND deleted_at <= ?',
@@ -1932,9 +2182,12 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
     final activities = await _readEntryActivities(db, where, args);
     final ratings = await _readRatings(db, where, args);
     return [
-      for (final row in rows) _entryFromRow(
-        row, ratings[row['id']] ?? const {}, activities[row['id']] ?? const [],
-      ),
+      for (final row in rows)
+        _entryFromRow(
+          row,
+          ratings[row['id']] ?? const {},
+          activities[row['id']] ?? const [],
+        ),
     ];
   }
 
@@ -1949,9 +2202,8 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
     ''', args);
     final byEntry = <int, Map<String, int>>{};
     for (final row in rows) {
-      (byEntry[row['entry_id'] as int] ??= {})[
-        row['scale_id'] as String
-      ] = row['value'] as int;
+      (byEntry[row['entry_id'] as int] ??= {})[row['scale_id'] as String] =
+          row['value'] as int;
     }
     return byEntry;
   }
@@ -2148,11 +2400,9 @@ class EntryRepository implements EntryStore, InsightStore, PeriodStore, InsightD
   }
 
   @override
-  Future<void> hide(DateTime localDay) => _database.insert(
-    'dismissals',
-    {'day': EntrySchema.formatDay(localDay)},
-    conflictAlgorithm: ConflictAlgorithm.ignore,
-  );
+  Future<void> hide(DateTime localDay) => _database.insert('dismissals', {
+    'day': EntrySchema.formatDay(localDay),
+  }, conflictAlgorithm: ConflictAlgorithm.ignore);
 
   @override
   Future<void> unhide(DateTime localDay) => _database.delete(

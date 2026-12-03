@@ -37,7 +37,9 @@ class SqliteDiaryScaleCatalog implements DiaryScaleCatalog {
           isRequired: row['is_required'] == 1,
           color: row['color'] as int,
           marker: ScaleMarker.values.byName(row['marker'] as String),
-          contribution: ScaleContribution.values.byName(row['contribution'] as String),
+          contribution: ScaleContribution.values.byName(
+            row['contribution'] as String,
+          ),
           isEnabled: row['is_enabled'] == 1,
           position: row['position'] as int,
         ),
@@ -68,13 +70,15 @@ class SqliteDiaryScaleCatalog implements DiaryScaleCatalog {
 
   @override
   Future<String> create(DiaryScaleDraft draft) => _db.transaction((txn) async {
-    final id = (await txn.rawQuery(
-      "SELECT 'custom-' || lower(hex(randomblob(16))) AS id",
-    )).single['id'] as String;
+    final id =
+        (await txn.rawQuery(
+              "SELECT 'custom-' || lower(hex(randomblob(16))) AS id",
+            )).single['id']
+            as String;
     final values = _draftValues(id, draft);
-    final maximum = Sqflite.firstIntValue(await txn.rawQuery(
-      'SELECT MAX(position) FROM diary_scales',
-    ));
+    final maximum = Sqflite.firstIntValue(
+      await txn.rawQuery('SELECT MAX(position) FROM diary_scales'),
+    );
     final int position;
     if (maximum == 9223372036854775807) {
       // A restored catalogue can use sparse positions up to SQLite's limit.
@@ -94,7 +98,12 @@ class SqliteDiaryScaleCatalog implements DiaryScaleCatalog {
   });
 
   Future<void> _update(String id, Map<String, Object?> values) async {
-    final changed = await _db.update('diary_scales', values, where: 'id = ?', whereArgs: [id]);
+    final changed = await _db.update(
+      'diary_scales',
+      values,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
     if (changed != 1) throw const DiaryScaleCatalogException('not_found');
   }
 
@@ -102,7 +111,8 @@ class SqliteDiaryScaleCatalog implements DiaryScaleCatalog {
   Future<void> update(String id, DiaryScaleDraft draft) async {
     if (id == summaryScaleId) {
       // Для закреплённой строки доступны только цвет и маркер (D49).
-      if (draft.name != null || draft.isRequired ||
+      if (draft.name != null ||
+          draft.isRequired ||
           draft.contribution != ScaleContribution.none) {
         throw const DiaryScaleCatalogException('summary');
       }
@@ -123,7 +133,12 @@ class SqliteDiaryScaleCatalog implements DiaryScaleCatalog {
     final batch = txn.batch();
     var position = 0;
     for (final id in ids) {
-      batch.update('diary_scales', {'position': position++}, where: 'id = ?', whereArgs: [id]);
+      batch.update(
+        'diary_scales',
+        {'position': position++},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
     }
     await batch.commit(noResult: true);
   }
@@ -134,8 +149,13 @@ class SqliteDiaryScaleCatalog implements DiaryScaleCatalog {
     return _db.transaction((txn) async {
       final scales = await readDefinitions(txn);
       // Закреплённая строка «Состояния» не участвует в ручном порядке.
-      final ordinary = scales.where((scale) => scale.id != summaryScaleId).toList();
-      final enabled = {for (final scale in ordinary) if (scale.isEnabled) scale.id};
+      final ordinary = scales
+          .where((scale) => scale.id != summaryScaleId)
+          .toList();
+      final enabled = {
+        for (final scale in ordinary)
+          if (scale.isEnabled) scale.id,
+      };
       if (order.length != enabled.length ||
           !order.every((id) => enabled.remove(id))) {
         throw const DiaryScaleCatalogException('order');
@@ -150,19 +170,29 @@ class SqliteDiaryScaleCatalog implements DiaryScaleCatalog {
 
   @override
   Future<Set<String>> readHiddenSeries() async => {
-    for (final row in await _db.query('hidden_series')) row['scale_id'] as String,
+    for (final row in await _db.query('hidden_series'))
+      row['scale_id'] as String,
   };
 
   @override
-  Future<void> setSeriesVisible(String id, bool visible) => _db.transaction((txn) async {
+  Future<void> setSeriesVisible(String id, bool visible) => _db.transaction((
+    txn,
+  ) async {
     if (id != summaryScaleId) {
-      final matches = await txn.query('diary_scales', columns: ['id'], where: 'id = ?', whereArgs: [id]);
+      final matches = await txn.query(
+        'diary_scales',
+        columns: ['id'],
+        where: 'id = ?',
+        whereArgs: [id],
+      );
       if (matches.isEmpty) throw const DiaryScaleCatalogException('not_found');
     }
     if (visible) {
       await txn.delete('hidden_series', where: 'scale_id = ?', whereArgs: [id]);
     } else {
-      await txn.insert('hidden_series', {'scale_id': id}, conflictAlgorithm: ConflictAlgorithm.ignore);
+      await txn.insert('hidden_series', {
+        'scale_id': id,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
     }
   });
 }

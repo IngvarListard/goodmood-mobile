@@ -7,7 +7,9 @@ import 'package:goodmood_mobile/main.dart';
 import 'widget_test.dart' as helpers;
 
 void main() {
-  testWidgets('today uses the same save instant for event and creation', (tester) async {
+  testWidgets('today uses the same save instant for event and creation', (
+    tester,
+  ) async {
     final store = helpers.FakeStore();
     await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
     await tester.pumpAndSettle();
@@ -66,14 +68,16 @@ void main() {
     tester,
   ) async {
     final store = helpers.FakeStore();
-    store.entries.add(SavedEntry(
-      id: 3,
-      createdAt: null,
-      entry: Entry(
-        date: DateTime(2020, 1, 2),
-        ratings: const {'mood': 5, 'energy': 4, 'anxiety': 3},
+    store.entries.add(
+      SavedEntry(
+        id: 3,
+        createdAt: null,
+        entry: Entry(
+          date: DateTime(2020, 1, 2),
+          ratings: const {'mood': 5, 'energy': 4, 'anxiety': 3},
+        ),
       ),
-    ));
+    );
     await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
     await tester.pumpAndSettle();
     expect(find.textContaining('Added:'), findsNothing);
@@ -89,24 +93,28 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final store = helpers.FakeStore()
-      ..entries.add(SavedEntry(
-        id: 5,
-        createdAt: DateTime.utc(2026, 11, 28, 12),
-        entry: Entry(
-          date: DateTime(2026, 11, 27),
-          ratings: const {'mood': 5, 'energy': 4, 'anxiety': 3},
-          note: 'synthetic full note',
-          eventMinuteOfDay: 10 * 60 + 5,
+      ..entries.add(
+        SavedEntry(
+          id: 5,
+          createdAt: DateTime.utc(2026, 11, 28, 12),
+          entry: Entry(
+            date: DateTime(2026, 11, 27),
+            ratings: const {'mood': 5, 'energy': 4, 'anxiety': 3},
+            note: 'synthetic full note',
+            eventMinuteOfDay: 10 * 60 + 5,
+          ),
         ),
-      ))
-      ..entries.add(SavedEntry(
-        id: 6,
-        createdAt: DateTime.utc(2026, 11, 28, 11),
-        entry: Entry(
-          date: DateTime(2026, 11, 26),
-          ratings: const {'mood': 7, 'energy': 4, 'anxiety': 3},
+      )
+      ..entries.add(
+        SavedEntry(
+          id: 6,
+          createdAt: DateTime.utc(2026, 11, 28, 11),
+          entry: Entry(
+            date: DateTime(2026, 11, 26),
+            ratings: const {'mood': 7, 'energy': 4, 'anxiety': 3},
+          ),
         ),
-      ));
+      );
     await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
     await tester.pumpAndSettle();
     final fullCard = find
@@ -173,19 +181,23 @@ void main() {
           final card = find
               .ancestor(of: period, matching: find.byType(InkWell))
               .first;
-          final wrap = find.descendant(
-            of: card,
-            matching: find.byType(Wrap),
-          );
+          final wrap = find.descendant(of: card, matching: find.byType(Wrap));
           final mood = find.descendant(
             of: wrap,
-            matching: find.textContaining(locale.languageCode == 'ru' ? 'Настроение' : 'Mood'),
+            matching: find.textContaining(
+              locale.languageCode == 'ru' ? 'Настроение' : 'Mood',
+            ),
           );
           final sleep = find.descendant(
             of: wrap,
-            matching: find.textContaining(locale.languageCode == 'ru' ? 'Сон' : 'Sleep'),
+            matching: find.textContaining(
+              locale.languageCode == 'ru' ? 'Сон' : 'Sleep',
+            ),
           );
-          expect(tester.getTopLeft(sleep).dy, greaterThan(tester.getTopLeft(mood).dy));
+          expect(
+            tester.getTopLeft(sleep).dy,
+            greaterThan(tester.getTopLeft(mood).dy),
+          );
           // Подпись прижата к правому нижнему углу: проверяем правый край,
           // длинный текст может начинаться левее центра карточки.
           expect(
@@ -200,20 +212,26 @@ void main() {
             tester.getBottomRight(period).dy,
             lessThanOrEqualTo(tester.getBottomRight(card).dy),
           );
-          helpers.expectNoHorizontalPageScroll(tester, find.byType(HistoryScreen));
+          helpers.expectNoHorizontalPageScroll(
+            tester,
+            find.byType(HistoryScreen),
+          );
           expect(tester.takeException(), isNull);
         },
       );
     }
   }
 
-  testWidgets('past date requires time and picker cancellation retains draft', (tester) async {
+  testWidgets('past date requires time and picker cancellation retains draft', (
+    tester,
+  ) async {
     final store = helpers.FakeStore();
     await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'New entry'));
     await tester.pumpAndSettle();
-    final yesterday = DateUtils.dateOnly(DateTime.now()).subtract(const Duration(days: 1));
+    final yesterday = DateUtils.dateOnly(DateTime.now())
+        .subtract(const Duration(days: 1));
     await tester.tap(find.widgetWithIcon(TextButton, Icons.calendar_today));
     await tester.pumpAndSettle();
     if (yesterday.month != DateTime.now().month) {
@@ -228,14 +246,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Choose a time for a past date.'), findsOneWidget);
     expect(store.entries, isEmpty);
-    ScaffoldMessenger.of(tester.element(find.byType(EntryForm))).hideCurrentSnackBar();
+    ScaffoldMessenger.of(tester.element(find.byType(EntryForm)))
+        .hideCurrentSnackBar();
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const ValueKey('event-time')));
     await tester.tap(find.byKey(const ValueKey('event-time')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
-    expect(tester.widget<TextFormField>(helpers.entryField('Mood (0–10)')).controller!.text, '0');
+    expect(
+      tester
+          .widget<TextFormField>(helpers.entryField('Mood (0–10)'))
+          .controller!
+          .text,
+      '0',
+    );
     await tester.tap(find.byKey(const ValueKey('event-time')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('OK'));
@@ -246,15 +271,23 @@ void main() {
     expect(store.entries.single.entry.eventMinuteOfDay, isNotNull);
   });
 
-  testWidgets('historical period is shown and unknown time survives editing', (tester) async {
+  testWidgets('historical period is shown and unknown time survives editing', (
+    tester,
+  ) async {
     final store = helpers.FakeStore();
     final date = DateTime(2020, 1, 2);
     final created = DateTime.utc(2020, 1, 3, 15);
-    store.entries.add(SavedEntry(
-      id: 1, createdAt: created,
-      entry: Entry(date: date, ratings: const {'mood': 5, 'energy': 5, 'anxiety': 5},
-          historicalEventPeriod: 'morning'),
-    ));
+    store.entries.add(
+      SavedEntry(
+        id: 1,
+        createdAt: created,
+        entry: Entry(
+          date: date,
+          ratings: const {'mood': 5, 'energy': 5, 'anxiety': 5},
+          historicalEventPeriod: 'morning',
+        ),
+      ),
+    );
     await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
     await tester.pumpAndSettle();
     expect(find.textContaining('Morning · ≈09:00'), findsOneWidget);
@@ -281,16 +314,25 @@ void main() {
     expect(store.entries.single.entry.historicalEventPeriod, 'morning');
   });
 
-  testWidgets('future time is rejected without losing the edited draft', (tester) async {
+  testWidgets('future time is rejected without losing the edited draft', (
+    tester,
+  ) async {
     final now = DateTime.now();
     final currentMinute = now.hour * 60 + now.minute;
     if (currentMinute == 1439) return;
     final store = helpers.FakeStore();
-    store.entries.add(SavedEntry(
-      id: 1, createdAt: now.toUtc(),
-      entry: Entry(date: now, ratings: const {'mood': 5, 'energy': 5, 'anxiety': 5},
-          eventMinuteOfDay: 1439, note: 'synthetic draft'),
-    ));
+    store.entries.add(
+      SavedEntry(
+        id: 1,
+        createdAt: now.toUtc(),
+        entry: Entry(
+          date: now,
+          ratings: const {'mood': 5, 'energy': 5, 'anxiety': 5},
+          eventMinuteOfDay: 1439,
+          note: 'synthetic draft',
+        ),
+      ),
+    );
     await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
     await tester.pumpAndSettle();
     await tester.tap(find.text('synthetic draft'));
@@ -298,13 +340,18 @@ void main() {
     await tester.tap(find.text('Edit'));
     await tester.pumpAndSettle();
     await helpers.tapSave(tester, 'Save changes');
-    expect(find.text('Choose a time no later than the current minute.'), findsOneWidget);
+    expect(
+      find.text('Choose a time no later than the current minute.'),
+      findsOneWidget,
+    );
     expect(find.byType(EntryForm), findsOneWidget);
     expect(store.updated, isNull);
   });
 
   for (final locale in [const Locale('en'), const Locale('ru')]) {
-    testWidgets('320dp $locale keeps the date readable and time compact', (tester) async {
+    testWidgets('320dp $locale keeps the date readable and time compact', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(320, 800);
       tester.view.devicePixelRatio = 1;
       tester.platformDispatcher.localesTestValue = [locale];
@@ -314,10 +361,12 @@ void main() {
       final store = helpers.FakeStore();
       await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(
-        FilledButton,
-        locale.languageCode == 'ru' ? 'Новая запись' : 'New entry',
-      ));
+      await tester.tap(
+        find.widgetWithText(
+          FilledButton,
+          locale.languageCode == 'ru' ? 'Новая запись' : 'New entry',
+        ),
+      );
       await tester.pumpAndSettle();
       final date = find.widgetWithIcon(TextButton, Icons.calendar_today);
       final time = find.byKey(const ValueKey('event-time'));
@@ -334,7 +383,9 @@ void main() {
       expect(tester.takeException(), isNull);
     });
     for (final scale in [1.0, 1.5]) {
-      testWidgets('date and time controls at 360dp $locale scale $scale', (tester) async {
+      testWidgets('date and time controls at 360dp $locale scale $scale', (
+        tester,
+      ) async {
         tester.view.physicalSize = const Size(360, 800);
         tester.view.devicePixelRatio = 1;
         tester.platformDispatcher.localesTestValue = [locale];
@@ -346,8 +397,12 @@ void main() {
         final store = helpers.FakeStore();
         await tester.pumpWidget(GoodMoodApp(openStore: () async => store));
         await tester.pumpAndSettle();
-        await tester.tap(find.widgetWithText(
-          FilledButton, locale.languageCode == 'ru' ? 'Новая запись' : 'New entry'));
+        await tester.tap(
+          find.widgetWithText(
+            FilledButton,
+            locale.languageCode == 'ru' ? 'Новая запись' : 'New entry',
+          ),
+        );
         await tester.pumpAndSettle();
         final date = find.widgetWithIcon(TextButton, Icons.calendar_today);
         final time = find.byKey(const ValueKey('event-time'));
@@ -358,7 +413,10 @@ void main() {
         }
         if (scale == 1.0) {
           expect(tester.getTopLeft(date).dy, tester.getTopLeft(time).dy);
-          expect(tester.getTopRight(date).dx, lessThan(tester.getTopLeft(time).dx));
+          expect(
+            tester.getTopRight(date).dx,
+            lessThan(tester.getTopLeft(time).dx),
+          );
         }
         expect(tester.takeException(), isNull);
       });

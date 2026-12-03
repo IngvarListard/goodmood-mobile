@@ -58,13 +58,11 @@ class _ActivityCatalogScreenState extends State<ActivityCatalogScreen> {
       if (!mounted) return;
       final l = AppLocalizations.of(context)!;
       setState(() => _busy = false);
-      _snack(
-        switch (error.code) {
-          'activity_in_use' => l.catalogWriteErrorActivityInUse,
-          'group_not_empty' => l.catalogWriteErrorGroupNotEmpty,
-          _ => l.catalogWriteError,
-        },
-      );
+      _snack(switch (error.code) {
+        'activity_in_use' => l.catalogWriteErrorActivityInUse,
+        'group_not_empty' => l.catalogWriteErrorGroupNotEmpty,
+        _ => l.catalogWriteError,
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() => _busy = false);
@@ -73,7 +71,8 @@ class _ActivityCatalogScreenState extends State<ActivityCatalogScreen> {
   }
 
   void _snack(String message) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
 
   Future<bool> _confirm({
     required String title,
@@ -212,7 +211,10 @@ class _ActivityCatalogScreenState extends State<ActivityCatalogScreen> {
   ) async {
     final name = activityDisplayName(l, activity);
     if (used) {
-      await _info(title: l.catalogDeleteUsedTitle(name), text: l.catalogDeleteUsedText);
+      await _info(
+        title: l.catalogDeleteUsedTitle(name),
+        text: l.catalogDeleteUsedText,
+      );
       return;
     }
     final confirmed = await _confirm(
@@ -370,7 +372,7 @@ class _ActivityCatalogScreenState extends State<ActivityCatalogScreen> {
                     header: true,
                     child: Text(
                       '${activityGroupDisplayName(l, group)} · '
-                          '${activities.length}',
+                      '${activities.length}',
                       style: theme.textTheme.titleSmall?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
@@ -519,7 +521,11 @@ class _ActivityCatalogScreenState extends State<ActivityCatalogScreen> {
         ),
         if (open)
           Padding(
-            padding: const EdgeInsetsDirectional.only(start: 36, top: 4, bottom: 8),
+            padding: const EdgeInsetsDirectional.only(
+              start: 36,
+              top: 4,
+              bottom: 8,
+            ),
             child: Wrap(
               spacing: 8,
               runSpacing: 8,

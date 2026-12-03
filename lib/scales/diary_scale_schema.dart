@@ -16,14 +16,19 @@ abstract final class DiaryScaleSchema {
     return (builtin || _customId.hasMatch(id)) &&
         (name == null
             ? builtin
-            : name is String && name.isNotEmpty && name == name.trim() &&
-                !name.contains('\u0000')) &&
+            : name is String &&
+                  name.isNotEmpty &&
+                  name == name.trim() &&
+                  !name.contains('\u0000')) &&
         isOpaqueColor(row['color']) &&
         ScaleMarker.values.any((marker) => marker.name == row['marker']) &&
-        ScaleContribution.values.any((contribution) =>
-            contribution.name == row['contribution']) &&
-        _isFlag(row['is_required']) && _isFlag(row['is_enabled']) &&
-        position is int && position >= 0;
+        ScaleContribution.values.any(
+          (contribution) => contribution.name == row['contribution'],
+        ) &&
+        _isFlag(row['is_required']) &&
+        _isFlag(row['is_enabled']) &&
+        position is int &&
+        position >= 0;
   }
 
   /// Закреплённая строка «Состояния»: имя, вклад, обязательность,
@@ -31,18 +36,33 @@ abstract final class DiaryScaleSchema {
   static bool isValidSummaryRow(Map<String, Object?> row) =>
       row['id'] == summaryScaleId &&
       row['name'] == null &&
-      row['is_required'] == 0 && row['is_enabled'] == 1 &&
+      row['is_required'] == 0 &&
+      row['is_enabled'] == 1 &&
       row['contribution'] == ScaleContribution.none.name &&
       row['position'] == -1 &&
       isOpaqueColor(row['color']) &&
       ScaleMarker.values.any((marker) => marker.name == row['marker']);
 
-  static bool _isFlag(Object? value) => value is int && (value == 0 || value == 1);
+  static bool _isFlag(Object? value) =>
+      value is int && (value == 0 || value == 1);
 
-  static const _builtinIds = "'mood', 'energy', 'anxiety', 'focus', 'aggression'";
-  static const _colors = [0xff3a7045, 0xffa35d02, 0xff89529b, 0xff246b89, 0xffa84343];
+  static const _builtinIds =
+      "'mood', 'energy', 'anxiety', 'focus', 'aggression'";
+  static const _colors = [
+    0xff3a7045,
+    0xffa35d02,
+    0xff89529b,
+    0xff246b89,
+    0xffa84343,
+  ];
   static const _markers = ['circle', 'triangle', 'square', 'diamond', 'circle'];
-  static const _contributions = ['direct', 'direct', 'reverse', 'direct', 'reverse'];
+  static const _contributions = [
+    'direct',
+    'direct',
+    'reverse',
+    'direct',
+    'reverse',
+  ];
 
   /// Производный ряд «Состояние» с начальным оформлением; позиция -1
   /// закрепляет его первым в порядке каталога.
@@ -74,7 +94,8 @@ abstract final class DiaryScaleSchema {
 
   /// Определение каталога v13: CHECK-ограничения отвергают строку «overall».
   /// Миграция v13 → v14 сверяет этот текст до пересборки таблицы.
-  static const previousDiaryScalesTable = '''
+  static const previousDiaryScalesTable =
+      '''
     CREATE TABLE diary_scales (
       id TEXT PRIMARY KEY NOT NULL CHECK (id IN ($_builtinIds) OR (
         length(id) = 39 AND substr(id, 1, 7) = 'custom-'
@@ -93,7 +114,8 @@ abstract final class DiaryScaleSchema {
     )
   ''';
 
-  static const diaryScalesTable = '''
+  static const diaryScalesTable =
+      '''
     CREATE TABLE diary_scales (
       id TEXT PRIMARY KEY NOT NULL CHECK (id IN ($_builtinIds, '$summaryScaleId') OR (
         length(id) = 39 AND substr(id, 1, 7) = 'custom-'
@@ -133,7 +155,8 @@ abstract final class DiaryScaleSchema {
   static const hiddenSeriesTable =
       'CREATE TABLE hidden_series (scale_id TEXT PRIMARY KEY NOT NULL)';
 
-  static const hiddenSeriesInsertTrigger = '''
+  static const hiddenSeriesInsertTrigger =
+      '''
     CREATE TRIGGER hidden_series_insert BEFORE INSERT ON hidden_series
     WHEN NEW.scale_id != '$summaryScaleId' AND NOT EXISTS (
       SELECT 1 FROM diary_scales WHERE id = NEW.scale_id

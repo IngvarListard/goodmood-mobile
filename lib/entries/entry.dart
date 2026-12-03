@@ -19,7 +19,11 @@ class Entry {
       }
     }
     if (sleepMinutes != null && sleepMinutes! < 0) {
-      throw ArgumentError.value(sleepMinutes, 'sleepMinutes', 'must be nonnegative');
+      throw ArgumentError.value(
+        sleepMinutes,
+        'sleepMinutes',
+        'must be nonnegative',
+      );
     }
     if (eventMinuteOfDay != null &&
         (eventMinuteOfDay! < 0 || eventMinuteOfDay! >= 1440)) {
@@ -36,13 +40,18 @@ class Entry {
   final int? sleepMinutes;
   final String? note;
   final StateLabel? stateLabel;
+
   /// Local wall-clock minute, independent of the UTC creation instant.
   final int? eventMinuteOfDay;
   final String? historicalEventPeriod;
 
   void validateForCreation() {
     if (sleepMinutes != null && sleepMinutes! > 1440) {
-      throw ArgumentError.value(sleepMinutes, 'sleepMinutes', 'must not exceed 1440');
+      throw ArgumentError.value(
+        sleepMinutes,
+        'sleepMinutes',
+        'must not exceed 1440',
+      );
     }
     final today = DateTime.now();
     if (date.isAfter(DateTime(today.year, today.month, today.day))) {

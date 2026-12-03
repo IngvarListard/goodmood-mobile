@@ -8,7 +8,13 @@ import 'package:sqflite/sqflite.dart';
 
 Entry _entry({DateTime? date, String note = 'synthetic note'}) => Entry(
   date: date ?? DateTime(2020, 1, 2),
-  ratings: const {'mood': 1, 'energy': 2, 'anxiety': 3, 'focus': 4, 'aggression': 5},
+  ratings: const {
+    'mood': 1,
+    'energy': 2,
+    'anxiety': 3,
+    'focus': 4,
+    'aggression': 5,
+  },
   sleepMinutes: 456,
   note: note,
   stateLabel: StateLabel.steady,
@@ -88,7 +94,10 @@ void main() {
       second: [4],
       first: [1, 3],
     };
-    for (final rows in [await repository.readPage(), await repository.readAll()]) {
+    for (final rows in [
+      await repository.readPage(),
+      await repository.readAll(),
+    ]) {
       expect(rows.map((saved) => saved.id), expected.keys);
       for (final saved in rows) {
         expect(_activityIds(saved), expected[saved.id]);
@@ -118,7 +127,10 @@ void main() {
     expect(page.last.id, older);
     expect(
       page.where((saved) => saved.activities.isNotEmpty).map(_activityIds),
-      [[1], [2]],
+      [
+        [1],
+        [2],
+      ],
     );
   });
 
@@ -168,8 +180,14 @@ void main() {
     await catalog.setArchived(1, archived: true);
     final rolledBack = throwsA(isA<EntryWriteRolledBack>());
 
-    await expectLater(repository.create(_entry(), activityIds: {1, 3}), rolledBack);
-    expect((await repository.readAll()).map((saved) => saved.id), [other, linked]);
+    await expectLater(
+      repository.create(_entry(), activityIds: {1, 3}),
+      rolledBack,
+    );
+    expect((await repository.readAll()).map((saved) => saved.id), [
+      other,
+      linked,
+    ]);
     await expectLater(repository.replaceActivities(other, {1}), rolledBack);
     expect(_activityIds((await repository.readById(other))!), [2]);
 
@@ -220,30 +238,36 @@ void main() {
     expectCurrent((await repository.readById(id))!);
   });
 
-  testWidgets('expired trash purge removes only the expired entries and links', (
-    _,
-  ) async {
-    final purged = await repository.create(_entry(), activityIds: {1, 2});
-    final kept = await repository.create(_entry(), activityIds: {2});
-    final catalog = repository.activityCatalog;
-    await repository.moveToTrash(purged);
-    expect((await catalog.readCatalog()).usedIds, {1, 2});
-    await expectLater(
-      repository.replaceActivities(purged, {}),
-      throwsA(isA<EntryWriteRolledBack>()),
-    );
-    expect(_activityIds((await repository.readTrash()).single), [1, 2]);
+  testWidgets(
+    'expired trash purge removes only the expired entries and links',
+    (_) async {
+      final purged = await repository.create(_entry(), activityIds: {1, 2});
+      final kept = await repository.create(_entry(), activityIds: {2});
+      final catalog = repository.activityCatalog;
+      await repository.moveToTrash(purged);
+      expect((await catalog.readCatalog()).usedIds, {1, 2});
+      await expectLater(
+        repository.replaceActivities(purged, {}),
+        throwsA(isA<EntryWriteRolledBack>()),
+      );
+      expect(_activityIds((await repository.readTrash()).single), [1, 2]);
 
-    now = now.add(const Duration(days: 30));
-    await repository.purgeExpiredTrash();
-    expect(await repository.readTrash(), isEmpty);
-    expect(await db.query('entries', columns: ['id']), [{'id': kept}]);
-    expect(await db.query('entry_activities'), [
-      {'entry_id': kept, 'activity_id': 2},
-    ]);
-    final snapshot = await catalog.readCatalog();
-    expect(snapshot.usedIds, {2});
-    expect(snapshot.activities.map((activity) => activity.id), containsAll([1, 2]));
-    expect(snapshot.groups.map((group) => group.id), contains(1));
-  });
+      now = now.add(const Duration(days: 30));
+      await repository.purgeExpiredTrash();
+      expect(await repository.readTrash(), isEmpty);
+      expect(await db.query('entries', columns: ['id']), [
+        {'id': kept},
+      ]);
+      expect(await db.query('entry_activities'), [
+        {'entry_id': kept, 'activity_id': 2},
+      ]);
+      final snapshot = await catalog.readCatalog();
+      expect(snapshot.usedIds, {2});
+      expect(
+        snapshot.activities.map((activity) => activity.id),
+        containsAll([1, 2]),
+      );
+      expect(snapshot.groups.map((group) => group.id), contains(1));
+    },
+  );
 }

@@ -633,7 +633,8 @@ class _InsightFormState extends State<_InsightForm> {
                                 child: TextFormField(
                                   key: ObjectKey(advice[i]),
                                   controller: advice[i],
-                                  textCapitalization: TextCapitalization.sentences,
+                                  textCapitalization:
+                                      TextCapitalization.sentences,
                                   decoration: InputDecoration(
                                     labelText: '${l.insightAdvice} ${i + 1}',
                                   ),

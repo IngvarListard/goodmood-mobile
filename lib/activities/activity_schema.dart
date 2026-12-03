@@ -70,9 +70,11 @@ abstract final class ActivitySchema {
     var activityId = 1;
     return List.unmodifiable([
       for (var group = 0; group < starterActivityKeys.length; group++)
-        for (var position = 0;
-            position < starterActivityKeys[group].length;
-            position++)
+        for (
+          var position = 0;
+          position < starterActivityKeys[group].length;
+          position++
+        )
           Map<String, Object?>.unmodifiable({
             'id': activityId++,
             'group_id': group + 1,

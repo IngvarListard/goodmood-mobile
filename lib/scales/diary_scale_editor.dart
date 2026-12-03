@@ -16,7 +16,11 @@ String scaleContributionLabel(AppLocalizations l, ScaleContribution value) =>
     };
 
 class DiaryScaleEditor extends StatefulWidget {
-  const DiaryScaleEditor({required this.catalog, required this.scale, super.key});
+  const DiaryScaleEditor({
+    required this.catalog,
+    required this.scale,
+    super.key,
+  });
 
   final DiaryScaleCatalog catalog;
   final DiaryScale? scale;
@@ -77,30 +81,33 @@ class _DiaryScaleEditorState extends State<DiaryScaleEditor> {
   }) async {
     final cancel = AppLocalizations.of(context)!.cancel;
     return await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: Text(body),
-        actions: [
-          TextButton(
-            autofocus: true,
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(cancel),
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(title),
+            content: Text(body),
+            actions: [
+              TextButton(
+                autofocus: true,
+                onPressed: () => Navigator.of(context).pop(false),
+                child: Text(cancel),
+              ),
+              if (destructive)
+                TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.error,
+                  ),
+                  onPressed: () => Navigator.of(context).pop(true),
+                  child: Text(action),
+                )
+              else
+                FilledButton(
+                  onPressed: () => Navigator.of(context).pop(true),
+                  child: Text(action),
+                ),
+            ],
           ),
-          if (destructive)
-            TextButton(
-              style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
-              onPressed: () => Navigator.of(context).pop(true),
-              child: Text(action),
-            )
-          else
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: Text(action),
-            ),
-        ],
-      ),
-    ) == true;
+        ) ==
+        true;
   }
 
   Future<void> _save() async {
@@ -139,7 +146,10 @@ class _DiaryScaleEditorState extends State<DiaryScaleEditor> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final group = _contributionGroup.currentContext;
         if (group != null) {
-          Scrollable.ensureVisible(group, duration: const Duration(milliseconds: 200));
+          Scrollable.ensureVisible(
+            group,
+            duration: const Duration(milliseconds: 200),
+          );
         }
       });
       return;
@@ -155,7 +165,10 @@ class _DiaryScaleEditorState extends State<DiaryScaleEditor> {
     }
     final draft = DiaryScaleDraft(
       // Keep untouched built-in names localized in every locale.
-      name: scale != null && scale.name == null && name == diaryScaleName(l, scale)
+      name:
+          scale != null &&
+              scale.name == null &&
+              name == diaryScaleName(l, scale)
           ? null
           : name,
       isRequired: _required,
@@ -174,12 +187,14 @@ class _DiaryScaleEditorState extends State<DiaryScaleEditor> {
 
   Future<void> _disable() async {
     final l = AppLocalizations.of(context)!;
-    if (_busy || !await _confirm(
-      title: l.scaleDisableTitle,
-      body: l.scaleDisableHint,
-      action: l.scaleDisable,
-      destructive: true,
-    ) || !mounted) {
+    if (_busy ||
+        !await _confirm(
+          title: l.scaleDisableTitle,
+          body: l.scaleDisableHint,
+          action: l.scaleDisable,
+          destructive: true,
+        ) ||
+        !mounted) {
       return;
     }
     await _write(
@@ -226,7 +241,9 @@ class _DiaryScaleEditorState extends State<DiaryScaleEditor> {
       0xffa35b39: l.scaleTerracotta,
       0xff7b691c: l.scaleOlive,
     };
-    if (scale != null) palette.putIfAbsent(scale.color, () => l.scaleCurrentColor);
+    if (scale != null) {
+      palette.putIfAbsent(scale.color, () => l.scaleCurrentColor);
+    }
     final markerLabels = {
       ScaleMarker.circle: l.scaleCircle,
       ScaleMarker.triangle: l.scaleTriangle,
@@ -257,7 +274,8 @@ class _DiaryScaleEditorState extends State<DiaryScaleEditor> {
               Expanded(
                 child: ListView(
                   padding: const EdgeInsets.all(16),
-                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
                   children: [
                     if (isSummary) ...[
                       Text(
@@ -289,7 +307,9 @@ class _DiaryScaleEditorState extends State<DiaryScaleEditor> {
                           title: Text(l.scaleRequiredTitle),
                           subtitle: Text(l.scaleRequiredHint),
                           value: _required,
-                          onChanged: _busy ? null : (value) => setState(() => _required = value),
+                          onChanged: _busy
+                              ? null
+                              : (value) => setState(() => _required = value),
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -323,7 +343,8 @@ class _DiaryScaleEditorState extends State<DiaryScaleEditor> {
                             color: _color,
                             marker: entry.key,
                             selected: _marker == entry.key,
-                            onPressed: () => setState(() => _marker = entry.key),
+                            onPressed: () =>
+                                setState(() => _marker = entry.key),
                           ),
                       ],
                     ),
@@ -331,57 +352,76 @@ class _DiaryScaleEditorState extends State<DiaryScaleEditor> {
                     _preview(l),
                     const SizedBox(height: 16),
                     if (!isSummary)
-                    Column(
-                      key: _contributionGroup,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(l.scaleContribution, style: theme.textTheme.titleMedium),
-                        Text(l.scaleContributionHint),
-                        const SizedBox(height: 6),
-                        RadioGroup<ScaleContribution>(
-                          groupValue: _contribution,
-                          onChanged: (value) => setState(() {
-                            _contribution = value;
-                            _contributionError = false;
-                          }),
-                          child: Column(
-                            children: [
-                              for (final value in ScaleContribution.values)
-                                Card.outlined(
-                                  margin: const EdgeInsets.only(bottom: 8),
-                                  child: RadioListTile<ScaleContribution>(
-                                    key: ValueKey('scale-contribution-${value.name}'),
-                                    value: value,
-                                    enabled: !_busy,
-                                    focusNode: value == ScaleContribution.direct
-                                        ? _firstContributionFocus
-                                        : null,
-                                    title: Text(scaleContributionLabel(l, value)),
-                                    subtitle: Text(hints[value]!),
-                                    controlAffinity: ListTileControlAffinity.leading,
+                      Column(
+                        key: _contributionGroup,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l.scaleContribution,
+                            style: theme.textTheme.titleMedium,
+                          ),
+                          Text(l.scaleContributionHint),
+                          const SizedBox(height: 6),
+                          RadioGroup<ScaleContribution>(
+                            groupValue: _contribution,
+                            onChanged: (value) => setState(() {
+                              _contribution = value;
+                              _contributionError = false;
+                            }),
+                            child: Column(
+                              children: [
+                                for (final value in ScaleContribution.values)
+                                  Card.outlined(
+                                    margin: const EdgeInsets.only(bottom: 8),
+                                    child: RadioListTile<ScaleContribution>(
+                                      key: ValueKey(
+                                        'scale-contribution-${value.name}',
+                                      ),
+                                      value: value,
+                                      enabled: !_busy,
+                                      focusNode:
+                                          value == ScaleContribution.direct
+                                          ? _firstContributionFocus
+                                          : null,
+                                      title: Text(
+                                        scaleContributionLabel(l, value),
+                                      ),
+                                      subtitle: Text(hints[value]!),
+                                      controlAffinity:
+                                          ListTileControlAffinity.leading,
+                                    ),
                                   ),
-                                ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                        if (_contributionError)
-                          Semantics(
-                            liveRegion: true,
-                            child: Text(l.scaleContributionError, style: TextStyle(color: colors.error)),
-                          ),
-                      ],
-                    ),
-                    if (!isSummary && scale != null && _contribution != scale.contribution)
+                          if (_contributionError)
+                            Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                l.scaleContributionError,
+                                style: TextStyle(color: colors.error),
+                              ),
+                            ),
+                        ],
+                      ),
+                    if (!isSummary &&
+                        scale != null &&
+                        _contribution != scale.contribution)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Text(l.scaleRecalculateHint, style: TextStyle(color: colors.onSurfaceVariant)),
+                        child: Text(
+                          l.scaleRecalculateHint,
+                          style: TextStyle(color: colors.onSurfaceVariant),
+                        ),
                       ),
                     if (!isSummary && (scale?.isEnabled ?? false))
                       Align(
                         alignment: AlignmentDirectional.centerStart,
                         child: OutlinedButton(
                           key: const ValueKey('scale-disable'),
-                          style: OutlinedButton.styleFrom(foregroundColor: colors.error),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: colors.error,
+                          ),
                           onPressed: _busy ? null : _disable,
                           child: Text(l.scaleDisable),
                         ),
@@ -391,14 +431,20 @@ class _DiaryScaleEditorState extends State<DiaryScaleEditor> {
               ),
               const Divider(height: 1),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (_writeError)
                       Semantics(
                         liveRegion: true,
-                        child: Text(l.scaleWriteError, style: TextStyle(color: colors.error)),
+                        child: Text(
+                          l.scaleWriteError,
+                          style: TextStyle(color: colors.error),
+                        ),
                       ),
                     OverflowBar(
                       alignment: MainAxisAlignment.end,
@@ -406,13 +452,17 @@ class _DiaryScaleEditorState extends State<DiaryScaleEditor> {
                       overflowSpacing: 4,
                       children: [
                         OutlinedButton(
-                          onPressed: _busy ? null : () => Navigator.of(context).pop(),
+                          onPressed: _busy
+                              ? null
+                              : () => Navigator.of(context).pop(),
                           child: Text(l.cancel),
                         ),
                         FilledButton(
                           key: const ValueKey('scale-save'),
                           onPressed: _busy ? null : _save,
-                          child: Text(scale == null ? l.scaleAdd : l.activityEditorSave),
+                          child: Text(
+                            scale == null ? l.scaleAdd : l.activityEditorSave,
+                          ),
                         ),
                       ],
                     ),
@@ -471,8 +521,12 @@ class _DiaryScaleEditorState extends State<DiaryScaleEditor> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 DiaryScaleMarker(marker: _marker, color: _color),
-                Text(name.isEmpty ? l.scalePreviewName : name, style: theme.textTheme.titleSmall),
-                if (!isSummary) Text(_required ? l.scaleRequired : l.scaleOptional),
+                Text(
+                  name.isEmpty ? l.scalePreviewName : name,
+                  style: theme.textTheme.titleSmall,
+                ),
+                if (!isSummary)
+                  Text(_required ? l.scaleRequired : l.scaleOptional),
               ],
             ),
             const SizedBox(height: 4),
@@ -480,7 +534,12 @@ class _DiaryScaleEditorState extends State<DiaryScaleEditor> {
               child: Row(
                 children: [
                   Text('0'),
-                  Expanded(child: Padding(padding: EdgeInsets.all(8), child: Divider())),
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.all(8),
+                      child: Divider(),
+                    ),
+                  ),
                   Text('10'),
                 ],
               ),

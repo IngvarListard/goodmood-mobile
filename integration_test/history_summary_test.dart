@@ -9,17 +9,24 @@ import 'package:sqflite/sqflite.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('summary excludes trash and persists visibility across reopen', (_) async {
-    final databasePath = path.join(await getDatabasesPath(), 'synthetic_summary.db');
+  testWidgets('summary excludes trash and persists visibility across reopen', (
+    _,
+  ) async {
+    final databasePath = path.join(
+      await getDatabasesPath(),
+      'synthetic_summary.db',
+    );
     await deleteDatabase(databasePath);
     addTearDown(() => deleteDatabase(databasePath));
     final date = DateTime(2024, 3, 1);
     var repository = await EntryRepository.open(databasePath: databasePath);
     try {
-      final id = await repository.create(Entry(
-        date: date,
-        ratings: const {'mood': 0, 'energy': 6, 'anxiety': 8},
-      ));
+      final id = await repository.create(
+        Entry(
+          date: date,
+          ratings: const {'mood': 0, 'energy': 6, 'anxiety': 8},
+        ),
+      );
       var summary = await repository.readSummary(days: 7, through: date);
       expect(summary.average('mood'), 0);
       // Строка «Состояние» — реальная строка diary_scales с настройками
@@ -53,7 +60,9 @@ void main() {
     }
     repository = await EntryRepository.open(databasePath: databasePath);
     try {
-      expect(await repository.scaleCatalog.readHiddenSeries(), {summaryScaleId});
+      expect(await repository.scaleCatalog.readHiddenSeries(), {
+        summaryScaleId,
+      });
       final summary = await repository.readSummary(days: 7, through: date);
       expect(summary.average('mood'), 0);
       expect(summary.average(summaryScaleId), closeTo(8 / 3, 1e-10));

@@ -154,7 +154,10 @@ void main() {
         findsNothing,
       );
       expect(
-        find.descendant(of: noActivityCard, matching: find.textContaining(scaleName)),
+        find.descendant(
+          of: noActivityCard,
+          matching: find.textContaining(scaleName),
+        ),
         findsNothing,
       );
       await capture(binding, tester, 'feed');
@@ -220,10 +223,12 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('scale-name')), scaleName);
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
-    final scaleEditorScroll = find.descendant(
-      of: find.byType(DiaryScaleEditor),
-      matching: find.byType(Scrollable),
-    ).first;
+    final scaleEditorScroll = find
+        .descendant(
+          of: find.byType(DiaryScaleEditor),
+          matching: find.byType(Scrollable),
+        )
+        .first;
     final direct = find.byKey(const ValueKey('scale-contribution-direct'));
     await reveal(tester, direct, scaleEditorScroll);
     await tester.tap(direct);

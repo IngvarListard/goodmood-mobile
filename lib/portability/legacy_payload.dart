@@ -13,6 +13,7 @@ class LegacyPayloadException implements Exception {
 class LegacySleep {
   const LegacySleep(this.minutes, this.originalHours, this.negative);
   final int? minutes;
+
   /// Non-null when the source value must be archived.
   final num? originalHours;
   final bool negative;
@@ -22,6 +23,7 @@ class LegacyLink {
   const LegacyLink(this.table, this.sourceId, this.resolved);
   final String table;
   final int sourceId;
+
   /// Only true for a target in this payload with the same owner.
   final bool resolved;
 }
@@ -31,6 +33,7 @@ class LegacyRow {
   final Map<String, Object?> values;
   final Map<String, LegacyLink> links;
   final LegacySleep? sleep;
+
   /// Null when the source timestamp does not explicitly specify a timezone.
   final DateTime? createdAtUtc;
 
@@ -50,14 +53,21 @@ class LegacyRow {
       ratings: ratings,
       sleepMinutes: sleep?.minutes,
       note: values['note'] as String?,
-      stateLabel: StateLabel.values.where((label) => label.name == rawLabel).firstOrNull,
+      stateLabel: StateLabel.values
+          .where((label) => label.name == rawLabel)
+          .firstOrNull,
     );
   }
 }
 
 class LegacyPayload {
-  const LegacyPayload._(this.sourceId, this.ownerId, this.excludedUnowned,
-      this.negativeSleepCount, this.tables);
+  const LegacyPayload._(
+    this.sourceId,
+    this.ownerId,
+    this.excludedUnowned,
+    this.negativeSleepCount,
+    this.tables,
+  );
   final String sourceId;
   final int ownerId;
   final int excludedUnowned;
@@ -73,20 +83,34 @@ class LegacyPayload {
       _JsonGuard(text).check();
       final root = jsonDecode(text);
       if (root is! Map<String, dynamic> ||
-          !_exact(root, {'version', 'sourceId', 'ownerId', 'excludedUnowned', 'tables'})) {
+          !_exact(root, {
+            'version',
+            'sourceId',
+            'ownerId',
+            'excludedUnowned',
+            'tables',
+          })) {
         _fail('schema');
       }
       if (root['version'] is! int || root['version'] != 1) _fail('version');
       final source = root['sourceId'];
-      if (source is! String || !RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$').hasMatch(source)) {
+      if (source is! String ||
+          !RegExp(
+            r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+          ).hasMatch(source)) {
         _fail('source');
       }
       final owner = root['ownerId'];
       final excluded = root['excludedUnowned'];
       if (!_integer(owner) || (owner as int) <= 0) _fail('owner');
-      if (!_integer(excluded) || (excluded as int) < 0) _fail('excluded_unowned');
+      if (!_integer(excluded) || (excluded as int) < 0) {
+        _fail('excluded_unowned');
+      }
       final input = root['tables'];
-      if (input is! Map<String, dynamic> || !_exact(input, _schemas.keys.toSet())) _fail('schema');
+      if (input is! Map<String, dynamic> ||
+          !_exact(input, _schemas.keys.toSet())) {
+        _fail('schema');
+      }
       final result = <String, List<LegacyRow>>{};
       final ids = <String, Set<int>>{};
       var negatives = 0;
@@ -97,7 +121,10 @@ class LegacyPayload {
         final typed = <LegacyRow>[];
         ids[table] = <int>{};
         for (final item in rows) {
-          if (item is! Map<String, dynamic> || !_exact(item, _schemas[table]!.keys.toSet())) _fail('schema.$table');
+          if (item is! Map<String, dynamic> ||
+              !_exact(item, _schemas[table]!.keys.toSet())) {
+            _fail('schema.$table');
+          }
           for (final column in _schemas[table]!.entries) {
             final value = item[column.key];
             final kind = column.value;
@@ -116,11 +143,19 @@ class LegacyPayload {
             }
           }
           if (item['user_id'] != owner) _fail('owner');
-          final Object identity = table == 'user_ai_settings' ? owner :
-              table == 'user_notification_settings' ? item['slot'] as String : item['id'] as int;
+          final Object identity = table == 'user_ai_settings'
+              ? owner
+              : table == 'user_notification_settings'
+              ? item['slot'] as String
+              : item['id'] as int;
           if (!seen.add(identity)) _fail('duplicate');
           if (item.containsKey('id')) ids[table]!.add(item['id'] as int);
-          for (final date in table == 'entries' ? ['date'] : table == 'medication_logs' ? ['log_date'] : <String>[]) {
+          for (final date
+              in table == 'entries'
+                  ? ['date']
+                  : table == 'medication_logs'
+                  ? ['log_date']
+                  : <String>[]) {
             if (!_calendarDate(item[date] as String)) _fail('date');
           }
           LegacySleep? sleep;
@@ -138,14 +173,29 @@ class LegacyPayload {
                 rounded = hours * 60;
               } else {
                 final minutes = hours * 60;
-                if (!minutes.isFinite || minutes >= 9223372036854775808.0) _fail('sleep_overflow');
+                if (!minutes.isFinite || minutes >= 9223372036854775808.0) {
+                  _fail('sleep_overflow');
+                }
                 rounded = minutes.round();
               }
-              sleep = LegacySleep(rounded, rounded / 60 == hours ? null : hours, false);
+              sleep = LegacySleep(
+                rounded,
+                rounded / 60 == hours ? null : hours,
+                false,
+              );
             }
           }
-          final createdAtUtc = table == 'entries' ? _utcTimestamp(item['created_at'] as String) : null;
-          typed.add(LegacyRow(Map<String, Object?>.unmodifiable(item), const {}, sleep, createdAtUtc));
+          final createdAtUtc = table == 'entries'
+              ? _utcTimestamp(item['created_at'] as String)
+              : null;
+          typed.add(
+            LegacyRow(
+              Map<String, Object?>.unmodifiable(item),
+              const {},
+              sleep,
+              createdAtUtc,
+            ),
+          );
         }
         result[table] = typed;
       }
@@ -158,14 +208,32 @@ class LegacyPayload {
             final id = row.values[link.key] as int?;
             if (id == null) continue;
             final found = ids[link.value]!.contains(id);
-            if (!found && (entry.key == 'medication_logs' || entry.key == 'medication_dose_changes')) _fail('link');
+            if (!found &&
+                (entry.key == 'medication_logs' ||
+                    entry.key == 'medication_dose_changes')) {
+              _fail('link');
+            }
             resolved[link.key] = LegacyLink(link.value, id, found);
           }
-          return LegacyRow(row.values, Map.unmodifiable(resolved), row.sleep, row.createdAtUtc);
+          return LegacyRow(
+            row.values,
+            Map.unmodifiable(resolved),
+            row.sleep,
+            row.createdAtUtc,
+          );
         }).toList();
       }
-      return LegacyPayload._(source, owner, excluded, negatives,
-          Map.unmodifiable(result.map((key, value) => MapEntry(key, List<LegacyRow>.unmodifiable(value)))));
+      return LegacyPayload._(
+        source,
+        owner,
+        excluded,
+        negatives,
+        Map.unmodifiable(
+          result.map(
+            (key, value) => MapEntry(key, List<LegacyRow>.unmodifiable(value)),
+          ),
+        ),
+      );
     } on LegacyPayloadException {
       rethrow;
     } catch (_) {
@@ -177,9 +245,13 @@ class LegacyPayload {
 Never _fail(String code) => throw LegacyPayloadException(code);
 DateTime? _utcTimestamp(String value) {
   if (!RegExp(r'(?:[zZ]|[+-]\d{2}:?\d{2})$').hasMatch(value)) return null;
-  final match = RegExp(r'^(\d{4}-\d{2}-\d{2})[Tt ](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?([zZ]|[+-]\d{2}:?\d{2})$').firstMatch(value);
-  if (match == null || !_calendarDate(match[1]!) ||
-      int.parse(match[2]!) > 23 || int.parse(match[3]!) > 59 ||
+  final match = RegExp(
+    r'^(\d{4}-\d{2}-\d{2})[Tt ](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?([zZ]|[+-]\d{2}:?\d{2})$',
+  ).firstMatch(value);
+  if (match == null ||
+      !_calendarDate(match[1]!) ||
+      int.parse(match[2]!) > 23 ||
+      int.parse(match[3]!) > 59 ||
       int.parse(match[4]!) > 59) {
     _fail('date.entries.created_at');
   }
@@ -195,8 +267,13 @@ DateTime? _utcTimestamp(String value) {
   if (parsed == null) _fail('date.entries.created_at');
   return parsed.toUtc();
 }
-bool _integer(Object? value) => value is int && value >= -9223372036854775808 && value <= 9223372036854775807;
-bool _exact(Map<String, dynamic> map, Set<String> keys) => map.length == keys.length && map.keys.every(keys.contains);
+
+bool _integer(Object? value) =>
+    value is int &&
+    value >= -9223372036854775808 &&
+    value <= 9223372036854775807;
+bool _exact(Map<String, dynamic> map, Set<String> keys) =>
+    map.length == keys.length && map.keys.every(keys.contains);
 bool _calendarDate(String value) {
   if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) return false;
   final y = int.parse(value.substring(0, 4));
@@ -223,17 +300,125 @@ const _legacyRatingFields = {
 
 // i = SQLite INTEGER, r = REAL, s = TEXT; ? indicates nullable.
 const _schemas = <String, Map<String, String>>{
-  'entries': {'id':'i','date':'s','activity':'s','effect':'s','mood_score':'i','sleep_hours':'r?','created_at':'s','user_id':'i','energy':'i?','anxiety':'i?','focus':'i?','note':'s?','template':'s?','state_label':'s?','state_period_id':'i?','aggression':'i?'},
-  'medications': {'id':'i','user_id':'i','name':'s','dose':'r','dose_unit':'s','schedule':'s','active':'i','sensitive':'i','notes':'s?','created_at':'s','updated_at':'s'},
-  'medication_logs': {'id':'i','user_id':'i','medication_id':'i','log_date':'s','scheduled_time':'s','status':'s','taken_at':'s?','actual_dose':'r?','notes':'s?','created_at':'s'},
-  'medication_dose_changes': {'id':'i','medication_id':'i','user_id':'i','previous_dose':'r','new_dose':'r','changed_at':'s','reason':'s?'},
-  'insights': {'id':'i','user_id':'i','context':'s','category':'s','advice_to_self':'s','identity':'s?','state_label':'s?','entry_id':'i?','created_at':'s','updated_at':'s'},
-  'user_notification_settings': {'user_id':'i','slot':'s','enabled':'i','time':'s','last_summary_date':'s?','last_slot_shown':'s?'},
-  'ai_findings': {'id':'i','user_id':'i','type':'s','content':'s','confidence':'s?','source_refs':'s?','feedback':'s?','hidden':'i','created_at':'s'},
-  'user_ai_settings': {'user_id':'i','master_enabled':'i','correlations_enabled':'i','labels_enabled':'i','advice_enabled':'i','allow_novel_advice':'i','episode_warning_enabled':'i'},
-  'state_periods': {'id':'i','user_id':'i','label':'s','started_at':'s','ended_at':'s?','notes':'s?','created_at':'s'},
-  'ai_chat_messages': {'id':'i','user_id':'i','role':'s','content':'s','created_at':'s','session_id':'i'},
-  'episode_warnings': {'id':'i','user_id':'i','type':'s','pattern_description':'s','confidence':'r','feedback':'s?','dismissed':'i','created_at':'s'},
+  'entries': {
+    'id': 'i',
+    'date': 's',
+    'activity': 's',
+    'effect': 's',
+    'mood_score': 'i',
+    'sleep_hours': 'r?',
+    'created_at': 's',
+    'user_id': 'i',
+    'energy': 'i?',
+    'anxiety': 'i?',
+    'focus': 'i?',
+    'note': 's?',
+    'template': 's?',
+    'state_label': 's?',
+    'state_period_id': 'i?',
+    'aggression': 'i?',
+  },
+  'medications': {
+    'id': 'i',
+    'user_id': 'i',
+    'name': 's',
+    'dose': 'r',
+    'dose_unit': 's',
+    'schedule': 's',
+    'active': 'i',
+    'sensitive': 'i',
+    'notes': 's?',
+    'created_at': 's',
+    'updated_at': 's',
+  },
+  'medication_logs': {
+    'id': 'i',
+    'user_id': 'i',
+    'medication_id': 'i',
+    'log_date': 's',
+    'scheduled_time': 's',
+    'status': 's',
+    'taken_at': 's?',
+    'actual_dose': 'r?',
+    'notes': 's?',
+    'created_at': 's',
+  },
+  'medication_dose_changes': {
+    'id': 'i',
+    'medication_id': 'i',
+    'user_id': 'i',
+    'previous_dose': 'r',
+    'new_dose': 'r',
+    'changed_at': 's',
+    'reason': 's?',
+  },
+  'insights': {
+    'id': 'i',
+    'user_id': 'i',
+    'context': 's',
+    'category': 's',
+    'advice_to_self': 's',
+    'identity': 's?',
+    'state_label': 's?',
+    'entry_id': 'i?',
+    'created_at': 's',
+    'updated_at': 's',
+  },
+  'user_notification_settings': {
+    'user_id': 'i',
+    'slot': 's',
+    'enabled': 'i',
+    'time': 's',
+    'last_summary_date': 's?',
+    'last_slot_shown': 's?',
+  },
+  'ai_findings': {
+    'id': 'i',
+    'user_id': 'i',
+    'type': 's',
+    'content': 's',
+    'confidence': 's?',
+    'source_refs': 's?',
+    'feedback': 's?',
+    'hidden': 'i',
+    'created_at': 's',
+  },
+  'user_ai_settings': {
+    'user_id': 'i',
+    'master_enabled': 'i',
+    'correlations_enabled': 'i',
+    'labels_enabled': 'i',
+    'advice_enabled': 'i',
+    'allow_novel_advice': 'i',
+    'episode_warning_enabled': 'i',
+  },
+  'state_periods': {
+    'id': 'i',
+    'user_id': 'i',
+    'label': 's',
+    'started_at': 's',
+    'ended_at': 's?',
+    'notes': 's?',
+    'created_at': 's',
+  },
+  'ai_chat_messages': {
+    'id': 'i',
+    'user_id': 'i',
+    'role': 's',
+    'content': 's',
+    'created_at': 's',
+    'session_id': 'i',
+  },
+  'episode_warnings': {
+    'id': 'i',
+    'user_id': 'i',
+    'type': 's',
+    'pattern_description': 's',
+    'confidence': 'r',
+    'feedback': 's?',
+    'dismissed': 'i',
+    'created_at': 's',
+  },
 };
 
 // Detect duplicate object keys before jsonDecode discards them, and bound nesting.
@@ -241,19 +426,32 @@ class _JsonGuard {
   _JsonGuard(this.text);
   final String text;
   int pos = 0;
-  void check() { _value(0); _space(); if (pos != text.length) _fail('format'); }
-  void _space() { while (pos < text.length && ' \n\r\t'.contains(text[pos])) { pos++; } }
+  void check() {
+    _value(0);
+    _space();
+    if (pos != text.length) _fail('format');
+  }
+
+  void _space() {
+    while (pos < text.length && ' \n\r\t'.contains(text[pos])) {
+      pos++;
+    }
+  }
+
   String _string() {
     final start = pos++;
     while (pos < text.length) {
       final c = text[pos++];
-      if (c == '\\') { if (pos >= text.length) _fail('format'); pos++; }
-      else if (c == '"') {
+      if (c == '\\') {
+        if (pos >= text.length) _fail('format');
+        pos++;
+      } else if (c == '"') {
         final value = jsonDecode(text.substring(start, pos)) as String;
         for (var i = 0; i < value.length; i++) {
           final unit = value.codeUnitAt(i);
           if (unit >= 0xd800 && unit <= 0xdbff) {
-            if (++i >= value.length || value.codeUnitAt(i) < 0xdc00 ||
+            if (++i >= value.length ||
+                value.codeUnitAt(i) < 0xdc00 ||
                 value.codeUnitAt(i) > 0xdfff) {
               _fail('unicode');
             }
@@ -266,19 +464,26 @@ class _JsonGuard {
     }
     _fail('format');
   }
+
   void _value(int depth) {
     if (depth > 32) _fail('depth');
     _space();
     if (pos >= text.length) _fail('format');
     final c = text[pos];
-    if (c == '"') { _string(); return; }
+    if (c == '"') {
+      _string();
+      return;
+    }
     if (c == '{' || c == '[') {
       pos++;
       final object = c == '{';
       final end = object ? '}' : ']';
       final keys = <String>{};
       _space();
-      if (pos < text.length && text[pos] == end) { pos++; return; }
+      if (pos < text.length && text[pos] == end) {
+        pos++;
+        return;
+      }
       while (true) {
         if (object) {
           _space();
@@ -296,7 +501,9 @@ class _JsonGuard {
       }
     }
     final start = pos;
-    while (pos < text.length && !' \n\r\t,]}'.contains(text[pos])) { pos++; }
+    while (pos < text.length && !' \n\r\t,]}'.contains(text[pos])) {
+      pos++;
+    }
     if (start == pos) _fail('format');
     final token = text.substring(start, pos);
     if (RegExp(r'^-?(?:0|[1-9]\d*)$').hasMatch(token)) {
