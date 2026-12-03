@@ -76,6 +76,7 @@ class _ActivityEditorPageState extends State<_ActivityEditorPage> {
   var _newGroupMode = false;
   String? _newGroupName;
   int? _groupId;
+  int? _createdGroupId;
   var _builtinKey = activityBuiltinIconKeys.first;
   var _emojiValue = '';
 
@@ -279,6 +280,7 @@ class _ActivityEditorPageState extends State<_ActivityEditorPage> {
               return;
             }
             setState(() {
+              _createdGroupId = null;
               _groupId = int.tryParse(value.substring(1));
               _newGroupMode = false;
               _groupError = '';
@@ -334,6 +336,7 @@ class _ActivityEditorPageState extends State<_ActivityEditorPage> {
     setState(() {
       if (name != null) {
         _newGroupName = name;
+        _createdGroupId = null;
       } else if (_newGroupName == null) {
         _newGroupMode = false;
       }
@@ -610,22 +613,25 @@ class _ActivityEditorPageState extends State<_ActivityEditorPage> {
       return;
     }
     final newMode = _newGroupMode || snapshot.groups.isEmpty;
-    var groupId = _effectiveGroupId(snapshot.groups);
-    if (newMode) {
+    final createdGroupId = _createdGroupId;
+    var groupId = createdGroupId ?? _effectiveGroupId(snapshot.groups);
+    if (newMode && createdGroupId == null) {
       final groupName = (_newGroupName ?? '').trim();
       if (!isValidActivityName(groupName)) {
         setState(() => _groupError = l.activityEditorGroupNameRequired);
         return;
       }
-    } else if (groupId == null ||
-        !snapshot.groups.any((group) => group.id == groupId)) {
+    } else if (createdGroupId == null &&
+        (groupId == null ||
+            !snapshot.groups.any((group) => group.id == groupId))) {
       setState(() => _groupError = l.activityEditorGroupRequired);
       return;
     }
     setState(() => _saving = true);
     try {
-      if (newMode) {
+      if (newMode && createdGroupId == null) {
         groupId = await widget.catalog.createGroup(_newGroupName!.trim());
+        _createdGroupId = groupId;
       }
       final name = _name.text.trim();
       final icon = _emojiValue.isEmpty
