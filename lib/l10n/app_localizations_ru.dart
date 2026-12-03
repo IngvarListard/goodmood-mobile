@@ -262,7 +262,7 @@ class AppLocalizationsRu extends AppLocalizations {
       other: '$count записи',
       many: '$count записей',
       few: '$count записи',
-      one: '1 запись',
+      one: '$count запись',
     );
     return '$_temp0';
   }
@@ -1063,7 +1063,7 @@ class AppLocalizationsRu extends AppLocalizations {
       other: '+$count',
       many: '+$count',
       few: '+$count',
-      one: '+1',
+      one: '+$count',
     );
     return '$_temp0';
   }

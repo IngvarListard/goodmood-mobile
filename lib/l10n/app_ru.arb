@@ -79,7 +79,7 @@
   "noteHint": "Что хочется запомнить?",
   "trash": "Корзина",
   "trashEmpty": "Корзина пуста.",
-  "trashCount": "{count, plural, =1{1 запись} few{{count} записи} many{{count} записей} other{{count} записи}}",
+  "trashCount": "{count, plural, one{{count} запись} few{{count} записи} many{{count} записей} other{{count} записи}}",
   "@trashCount": {
     "placeholders": {
       "count": {"type": "int"}
@@ -334,7 +334,7 @@
   "entryActivitiesEmpty": "Нет активностей.",
   "entryActivitiesArchivedHint": "Активности из архива остаются в записи. Их можно оставить или снять при изменении.",
   "entryEditActivities": "Изменить активности",
-  "entryActivitiesOverflow": "{count, plural, =1{+1} few{+{count}} many{+{count}} other{+{count}}}",
+  "entryActivitiesOverflow": "{count, plural, one{+{count}} few{+{count}} many{+{count}} other{+{count}}}",
   "@entryActivitiesOverflow": {"placeholders": {"count": {"type": "int"}}},
   "scaleCatalogTitle": "Шкалы дневника",
   "scaleCatalogSubtitle": "Состав формы, порядок и оформление.",
