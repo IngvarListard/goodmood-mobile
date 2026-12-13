@@ -1572,12 +1572,18 @@ void main() {
     int selected() =>
         tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
 
-    // «+» — действие поверх вкладки: панель скрыта, вкладка не меняется.
+    // Касание выше панели открывает форму, не меняя выбранную вкладку.
     for (final (label, index) in [('Insights', 1), ('Statistics', 2)]) {
       await tester.tap(slot(label));
       await tester.pumpAndSettle();
       expect(selected(), index);
-      await tester.tap(find.byKey(const ValueKey('root-new-entry')));
+      final add = tester.getRect(find.byKey(const ValueKey('root-new-entry')));
+      final tap = add.topCenter + const Offset(0, 6);
+      expect(
+        tap.dy,
+        lessThan(tester.getTopLeft(find.byType(NavigationBar)).dy),
+      );
+      await tester.tapAt(tap);
       await tester.pumpAndSettle();
       expect(entryField('Mood (0–10)'), findsOneWidget);
       expect(find.byType(NavigationBar), findsNothing);
@@ -1644,9 +1650,6 @@ void main() {
       final barRect = tester.getRect(bar);
       expect(buttonRect.size, const Size(48, 48));
       expect(buttonRect.center.dx, closeTo(barRect.center.dx, 0.1));
-      expect(buttonRect.center.dy, closeTo(barRect.top - 10, 0.1));
-      final bodyRect = tester.getRect(find.byType(IndexedStack).first);
-      expect(buttonRect.top, greaterThanOrEqualTo(bodyRect.bottom));
       final material = tester.widget<Material>(
         find.ancestor(of: plus, matching: find.byType(Material)).first,
       );

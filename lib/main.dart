@@ -1546,67 +1546,70 @@ class _HistoryScreenState extends State<HistoryScreen>
           _SettingsScreen(root: true, store: currentStore),
         ],
       ),
-      bottomNavigationBar: Stack(
-        alignment: Alignment.topCenter,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 34),
-            child: NavigationBar(
-              selectedIndex: selectedTab,
-              onDestinationSelected: (index) {
-                if (_PreferencesScope.maybeOf(context)?.saving == true) return;
-                tabGeneration++;
-                setState(() => selectedTab = index);
-                if (index == 0) _refreshMatch();
-              },
-              destinations: [
-                NavigationDestination(
-                  icon: const Icon(Icons.view_agenda_outlined),
-                  label: l.feedTitle,
-                ),
-                NavigationDestination(
-                  icon: const Icon(Icons.lightbulb_outline),
-                  label: l.insightsTitle,
-                ),
-                NavigationDestination(
-                  icon: const Icon(Icons.bar_chart),
-                  label: l.statsTab,
-                ),
-                NavigationDestination(
-                  icon: const Icon(Icons.settings_outlined),
-                  label: l.settings,
-                ),
-              ],
-            ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: selectedTab,
+        onDestinationSelected: (index) {
+          if (_PreferencesScope.maybeOf(context)?.saving == true) return;
+          tabGeneration++;
+          setState(() => selectedTab = index);
+          if (index == 0) _refreshMatch();
+        },
+        destinations: [
+          NavigationDestination(
+            icon: const Icon(Icons.view_agenda_outlined),
+            label: l.feedTitle,
           ),
-          Material(
-            color: Theme.of(context).brightness == Brightness.light
-                ? const Color(0xff28542e)
-                : Theme.of(context).colorScheme.primary,
-            shape: const CircleBorder(),
-            elevation: 4,
-            child: SizedBox(
-              width: 48,
-              height: 48,
-              child: IconButton(
-                key: const ValueKey('root-new-entry'),
-                tooltip: l.newEntry,
-                color: Theme.of(context).brightness == Brightness.light
-                    ? Colors.white
-                    : Theme.of(context).colorScheme.onPrimary,
-                onPressed:
-                    store != null &&
-                        _PreferencesScope.maybeOf(context)?.saving != true
-                    ? _newEntry
-                    : null,
-                icon: const Icon(Icons.add, size: 30),
-              ),
-            ),
+          NavigationDestination(
+            icon: const Icon(Icons.lightbulb_outline),
+            label: l.insightsTitle,
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.bar_chart),
+            label: l.statsTab,
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.settings_outlined),
+            label: l.settings,
           ),
         ],
       ),
+      floatingActionButtonLocation: const _RootAddLocation(),
+      floatingActionButton: Material(
+        color: Theme.of(context).brightness == Brightness.light
+            ? const Color(0xff28542e)
+            : Theme.of(context).colorScheme.primary,
+        shape: const CircleBorder(),
+        elevation: 4,
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: IconButton(
+            key: const ValueKey('root-new-entry'),
+            tooltip: l.newEntry,
+            color: Theme.of(context).brightness == Brightness.light
+                ? Colors.white
+                : Theme.of(context).colorScheme.onPrimary,
+            onPressed:
+                store != null &&
+                    _PreferencesScope.maybeOf(context)?.saving != true
+                ? _newEntry
+                : null,
+            icon: const Icon(Icons.add, size: 30),
+          ),
+        ),
+      ),
     );
   }
+}
+
+class _RootAddLocation extends FloatingActionButtonLocation {
+  const _RootAddLocation();
+
+  @override
+  Offset getOffset(ScaffoldPrelayoutGeometry geometry) => Offset(
+    (geometry.scaffoldSize.width - geometry.floatingActionButtonSize.width) / 2,
+    geometry.contentBottom - 12,
+  );
 }
 
 String? _eventTime(BuildContext context, Entry entry) {
