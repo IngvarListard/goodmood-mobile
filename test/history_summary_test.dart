@@ -85,17 +85,79 @@ void main() {
     },
   );
 
-  test('accepts only 3, 7 and 30 day windows', () {
-    HistorySummary calculate(int days) => HistorySummary.calculate(
+  test('window includes both dates for preset and custom durations', () {
+    final end = DateTime(2026, 2, 20, 23);
+    for (final (days, start) in [
+      (1, DateTime(2026, 2, 20)),
+      (7, DateTime(2026, 2, 14)),
+      (90, DateTime(2025, 11, 23)),
+      (120, DateTime(2025, 10, 24)),
+      (365, DateTime(2025, 2, 21)),
+    ]) {
+      final window = SummaryWindow(days: days, through: end);
+      expect(window.start, start);
+      expect(window.through, DateTime(2026, 2, 20));
+      expect(window.dateAt(0), start);
+      expect(window.dateAt(days - 1), window.through);
+      expect(window.indexOf(end), days - 1);
+      expect(window.indexOf(start), 0);
+      expect(window.indexOf(DateTime(2026, 2, 21)), -1);
+    }
+  });
+
+  test('calendar indices cross leap day and the spring offset change', () {
+    // Run in America/New_York to exercise the March 10 DST transition.
+    final window = SummaryWindow(days: 14, through: DateTime(2024, 3, 12));
+    expect(window.start, DateTime(2024, 2, 28));
+    expect(window.dateAt(1), DateTime(2024, 2, 29));
+    expect(window.dateAt(11), DateTime(2024, 3, 10));
+    expect(window.dateAt(12), DateTime(2024, 3, 11));
+    expect(window.indexOf(DateTime(2024, 3, 11, 23)), 12);
+  });
+
+  test('only civil dates within the four-digit calendar are supported', () {
+    final earliest = SummaryWindow.earliestDate;
+    expect(earliest, DateTime(1));
+    expect(SummaryWindow.supports(1, earliest), isTrue);
+    for (final (days, end) in [
+      (-1, earliest),
+      (0, earliest),
+      (2, earliest),
+      (1, DateTime(0, 12, 31)),
+      (1, DateTime(10000)),
+    ]) {
+      expect(SummaryWindow.supports(days, end), isFalse);
+      expect(() => SummaryWindow(days: days, through: end), throwsArgumentError);
+    }
+  });
+
+  test('large sparse windows retain empty indexed days and real zeros', () {
+    final end = DateTime(2024, 12, 31);
+    const days = 739251;
+    final summary = HistorySummary.calculate(
       days: days,
-      through: date,
-      entries: const [],
+      through: end,
+      entries: [
+        (date: end, ratings: {'mood': 0}),
+        (date: DateTime(2024, 2, 29), ratings: {'unknown': 8}),
+        (date: DateTime.utc(1, 1, 1, 23), ratings: {'mood': 6}),
+        (date: DateTime(0, 12, 31), ratings: {'mood': 8}),
+        (date: DateTime(2025), ratings: {'mood': 10}),
+      ],
       scales: [mood],
     );
-    expect(calculate(3).days, hasLength(3));
-    expect(calculate(7).days, hasLength(7));
-    expect(calculate(30).days, hasLength(30));
-    expect(() => calculate(14), throwsArgumentError);
+    expect(summary.days.length, days);
+    expect(summary.days.first.date, DateTime(1));
+    expect(summary.days[1].date, DateTime(1, 1, 2));
+    expect(summary.days[1].values, isEmpty);
+    expect(summary.days.last.values['mood'], 0);
+    expect(summary.recordedDays.map((day) => day.date), [DateTime(1), end]);
+    expect(summary.average('mood'), 3);
+    expect(summary.average('unknown'), isNull);
+    expect(() => summary.days[days], throwsRangeError);
+    expect(() => summary.days[-1], throwsRangeError);
+    expect(() => summary.days[1] = summary.days.first, throwsUnsupportedError);
+    expect(() => summary.days[1].values['mood'] = 7, throwsUnsupportedError);
   });
 
   test('each window keeps its own average instead of reusing one number', () {

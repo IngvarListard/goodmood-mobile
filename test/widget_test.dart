@@ -1740,7 +1740,7 @@ void main() {
     expect(find.byType(SummaryScreen), findsOneWidget);
     final summaryList = find.descendant(
       of: find.byType(SummaryScreen),
-      matching: find.byType(ListView),
+      matching: find.byType(CustomScrollView),
     );
     expect(tester.getSize(summaryList).width, 600);
     tester.view.physicalSize = const Size(360, 800);

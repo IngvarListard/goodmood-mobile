@@ -1537,6 +1537,7 @@ class _HistoryScreenState extends State<HistoryScreen>
             SummaryScreen(
               key: ValueKey(('summary', tabGeneration)),
               store: currentStore,
+              now: widget.now,
               periodStore: currentStore is PeriodStore
                   ? currentStore as PeriodStore
                   : null,

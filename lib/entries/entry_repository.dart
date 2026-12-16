@@ -2051,11 +2051,7 @@ class EntryRepository
     required int days,
     required DateTime through,
   }) async {
-    if (days != 3 && days != 7 && days != 30) {
-      throw ArgumentError.value(days, 'days', 'must be 3, 7 or 30');
-    }
-    final end = DateTime(through.year, through.month, through.day);
-    final start = DateTime(end.year, end.month, end.day - days + 1);
+    final window = SummaryWindow(days: days, through: through);
     final snapshot = await _database.transaction((txn) async {
       final scales = await SqliteDiaryScaleCatalog.readDefinitions(txn);
       final rows = await txn.rawQuery(
@@ -2064,7 +2060,7 @@ class EntryRepository
         FROM entries e JOIN entry_ratings r ON r.entry_id = e.id
         WHERE e.deleted_at IS NULL AND e.date >= ? AND e.date <= ?
       ''',
-        [_calendarDate(start), _calendarDate(end)],
+        [_calendarDate(window.start), _calendarDate(window.through)],
       );
       return (scales: scales, rows: rows);
     });
@@ -2073,17 +2069,16 @@ class EntryRepository
       final reading = byEntry.putIfAbsent(
         row['id'] as int,
         () => (
-          date: DateTime.parse(row['date'] as String),
+          date: DateTime.parse('${row['date']}T00:00:00Z'),
           ratings: <String, int>{},
         ),
       );
       reading.ratings[row['scale_id'] as String] = row['value'] as int;
     }
-    return HistorySummary.calculate(
+    return HistorySummary.fromWindow(
+      window: window,
       entries: byEntry.values,
       scales: snapshot.scales,
-      days: days,
-      through: end,
     );
   }
 

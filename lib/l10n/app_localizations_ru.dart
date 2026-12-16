@@ -350,7 +350,54 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String summaryWindow(int count) {
-    return '$count дней';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count дней',
+      many: '$count дней',
+      few: '$count дня',
+      one: '$count день',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get summaryMore => 'Ещё';
+
+  @override
+  String get summaryToday => 'К сегодня';
+
+  @override
+  String get summaryPrevious => 'Предыдущий диапазон';
+
+  @override
+  String get summaryNext => 'Следующий диапазон';
+
+  @override
+  String get summaryEndDate => 'Дата окончания';
+
+  @override
+  String get summaryDuration => 'Длительность';
+
+  @override
+  String get summaryDurationHint => 'Конечная дата не изменится.';
+
+  @override
+  String get summaryCustomDays => 'Своя длительность (дни)';
+
+  @override
+  String get summaryCustomHint => 'Введите целое число от 1.';
+
+  @override
+  String get summaryDurationOutOfRange =>
+      'Начало диапазона раньше первой поддерживаемой даты.';
+
+  @override
+  String get summaryApply => 'Применить';
+
+  @override
+  String summaryRangePreview(String range) {
+    return 'На графике: $range';
   }
 
   @override

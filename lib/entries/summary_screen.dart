@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show Drag;
 import 'package:flutter/foundation.dart' show listEquals;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 
 import '../l10n/app_localizations.dart';
 import '../scales/diary_scale.dart';
@@ -13,6 +15,9 @@ import 'entry_repository.dart';
 import 'history_summary.dart';
 import 'state_period.dart';
 import 'periods_screen.dart';
+
+part 'summary_day_table.dart';
+part 'summary_window_controls.dart';
 
 typedef _Series = ({
   String id,
@@ -205,41 +210,115 @@ class SummaryPreview extends StatelessWidget {
 }
 
 class SummaryScreen extends StatefulWidget {
-  const SummaryScreen({super.key, required this.store, this.periodStore});
+  const SummaryScreen({
+    super.key,
+    required this.store,
+    this.periodStore,
+    this.now,
+  });
   final EntryStore store;
   final PeriodStore? periodStore;
+  final DateTime Function()? now;
 
   @override
   State<SummaryScreen> createState() => _SummaryScreenState();
 }
 
-class _SummaryScreenState extends State<SummaryScreen> {
-  int window = 7;
+class _SummaryScreenState extends State<SummaryScreen>
+    with WidgetsBindingObserver {
+  int _days = 7;
+  DateTime? _pinnedEnd;
+  late DateTime _today;
+  late SummaryWindow _range;
   late Future<(HistorySummary, Set<String>)> summary;
   Set<String>? updatedHidden;
   ({String id, bool visible})? failedChange;
   bool savingVisibility = false;
   Future<List<StatePeriod>>? periods;
 
+  DateTime _readToday() => DateUtils.dateOnly((widget.now ?? DateTime.now)());
+
+  DateTime get _minimumEnd => _shiftDay(SummaryWindow.earliestDate, _days - 1);
+
+  void _select({required int days, required DateTime end}) {
+    setState(() {
+      _days = days;
+      _pinnedEnd = end == _today ? null : end;
+      _load();
+    });
+  }
+
+  void _step(int direction) {
+    final end = _shiftDay(_range.through, direction * _days);
+    _select(
+      days: _days,
+      end: end.isBefore(_minimumEnd)
+          ? _minimumEnd
+          : end.isAfter(_today)
+          ? _today
+          : end,
+    );
+  }
+
+  Future<void> _chooseDuration() async {
+    final range = _range;
+    final days = await showDialog<int>(
+      context: context,
+      builder: (_) => _DurationDialog(range: range),
+    );
+    if (mounted && days != null) _select(days: days, end: range.through);
+  }
+
+  Future<void> _chooseEnd() async {
+    final range = _range;
+    final first = _minimumEnd;
+    final today = _today;
+    final end = await showDialog<DateTime>(
+      context: context,
+      builder: (_) =>
+          _EndDateDialog(range: range, firstDate: first, today: today),
+    );
+    if (mounted && end != null) _select(days: _days, end: end);
+  }
+
   void _loadPeriods() {
-    if (widget.periodStore != null) periods = widget.periodStore!.readPeriods();
+    final next = widget.periodStore?.readPeriods();
+    next?.ignore();
+    periods = next;
   }
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
     _loadPeriods();
   }
 
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _readToday() != _today) {
+      setState(_load);
+    }
+  }
+
   void _load() {
+    _today = _readToday();
+    if (_pinnedEnd case final end? when !end.isBefore(_today)) {
+      _pinnedEnd = null;
+    }
+    _range = SummaryWindow(days: _days, through: _pinnedEnd ?? _today);
     updatedHidden = null;
     final next = (
-      widget.store.readSummary(days: window, through: DateTime.now()),
+      widget.store.readSummary(days: _range.days, through: _range.through),
       widget.store.scaleCatalog.readHiddenSeries(),
     ).wait;
-    // FutureBuilder подключается к Future только при следующей сборке;
-    // до этого момента ошибка чтения не должна уходить в зону.
     next.ignore();
     summary = next;
   }
@@ -253,7 +332,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
     try {
       await widget.store.scaleCatalog.setSeriesVisible(id, visible);
       if (!mounted) return;
-      final next = {...hidden};
+      final next = {...(updatedHidden ?? hidden)};
       if (visible) {
         next.remove(id);
       } else {
@@ -275,201 +354,261 @@ class _SummaryScreenState extends State<SummaryScreen> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
         title: Text(l.summary),
         titleSpacing: 0,
         toolbarHeight: 48,
         iconTheme: IconThemeData(color: colors.primary),
+        actions: [
+          if (_range.through.isBefore(_today))
+            TextButton(
+              key: const ValueKey('summary-today'),
+              onPressed: () => _select(days: _days, end: _today),
+              child: Text(l.summaryToday),
+            ),
+        ],
       ),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          children: [
-            _PeriodBar(
-              window: window,
-              onChanged: (days) => setState(() {
-                window = days;
-                _load();
-              }),
-            ),
-            if (widget.periodStore != null)
-              TextButton.icon(
-                onPressed: () async {
-                  await Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => PeriodsScreen(store: widget.periodStore!),
-                    ),
-                  );
-                  if (mounted) setState(_loadPeriods);
-                },
-                icon: const Icon(Icons.date_range),
-                label: Text(l.periods),
-              ),
-            FutureBuilder<(HistorySummary, Set<String>)>(
-              future: summary,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return _SummaryError(
-                    message: l.summaryError,
-                    retry: () => setState(_load),
-                  );
-                }
-                if (snapshot.connectionState != ConnectionState.done) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                final (data, storedHidden) = snapshot.requireData;
-                final hidden = updatedHidden ?? storedHidden;
-                final availableIds = {
-                  for (final day in data.days) ...day.values.keys,
-                };
-                // «Состояние» идёт первой серией: строка overall в списках
-                // определений занимает position -1.
-                final available = <_Series>[
-                  if (availableIds.contains(summaryScaleId))
-                    _stateSeries(l, colors, data.scales),
-                  for (final scale in data.scales)
-                    if (scale.id != summaryScaleId &&
-                        availableIds.contains(scale.id))
-                      _scaleSeries(l, colors, scale),
-                ];
-                final series = [
-                  for (final item in available)
-                    if (!hidden.contains(item.id)) item,
-                ];
-                final number = NumberFormat('0.##', l.localeName);
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        for (final item in available)
-                          _SeriesChip(
-                            key: ValueKey('summary-series-${item.id}'),
-                            series: item,
-                            selected: !hidden.contains(item.id),
-                            onChanged: savingVisibility
-                                ? null
-                                : (value) => unawaited(
-                                    _setVisible(item.id, value, hidden),
+        child: LayoutBuilder(
+          builder: (context, constraints) =>
+              FutureBuilder<(HistorySummary, Set<String>)>(
+                future: summary,
+                builder: (context, snapshot) => CustomScrollView(
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      sliver: SliverList.list(
+                        children: [
+                          _PeriodBar(
+                            window: _range,
+                            onChanged: (days) =>
+                                _select(days: days, end: _range.through),
+                            onMore: _chooseDuration,
+                          ),
+                          _DateBar(
+                            range: _range,
+                            onDate: _chooseEnd,
+                            onPrevious: _range.through.isAfter(_minimumEnd)
+                                ? () => _step(-1)
+                                : null,
+                            onNext: _range.through.isBefore(_today)
+                                ? () => _step(1)
+                                : null,
+                          ),
+                          if (widget.periodStore != null)
+                            TextButton.icon(
+                              onPressed: () async {
+                                await Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => PeriodsScreen(
+                                      store: widget.periodStore!,
+                                    ),
                                   ),
-                          ),
-                      ],
-                    ),
-                    if (failedChange case final change?)
-                      _SummaryError(
-                        message: l.summaryVisibilityError,
-                        retry: () => unawaited(
-                          _setVisible(change.id, change.visible, hidden),
-                        ),
-                      ),
-                    // Одна общая диаграмма: «Состояние» строится тем же
-                    // рисовальщиком и той же сеткой 0–10, что и обычные
-                    // шкалы; чип скрывает серию только на этом полотне.
-                    if (series.isNotEmpty) _Chart(data: data, series: series),
-                    if (widget.periodStore != null)
-                      FutureBuilder<List<StatePeriod>>(
-                        future: periods,
-                        builder: (context, periodSnapshot) {
-                          if (periodSnapshot.hasError) {
-                            return _SummaryError(
-                              message: l.periodsReadError,
-                              retry: () => setState(_loadPeriods),
-                            );
-                          }
-                          if (!periodSnapshot.hasData) {
-                            return const Center(
-                              child: CircularProgressIndicator(),
-                            );
-                          }
-                          return PeriodBands(
-                            periods: periodSnapshot.data!,
-                            days: data.days.map((day) => day.date).toList(),
-                          );
-                        },
-                      ),
-                    if (series.isEmpty)
-                      Text(available.isEmpty ? l.summaryEmpty : l.summarySelect)
-                    else ...[
-                      const SizedBox(height: 14),
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: colors.primaryContainer,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          child: Text(
-                            _daysHeading(data, l),
-                            style: TextStyle(
-                              color: colors.onPrimaryContainer,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
+                                );
+                                if (mounted) {
+                                  setState(() {
+                                    _loadPeriods();
+                                    if (_readToday() != _today) _load();
+                                  });
+                                }
+                              },
+                              icon: const Icon(Icons.date_range),
+                              label: Text(l.periods),
                             ),
-                          ),
+                          if (snapshot.connectionState != ConnectionState.done)
+                            const Center(child: CircularProgressIndicator())
+                          else if (snapshot.hasError)
+                            _SummaryError(
+                              message: l.summaryError,
+                              retry: () => setState(_load),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (snapshot.connectionState == ConnectionState.done &&
+                        snapshot.hasData)
+                      _results(
+                        context,
+                        snapshot.requireData,
+                        constraints.maxWidth - 32,
+                      ),
+                    const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                  ],
+                ),
+              ),
+        ),
+      ),
+    );
+  }
+
+  Widget _results(
+    BuildContext context,
+    (HistorySummary, Set<String>) result,
+    double width,
+  ) {
+    final l = AppLocalizations.of(context)!;
+    final colors = Theme.of(context).colorScheme;
+    final (data, storedHidden) = result;
+    final hidden = updatedHidden ?? storedHidden;
+    final availableIds = {
+      for (final day in data.recordedDays) ...day.values.keys,
+    };
+    final available = <_Series>[
+      if (availableIds.contains(summaryScaleId))
+        _stateSeries(l, colors, data.scales),
+      for (final scale in data.scales)
+        if (scale.id != summaryScaleId && availableIds.contains(scale.id))
+          _scaleSeries(l, colors, scale),
+    ];
+    final series = [
+      for (final item in available)
+        if (!hidden.contains(item.id)) item,
+    ];
+    final number = NumberFormat('0.##', l.localeName);
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      sliver: SliverMainAxisGroup(
+        slivers: [
+          SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final item in available)
+                      _SeriesChip(
+                        key: ValueKey('summary-series-${item.id}'),
+                        series: item,
+                        selected: !hidden.contains(item.id),
+                        onChanged: savingVisibility
+                            ? null
+                            : (value) => unawaited(
+                                _setVisible(item.id, value, hidden),
+                              ),
+                      ),
+                  ],
+                ),
+                if (failedChange case final change?)
+                  _SummaryError(
+                    message: l.summaryVisibilityError,
+                    retry: () => unawaited(
+                      _setVisible(change.id, change.visible, hidden),
+                    ),
+                  ),
+                if (series.isNotEmpty) _Chart(data: data, series: series),
+                if (widget.periodStore != null)
+                  FutureBuilder<List<StatePeriod>>(
+                    future: periods,
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState != ConnectionState.done) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+                      if (snapshot.hasError) {
+                        return _SummaryError(
+                          message: l.periodsReadError,
+                          retry: () => setState(_loadPeriods),
+                        );
+                      }
+                      return PeriodBands(
+                        periods: snapshot.requireData,
+                        days: _SummaryDates(data.days),
+                      );
+                    },
+                  ),
+                if (series.isEmpty)
+                  Text(available.isEmpty ? l.summaryEmpty : l.summarySelect)
+                else ...[
+                  const SizedBox(height: 14),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colors.primaryContainer,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      child: Text(
+                        _daysHeading(data, l),
+                        style: TextStyle(
+                          color: colors.onPrimaryContainer,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      _DayTable(data: data, series: series),
-                      if (data.days.any(
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                ],
+              ],
+            ),
+          ),
+          if (series.isNotEmpty) ...[
+            _DayTable(data: data, series: series, width: width),
+            SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (data.recordedDays.length != data.days.length ||
+                      data.recordedDays.any(
                         (day) => series.any(
                           (item) => !day.values.containsKey(item.id),
                         ),
                       )) ...[
-                        const SizedBox(height: 6),
+                    const SizedBox(height: 6),
+                    Text(
+                      '— ${l.summaryNoData.toLowerCase()}',
+                      style: TextStyle(
+                        color: colors.onSurfaceVariant,
+                        fontSize: 10,
+                        fontStyle: FontStyle.italic,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  Text(
+                    l.summaryAverage,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 2,
+                    children: [
+                      for (final item in series)
                         Text(
-                          '— ${l.summaryNoData.toLowerCase()}',
+                          '${item.name}: ${number.format(data.average(item.id)!)}',
                           style: TextStyle(
                             color: colors.onSurfaceVariant,
                             fontSize: 10,
-                            fontStyle: FontStyle.italic,
                           ),
                         ),
-                      ],
-                      const SizedBox(height: 10),
-                      Text(
-                        l.summaryAverage,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 2,
-                        children: [
-                          for (final item in series)
-                            Text(
-                              '${item.name}: ${number.format(data.average(item.id)!)}',
-                              style: TextStyle(
-                                color: colors.onSurfaceVariant,
-                                fontSize: 10,
-                              ),
-                            ),
-                        ],
-                      ),
                     ],
-                  ],
-                );
-              },
+                  ),
+                ],
+              ),
             ),
           ],
-        ),
+        ],
       ),
     );
   }
 }
 
 String _daysHeading(HistorySummary data, AppLocalizations l) {
-  final month = DateFormat('LLLL', l.localeName);
-  final first = month.format(data.days.first.date);
-  final last = month.format(data.days.last.date);
+  final firstDate = data.days.first.date;
+  final lastDate = data.days.last.date;
+  final month = firstDate.year == lastDate.year
+      ? DateFormat('LLLL', l.localeName)
+      : DateFormat.yMMMM(l.localeName);
+  final first = month.format(firstDate);
+  final last = month.format(lastDate);
   return '${l.summaryDays} · ${first == last ? last : '$first – $last'}';
 }
 
@@ -491,96 +630,26 @@ class _SummaryError extends StatelessWidget {
   );
 }
 
-class _PeriodBar extends StatelessWidget {
-  const _PeriodBar({required this.window, required this.onChanged});
+// PeriodBands addresses only the ends and length. Keep its axis indexed without
+// materializing dates for days with no entries.
+class _SummaryDates extends ListBase<DateTime> {
+  _SummaryDates(this._days);
 
-  final int window;
-  final ValueChanged<int> onChanged;
+  final List<SummaryDay> _days;
 
   @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final green = theme.brightness == Brightness.light
-        ? const Color(0xff285631)
-        : colors.primary;
-    const radius = BorderRadius.all(Radius.circular(7));
-    final height = math.max(
-      25.0,
-      MediaQuery.textScalerOf(context).scale(12) * 1.2 + 6,
-    );
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          SizedBox(
-            width: double.infinity,
-            height: height,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: radius,
-                color: Color.lerp(colors.surface, colors.outlineVariant, .24),
-                border: Border.all(color: colors.outlineVariant),
-              ),
-            ),
-          ),
-          Row(
-            children: [
-              for (final days in [3, 7, 30])
-                Expanded(
-                  child: Semantics(
-                    selected: days == window,
-                    child: TextButton(
-                      onPressed: () => onChanged(days),
-                      style: TextButton.styleFrom(
-                        tapTargetSize: MaterialTapTargetSize.padded,
-                        visualDensity: VisualDensity.standard,
-                        minimumSize: Size(48, height),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 2,
-                          vertical: 3,
-                        ),
-                        backgroundColor: days == window
-                            ? green
-                            : Colors.transparent,
-                        foregroundColor: days == window
-                            ? colors.onPrimary
-                            : colors.onSurfaceVariant,
-                        shape: const RoundedRectangleBorder(
-                          borderRadius: radius,
-                        ),
-                        textStyle: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          height: 1.2,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          if (days == window) ...[
-                            const Icon(Icons.check, size: 13),
-                            const SizedBox(width: 5),
-                          ],
-                          Flexible(
-                            child: Text(
-                              l.summaryWindow(days),
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
+  int get length => _days.length;
+
+  @override
+  set length(int value) =>
+      throw UnsupportedError('Summary dates are read-only');
+
+  @override
+  void operator []=(int index, DateTime value) =>
+      throw UnsupportedError('Summary dates are read-only');
+
+  @override
+  DateTime operator [](int index) => _days[index].date;
 }
 
 class _SeriesChip extends StatelessWidget {
@@ -642,6 +711,9 @@ class _SeriesChip extends StatelessWidget {
 double _plotX(double width, double inset, int i, int length) =>
     length == 1 ? width / 2 : inset + i * (width - 2 * inset) / (length - 1);
 
+int _tickCount(int days, double width, double labelWidth) =>
+    math.min(days > 7 ? 5 : days, math.max(2, (width / labelWidth).floor()));
+
 class _Chart extends StatelessWidget {
   const _Chart({required this.data, required this.series});
   final HistorySummary data;
@@ -656,6 +728,7 @@ class _Chart extends StatelessWidget {
     final labelWidth = textScaler.scale(10) * 1.6;
     final gutter = labelWidth + 3;
     final inset = math.max(13.0, labelWidth / 2);
+    final tickWidth = days.length > 7 ? textScaler.scale(10) * 5 : labelWidth;
     final dateFormat = DateFormat.MMMd(
       AppLocalizations.of(context)!.localeName,
     );
@@ -698,6 +771,7 @@ class _Chart extends StatelessWidget {
                         surface: colors.surface,
                         grid: colors.outlineVariant,
                         inset: inset,
+                        tickWidth: tickWidth,
                       ),
                     ),
                   ),
@@ -713,19 +787,22 @@ class _Chart extends StatelessWidget {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final width = constraints.maxWidth;
-                final spread = math.max(0.0, width - 2 * inset);
-                final count = math.min(
-                  days.length > 7 ? 5 : days.length,
-                  math.max(2, (spread / labelWidth).floor() + 1),
-                );
+                final count = _tickCount(days.length, width, tickWidth);
+                final labelWidth = math.min(tickWidth, width);
                 Widget label(int i) {
                   final day = days[i].date;
+                  final shortDate = dateFormat.format(day);
                   return Positioned(
-                    left: _plotX(width, inset, i, days.length) - labelWidth / 2,
+                    left:
+                        (_plotX(width, inset, i, days.length) - labelWidth / 2)
+                            .clamp(0.0, width - labelWidth)
+                            .toDouble(),
                     width: labelWidth,
                     child: Text(
-                      '${day.day}',
-                      semanticsLabel: dateFormat.format(day),
+                      days.length > 7 ? shortDate : '${day.day}',
+                      semanticsLabel: shortDate,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
                       style: style,
                     ),
@@ -754,11 +831,13 @@ class _ChartPainter extends CustomPainter {
     required this.surface,
     required this.inset,
     this.grid,
+    this.tickWidth = 1,
   });
   final HistorySummary data;
   final List<_Series> series;
   final Color surface;
   final double inset;
+  final double tickWidth;
   final Color? grid;
 
   @override
@@ -772,7 +851,9 @@ class _ChartPainter extends CustomPainter {
         canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
       }
       canvas.drawLine(Offset.zero, Offset(0, size.height), paint);
-      for (var i = 0; i < data.days.length; i++) {
+      final ticks = _tickCount(data.days.length, size.width, tickWidth);
+      for (var tick = 0; tick < ticks; tick++) {
+        final i = tick * (data.days.length - 1) ~/ math.max(1, ticks - 1);
         final x = _plotX(size.width, inset, i, data.days.length);
         canvas.drawLine(
           Offset(x, size.height),
@@ -786,27 +867,31 @@ class _ChartPainter extends CustomPainter {
       ..strokeWidth = grid == null ? 1.6 : 1.45
       ..style = PaintingStyle.stroke;
     final radius = grid == null ? 2.35 : 2.6;
+    if (data.days.isEmpty) return;
+    final window = SummaryWindow(
+      days: data.days.length,
+      through: data.days.last.date,
+    );
     for (final item in series) {
       paint.color = item.ink;
       Offset? previous;
-      for (var i = 0; i < data.days.length; i++) {
-        final value = data.days[i].values[item.id];
-        if (value == null) {
-          if (previous case final markerPoint?) {
-            _drawMarker(canvas, markerPoint, item.marker, paint, radius, fill);
-          }
-          previous = null;
-          continue;
-        }
+      var previousIndex = -2;
+      for (final day in data.recordedDays) {
+        final value = day.values[item.id];
+        if (value == null) continue;
+        final i = window.indexOf(day.date);
         final point = Offset(
-          _plotX(size.width, inset, i, data.days.length),
+          _plotX(size.width, inset, i, window.days),
           size.height * (1 - value / 10),
         );
         if (previous case final markerPoint?) {
-          canvas.drawLine(markerPoint, point, paint);
+          if (i == previousIndex + 1) {
+            canvas.drawLine(markerPoint, point, paint);
+          }
           _drawMarker(canvas, markerPoint, item.marker, paint, radius, fill);
         }
         previous = point;
+        previousIndex = i;
       }
       if (previous case final markerPoint?) {
         _drawMarker(canvas, markerPoint, item.marker, paint, radius, fill);
@@ -818,6 +903,7 @@ class _ChartPainter extends CustomPainter {
   bool shouldRepaint(covariant _ChartPainter oldDelegate) =>
       oldDelegate.data != data ||
       oldDelegate.inset != inset ||
+      oldDelegate.tickWidth != tickWidth ||
       oldDelegate.grid != grid ||
       oldDelegate.surface != surface ||
       !listEquals(oldDelegate.series, series);
@@ -850,155 +936,5 @@ void _drawMarker(
       path.close();
       if (fill != null) canvas.drawPath(path, fill);
       canvas.drawPath(path, paint);
-  }
-}
-
-class _DayTable extends StatelessWidget {
-  const _DayTable({required this.data, required this.series});
-  final HistorySummary data;
-  final List<_Series> series;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context)!;
-    final locale = Localizations.localeOf(context);
-    final russian = locale.languageCode == 'ru';
-    final days = data.days.reversed.toList();
-    final dateFormat = DateFormat.MMMd(l.localeName);
-    final fullDates = [for (final day in days) dateFormat.format(day.date)];
-    final compactDates =
-        days.length <= 7 || days.first.date.month == days.last.date.month;
-    final headings = [
-      russian ? 'День' : l.date,
-      for (final item in series) item.name,
-    ];
-    final names = [l.date, for (final item in series) item.name];
-    final number = NumberFormat('0.##', l.localeName);
-    final columns = [
-      compactDates ? [for (final day in days) '${day.date.day}'] : fullDates,
-      for (final item in series)
-        [
-          for (final day in days)
-            if (day.values[item.id] case final value?)
-              number.format(value)
-            else
-              '—',
-        ],
-    ];
-    final colors = Theme.of(context).colorScheme;
-    final stripe = Color.lerp(colors.surface, colors.outlineVariant, .24)!;
-    final headerColor = Color.lerp(colors.surface, colors.outlineVariant, .34)!;
-    final digits = TextStyle(
-      color: colors.onSurface,
-      fontSize: 10.5,
-      height: 1.2,
-    );
-    final bold = digits.copyWith(fontWeight: FontWeight.w700);
-    final scaler = MediaQuery.textScalerOf(context);
-    final rowHeight = math.max(18.0, scaler.scale(10.5) * 1.2 + 3);
-    const cellPadding = EdgeInsets.symmetric(horizontal: 3.5);
-    const datePadding = EdgeInsetsDirectional.fromSTEB(8, 0, 2, 0);
-    final painter = TextPainter(
-      textDirection: Directionality.of(context),
-      textScaler: scaler,
-      locale: locale,
-      maxLines: 1,
-    );
-    double measure(String text, TextStyle style, double padding) {
-      painter.text = TextSpan(text: text, style: style);
-      painter.layout();
-      return painter.width.ceilToDouble() + padding;
-    }
-
-    final widths = [
-      for (var i = 0; i < headings.length; i++)
-        if (i == 0)
-          columns[i].fold<double>(
-            math.max(43.0, measure(headings[i], bold, datePadding.horizontal)),
-            (width, value) =>
-                math.max(width, measure(value, bold, datePadding.horizontal)),
-          )
-        else
-          columns[i].fold<double>(
-            math.max(44.0, measure(headings[i], bold, cellPadding.horizontal)),
-            (width, value) =>
-                math.max(width, measure(value, digits, cellPadding.horizontal)),
-          ),
-    ];
-    painter.dispose();
-
-    Widget cell(String value, String label, int column, int row) => Container(
-      height: rowHeight,
-      color: row == -1
-          ? headerColor
-          : row.isOdd
-          ? stripe
-          : colors.surface,
-      alignment: column == 0
-          ? AlignmentDirectional.centerStart
-          : Alignment.center,
-      padding: column == 0 ? datePadding : cellPadding,
-      child: Text(
-        value,
-        semanticsLabel: label,
-        style: row == -1 || column == 0 ? bold : digits,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-    );
-    Widget column(int i, double width) => SizedBox(
-      width: width,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(header: true, child: cell(headings[i], names[i], i, -1)),
-          for (var row = 0; row < days.length; row++)
-            cell(
-              columns[i][row],
-              i == 0
-                  ? fullDates[row]
-                  : '${fullDates[row]}, ${names[i]}: ${days[row].values.containsKey(series[i - 1].id) ? columns[i][row] : l.summaryNoData}',
-              i,
-              row,
-            ),
-        ],
-      ),
-    );
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(6),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final available = constraints.maxWidth;
-          final total = widths.fold(0.0, (sum, width) => sum + width);
-          if (total <= available) {
-            final extra = (available - total) / series.length;
-            return Row(
-              children: [
-                column(0, widths[0]),
-                for (var i = 1; i < widths.length; i++)
-                  column(i, widths[i] + extra),
-              ],
-            );
-          }
-          return Row(
-            children: [
-              column(0, math.min(widths[0], available / 2)),
-              Expanded(
-                child: SingleChildScrollView(
-                  key: const ValueKey('summary-metrics-scroll'),
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (var i = 1; i < widths.length; i++)
-                        column(i, widths[i]),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
   }
 }

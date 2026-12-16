@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import '../scales/diary_scale.dart';
 
 class _Mean {
@@ -18,6 +20,67 @@ int? _contribution(DiaryScale scale, int value) => switch (scale.contribution) {
   ScaleContribution.none => null,
 };
 
+/// An inclusive window of civil dates. UTC is used only for day arithmetic,
+/// not to convert the input instant or determine which day it belongs to.
+class SummaryWindow {
+  factory SummaryWindow({required int days, required DateTime through}) {
+    if (through.year < 1 || through.year > 9999) {
+      throw ArgumentError.value(through, 'through', 'must be in years 1–9999');
+    }
+    final end = _civilUtc(through);
+    if (!_fits(days, end)) {
+      throw ArgumentError.value(days, 'days', 'must fit the supported calendar');
+    }
+    final start = end.subtract(Duration(days: days - 1));
+    return SummaryWindow._(
+      days,
+      start,
+      _calendarDate(start),
+      _calendarDate(end),
+    );
+  }
+
+  const SummaryWindow._(this.days, this._startUtc, this.start, this.through);
+
+  static final _earliestUtc = DateTime.utc(1);
+  static final DateTime earliestDate = _calendarDate(_earliestUtc);
+
+  static bool supports(int days, DateTime through) =>
+      through.year >= 1 &&
+      through.year <= 9999 &&
+      _fits(days, _civilUtc(through));
+
+  static bool _fits(int days, DateTime end) =>
+      days > 0 && days <= end.difference(_earliestUtc).inDays + 1;
+
+  static DateTime _civilUtc(DateTime date) =>
+      DateTime.utc(date.year, date.month, date.day);
+
+  static DateTime _calendarDate(DateTime date) {
+    final local = DateTime(date.year, date.month, date.day);
+    // Some historical offset changes skipped an entire date in local time.
+    return local.day == date.day ? local : date;
+  }
+
+  final int days;
+  final DateTime _startUtc;
+  final DateTime start;
+  final DateTime through;
+
+  DateTime dateAt(int index) {
+    RangeError.checkValidIndex(index, this, 'index', days);
+    if (index == 0) return start;
+    if (index == days - 1) return through;
+    return _calendarDate(_startUtc.add(Duration(days: index)));
+  }
+
+  /// Returns the index of the civil date, or -1 if outside the window.
+  int indexOf(DateTime date) {
+    final index = _civilUtc(date).difference(_startUtc).inDays;
+    return index >= 0 && index < days ? index : -1;
+  }
+}
+
 class SummaryDay {
   const SummaryDay(this.date, this.values);
 
@@ -25,8 +88,35 @@ class SummaryDay {
   final Map<String, double> values;
 }
 
+class _SummaryDays extends ListBase<SummaryDay> {
+  _SummaryDays(this.window, this.recorded);
+
+  final SummaryWindow window;
+  final Map<int, SummaryDay> recorded;
+
+  @override
+  int get length => window.days;
+
+  @override
+  set length(int value) => throw UnsupportedError('Summary days are read-only');
+
+  @override
+  SummaryDay operator [](int index) =>
+      recorded[index] ?? SummaryDay(window.dateAt(index), const {});
+
+  @override
+  void operator []=(int index, SummaryDay value) =>
+      throw UnsupportedError('Summary days are read-only');
+}
+
 class HistorySummary {
-  const HistorySummary(this.days, {this.scales = const []});
+  HistorySummary._(
+    SummaryWindow window,
+    Map<int, SummaryDay> recorded,
+    this.scales,
+  )
+    : days = _SummaryDays(window, recorded),
+      recordedDays = recorded.values;
 
   /// Scores present participating ratings using the current formula, including
   /// historical ratings of disabled scales. Null means there are no inputs.
@@ -47,30 +137,35 @@ class HistorySummary {
     return count == 0 ? null : total / count;
   }
 
-  /// The repository supplies only non-deleted entries. Dates are local
-  /// calendar dates, so constructing each day also handles DST boundaries.
   static HistorySummary calculate({
     required int days,
     required DateTime through,
     required Iterable<({DateTime date, Map<String, int> ratings})> entries,
     required List<DiaryScale> scales,
+  }) => HistorySummary.fromWindow(
+    window: SummaryWindow(days: days, through: through),
+    entries: entries,
+    scales: scales,
+  );
+
+  /// The repository supplies only non-deleted entries.
+  factory HistorySummary.fromWindow({
+    required SummaryWindow window,
+    required Iterable<({DateTime date, Map<String, int> ratings})> entries,
+    required List<DiaryScale> scales,
   }) {
-    if (days != 3 && days != 7 && days != 30) {
-      throw ArgumentError.value(days, 'days', 'must be 3, 7 or 30');
-    }
-    final byDate = <DateTime, Map<String, _Mean>>{
-      for (var i = days - 1; i >= 0; i--)
-        DateTime(through.year, through.month, through.day - i): {},
-    };
+    final byIndex = <int, Map<String, _Mean>>{};
     final byId = {for (final scale in scales) scale.id: scale};
     for (final entry in entries) {
-      final daily = byDate[entry.date];
-      if (daily == null) continue;
+      final index = window.indexOf(entry.date);
+      if (index == -1) continue;
+      Map<String, _Mean>? daily;
       var scoreTotal = 0;
       var scoreCount = 0;
       for (final MapEntry(key: id, value: raw) in entry.ratings.entries) {
         final scale = byId[id];
         if (scale == null) continue;
+        daily ??= byIndex.putIfAbsent(index, () => {});
         (daily[id] ??= _Mean()).add(raw);
         final value = _contribution(scale, raw);
         if (value == null) continue;
@@ -78,24 +173,33 @@ class HistorySummary {
         scoreCount++;
       }
       if (scoreCount != 0) {
-        (daily[summaryScaleId] ??= _Mean()).add(scoreTotal / scoreCount);
+        (daily![summaryScaleId] ??= _Mean()).add(scoreTotal / scoreCount);
       }
     }
-    return HistorySummary([
-      for (final MapEntry(key: date, value: means) in byDate.entries)
-        SummaryDay(date, {
-          for (final item in means.entries) item.key: item.value.value,
-        }),
-    ], scales: List.unmodifiable(scales));
+    final indices = byIndex.keys.toList()..sort();
+    return HistorySummary._(window, {
+      for (final index in indices)
+        index: SummaryDay(
+          window.dateAt(index),
+          Map.unmodifiable({
+            for (final item in byIndex[index]!.entries)
+              item.key: item.value.value,
+          }),
+        ),
+    }, List.unmodifiable(scales));
   }
 
   final List<SummaryDay> days;
+
+  /// Days with values, in ascending civil-date order.
+  final Iterable<SummaryDay> recordedDays;
+
   final List<DiaryScale> scales;
 
   double? average(String scaleId) {
     var total = 0.0;
     var count = 0;
-    for (final day in days) {
+    for (final day in recordedDays) {
       final value = day.values[scaleId];
       if (value != null) {
         total += value;

@@ -1208,7 +1208,7 @@ void main() {
     expect(dstWindow.days.map((day) => day.date), [
       for (var day = 6; day <= 12; day++) DateTime(2024, 3, day),
     ]);
-    await expectLater(summary(4), throwsArgumentError);
+    await expectLater(summary(0), throwsArgumentError);
 
     final saved = (await repository.readById(changed))!;
     await repository.update(

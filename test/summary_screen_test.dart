@@ -2,6 +2,7 @@ import 'dart:async';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:goodmood_mobile/entries/entry_repository.dart';
 import 'package:goodmood_mobile/entries/entry.dart';
@@ -84,6 +85,8 @@ class _Store implements EntryStore {
 
   final List<DiaryScale> _scales;
   bool failRead = false;
+  DateTime? emptyBefore;
+  final pending = <int, Completer<HistorySummary>>{};
 
   @override
   final _Catalog scaleCatalog = _Catalog();
@@ -94,24 +97,27 @@ class _Store implements EntryStore {
     required DateTime through,
   }) async {
     if (failRead) throw StateError('synthetic read failure');
+    if (pending[days] case final read?) return read.future;
     return HistorySummary.calculate(
       days: days,
       through: through,
       scales: _scales,
-      entries: [
-        (
-          date: DateTime(through.year, through.month, through.day),
-          ratings: {
-            for (final scale in _scales)
-              if (scale.id == 'current' || scale.id.startsWith('wide'))
-                scale.id: 0,
-          },
-        ),
-        (
-          date: DateTime(through.year, through.month, through.day - 10),
-          ratings: const {'historical': 9},
-        ),
-      ],
+      entries: through.isBefore(emptyBefore ?? through)
+          ? const []
+          : [
+              (
+                date: DateTime(through.year, through.month, through.day),
+                ratings: {
+                  for (final scale in _scales)
+                    if (scale.id == 'current' || scale.id.startsWith('wide'))
+                      scale.id: 0,
+                },
+              ),
+              (
+                date: DateTime(through.year, through.month, through.day - 10),
+                ratings: const {'historical': 9},
+              ),
+            ],
     );
   }
 
@@ -144,10 +150,22 @@ Widget _captureL10n(Widget home) => Builder(
   },
 );
 
-Widget _app(Widget home) => MaterialApp(
+Widget _app(
+  Widget home, {
+  Locale locale = const Locale('en'),
+  ThemeData? theme,
+  TextScaler? scaler,
+}) => MaterialApp(
   localizationsDelegates: AppLocalizations.localizationsDelegates,
   supportedLocales: AppLocalizations.supportedLocales,
-  locale: const Locale('en'),
+  locale: locale,
+  theme: theme,
+  builder: scaler == null
+      ? null
+      : (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: scaler),
+          child: child!,
+        ),
   home: _captureL10n(home),
 );
 
@@ -158,12 +176,283 @@ Finder _chip(String id) => find.descendant(
   matching: find.byType(FilterChip),
 );
 
+final _today = DateTime(2026, 12, 16);
+DateTime _clock() => _today;
+
+Finder _control(String name) => find.byKey(ValueKey('summary-$name'));
+
+String _visibleRange(WidgetTester tester) => tester
+    .widget<Text>(
+      find.descendant(of: _control('date'), matching: find.byType(Text)),
+    )
+    .data!;
+
+Future<void> _tap(WidgetTester tester, Finder finder) async {
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+ScrollPosition _summaryPosition(WidgetTester tester) =>
+    tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+
+Future<void> _showAverages(WidgetTester tester) async {
+  await tester.scrollUntilVisible(
+    find.text(_l10n!.summaryAverage),
+    400,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.pump();
+}
+
+Future<void> _showControls(WidgetTester tester) async {
+  _summaryPosition(tester).jumpTo(0);
+  await tester.pump();
+}
+
+Finder _tableCell(String label) => find.byWidgetPredicate(
+  (widget) => widget is Text && widget.semanticsLabel == label,
+);
+
 void main() {
+  testWidgets(
+    'defaults to seven days; presets and a custom duration apply explicitly',
+    (tester) async {
+      await tester.pumpWidget(
+        _app(SummaryScreen(store: _Store(), now: _clock)),
+      );
+      await tester.pumpAndSettle();
+      expect(_visibleRange(tester), 'December 10–16, 2026');
+      expect(_control('today'), findsNothing);
+      expect(tester.widget<IconButton>(_control('next')).onPressed, isNull);
+      await _tap(tester, find.text(_l10n!.summaryWindow(3)));
+      expect(_visibleRange(tester), 'December 14–16, 2026');
+
+      await _tap(tester, _control('more'));
+      await _tap(tester, _control('preset-90'));
+      expect(
+        find.text(_l10n!.summaryRangePreview('Sep 18 – Dec 16, 2026')),
+        findsOneWidget,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(_visibleRange(tester), 'December 14–16, 2026');
+
+      await _tap(tester, _control('more'));
+      await _tap(tester, _control('preset-365'));
+      await _tap(tester, _control('apply'));
+      expect(_visibleRange(tester), 'Dec 17, 2025 – Dec 16, 2026');
+      expect(find.byKey(const ValueKey('summary-chart')), findsOneWidget);
+      await _showAverages(tester);
+      expect(find.text('Historical scale: 9'), findsOneWidget);
+      await _showControls(tester);
+      expect(_tableCell('Dec 16, 2026, Current scale: 0'), findsOneWidget);
+      expect(
+        _tableCell('Dec 15, 2026, Current scale: ${_l10n!.summaryNoData}'),
+        findsOneWidget,
+      );
+      final position = _summaryPosition(tester);
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(_tableCell('Dec 17, 2025'), findsOneWidget);
+      expect(
+        tester.widget<Text>(_tableCell('Dec 17, 2025')).data,
+        '12/17/2025',
+      );
+      await _showControls(tester);
+
+      await _tap(tester, _control('more'));
+      for (final invalid in ['', '0', '1.5', '4000000']) {
+        await tester.enterText(_control('custom-days'), invalid);
+        await _tap(tester, _control('apply'));
+        expect(
+          tester
+              .widget<TextField>(_control('custom-days'))
+              .decoration!
+              .errorText,
+          isNotNull,
+        );
+        expect(_control('range-preview'), findsNothing);
+      }
+      await tester.enterText(_control('custom-days'), '1');
+      await _tap(tester, _control('apply'));
+      expect(_visibleRange(tester), 'Dec 16, 2026');
+      expect(_chip('historical'), findsNothing);
+      expect(find.text('Current scale: 0'), findsOneWidget);
+      expect(find.text('—'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'end-date preview is confirmed separately and arrows keep the length',
+    (tester) async {
+      await tester.pumpWidget(
+        _app(SummaryScreen(store: _Store(), now: _clock)),
+      );
+      await tester.pumpAndSettle();
+      await _tap(tester, _control('date'));
+      expect(find.byType(CalendarDatePicker), findsOneWidget);
+      await _tap(
+        tester,
+        find.descendant(
+          of: find.byType(CalendarDatePicker),
+          matching: find.text('12'),
+        ),
+      );
+      expect(
+        find.text(_l10n!.summaryRangePreview('December 6–12, 2026')),
+        findsOneWidget,
+      );
+      await _tap(tester, find.text(_l10n!.cancel));
+      expect(_visibleRange(tester), 'December 10–16, 2026');
+
+      await _tap(tester, _control('date'));
+      await _tap(tester, _control('date-input-mode'));
+      final dateInput = _control('end-date-input');
+      await tester.enterText(dateInput, '12/17/2026');
+      await _tap(tester, _control('apply'));
+      expect(
+        tester.widget<TextField>(dateInput).decoration!.errorText,
+        isNotNull,
+      );
+      await tester.enterText(dateInput, '02/20/2026');
+      await _tap(tester, _control('apply'));
+      expect(_visibleRange(tester), 'February 14–20, 2026');
+
+      await _tap(tester, _control('more'));
+      await tester.enterText(_control('custom-days'), '120');
+      await _tap(tester, _control('apply'));
+      expect(_visibleRange(tester), 'Oct 24, 2025 – Feb 20, 2026');
+      await _tap(tester, _control('prev'));
+      expect(_visibleRange(tester), 'Jun 26 – Oct 23, 2025');
+      await _tap(tester, _control('next'));
+      expect(_visibleRange(tester), 'Oct 24, 2025 – Feb 20, 2026');
+      await _tap(tester, _control('today'));
+      expect(_visibleRange(tester), 'Aug 19 – Dec 16, 2026');
+      expect(_control('today'), findsNothing);
+      await _tap(tester, _control('prev'));
+      await _tap(tester, _control('next'));
+      expect(tester.widget<IconButton>(_control('next')).onPressed, isNull);
+    },
+  );
+
+  testWidgets(
+    'historical empty window stays selected across failure and retry',
+    (tester) async {
+      final store = _Store()..emptyBefore = _today;
+      await tester.pumpWidget(_app(SummaryScreen(store: store, now: _clock)));
+      await tester.pumpAndSettle();
+      store.failRead = true;
+      await _tap(tester, _control('prev'));
+      final previous = _visibleRange(tester);
+      expect(find.text(_l10n!.summaryError), findsOneWidget);
+      expect(_control('chart'), findsNothing);
+      store.failRead = false;
+      await _tap(tester, find.text(_l10n!.retry));
+      expect(_visibleRange(tester), previous);
+      expect(find.text(_l10n!.summaryEmpty), findsOneWidget);
+      expect(find.text('Current scale: 0'), findsNothing);
+      await _tap(tester, _control('today'));
+      expect(find.text('Current scale: 0'), findsOneWidget);
+    },
+  );
+
+  testWidgets('late reads cannot replace the current window', (tester) async {
+    final stale = Completer<HistorySummary>();
+    final store = _Store()..pending[30] = stale;
+    await tester.pumpWidget(_app(SummaryScreen(store: store, now: _clock)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(_l10n!.summaryWindow(30)));
+    await tester.pump();
+    expect(_control('chart'), findsNothing);
+    expect(find.text('Current scale: 0'), findsNothing);
+    await _tap(tester, find.text(_l10n!.summaryWindow(3)));
+    stale.completeError(StateError('stale synthetic error'));
+    await tester.pumpAndSettle();
+    expect(_visibleRange(tester), 'December 14–16, 2026');
+    expect(find.text('Current scale: 0'), findsOneWidget);
+    expect(find.text(_l10n!.summaryError), findsNothing);
+  });
+
+  testWidgets('large Russian text in dark mode keeps window dialogs usable', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      _app(
+        SummaryScreen(store: _Store(), now: _clock),
+        locale: const Locale('ru'),
+        theme: ThemeData.dark(),
+        scaler: const TextScaler.linear(2.2),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(_visibleRange(tester), '10–16 декабря 2026\u202fг.');
+    expect(
+      _tableCell('10 дек. 2026\u202fг. – 16 дек. 2026\u202fг.'),
+      findsOneWidget,
+    );
+    await _tap(tester, _control('prev'));
+    final previous = _visibleRange(tester);
+    expect(_control('today'), findsOneWidget);
+    await _tap(tester, _control('more'));
+    expect(_control('range-preview'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await _tap(tester, _control('date'));
+    expect(_control('range-preview'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(_visibleRange(tester), previous);
+    await _tap(tester, _control('today'));
+    expect(_control('today'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a cross-year date fits in the pinned column at 360dp', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      _app(
+        SummaryScreen(store: _Store(), now: _clock),
+        locale: const Locale('ru'),
+        theme: ThemeData(
+          textTheme: const TextTheme(bodyMedium: TextStyle(letterSpacing: 1.8)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _tap(tester, _control('more'));
+    await _tap(tester, _control('preset-365'));
+    await _tap(tester, _control('apply'));
+
+    final date = _tableCell('16 дек. 2026\u202fг.');
+    await tester.scrollUntilVisible(
+      date,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(date).data, '16.12.2026');
+    expect(date.hitTestable(), findsOneWidget);
+    final paragraph = find.descendant(of: date, matching: find.byType(RichText));
+    expect(
+      tester.renderObject<RenderParagraph>(paragraph).didExceedMaxLines,
+      isFalse,
+    );
+  });
+
   testWidgets(
     'disabled historical data only appears in its window and remembers visibility',
     (tester) async {
       final store = _Store();
-      await tester.pumpWidget(_app(SummaryScreen(store: store)));
+      await tester.pumpWidget(_app(SummaryScreen(store: store, now: _clock)));
       await tester.pumpAndSettle();
       expect(_chip('historical'), findsNothing);
       expect(find.text('Current scale: 0'), findsOneWidget);
@@ -173,12 +462,20 @@ void main() {
       await tester.tap(_chip('historical'));
       await tester.pumpAndSettle();
       expect(store.scaleCatalog.hidden, {'historical'});
+      await _showAverages(tester);
       expect(find.text('Historical scale: 9'), findsNothing);
+      await _showControls(tester);
       await tester.tap(find.text('7 days'));
       await tester.pumpAndSettle();
       expect(_chip('historical'), findsNothing);
       await tester.pumpWidget(
-        _app(SummaryScreen(key: const ValueKey('reopened'), store: store)),
+        _app(
+          SummaryScreen(
+            key: const ValueKey('reopened'),
+            store: store,
+            now: _clock,
+          ),
+        ),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.text('30 days'));
@@ -197,7 +494,7 @@ void main() {
         ),
       );
       Future<HistorySummary> load() =>
-          store.readSummary(days: 7, through: DateTime.now());
+          store.readSummary(days: 7, through: _today);
       await tester.pumpWidget(previewApp(load()));
       await tester.pumpAndSettle();
       final preview = find.byKey(const ValueKey('summary-preview-chart'));
@@ -254,16 +551,13 @@ void main() {
     tester,
   ) async {
     final store = _Store();
-    await tester.pumpWidget(_app(SummaryScreen(store: store)));
+    await tester.pumpWidget(_app(SummaryScreen(store: store, now: _clock)));
     await tester.pumpAndSettle();
     expect(find.text('$_stateName: 0'), findsOneWidget);
     expect(find.text('Current scale: 0'), findsOneWidget);
     expect(find.text('Historical scale: 9'), findsNothing);
     await tester.tap(find.text('30 days'));
     await tester.pumpAndSettle();
-    expect(find.text('$_stateName: 4.5'), findsOneWidget);
-    expect(find.text('Current scale: 0'), findsOneWidget);
-    expect(find.text('Historical scale: 9'), findsOneWidget);
     // В 30-дневном окне все три серии — на одной диаграмме.
     final semantics = tester.ensureSemantics();
     // Хэндл закрываем явно: проверка фреймворка идёт до tearDown.
@@ -276,6 +570,11 @@ void main() {
       findsOneWidget,
     );
     semantics.dispose();
+    await _showAverages(tester);
+    expect(find.text('$_stateName: 4.5'), findsOneWidget);
+    expect(find.text('Current scale: 0'), findsOneWidget);
+    expect(find.text('Historical scale: 9'), findsOneWidget);
+    await _showControls(tester);
     store.failRead = true;
     await tester.tap(find.text('7 days'));
     await tester.pumpAndSettle();
@@ -329,24 +628,20 @@ void main() {
       ),
       home: home,
     );
-    await tester.pumpWidget(largeText(SummaryScreen(store: store)));
+    await tester.pumpWidget(
+      largeText(SummaryScreen(store: store, now: _clock)),
+    );
     await tester.pumpAndSettle();
     final scroll = find.byKey(const ValueKey('summary-metrics-scroll'));
-    expect(scroll, findsOneWidget);
-    // Единственная горизонтальная прокрутка — колонки метрик; экран целиком
-    // горизонтально не прокручивается.
-    expect(find.byType(SingleChildScrollView), findsOneWidget);
-    expect(
-      find.descendant(of: find.byType(ListView), matching: scroll),
-      findsOneWidget,
-    );
-    final date = find.text('Date');
     await tester.dragUntilVisible(
-      find.byKey(const ValueKey('summary-metrics-scroll')),
-      find.byType(ListView),
+      scroll,
+      find.byType(CustomScrollView),
       const Offset(0, -200),
     );
     await tester.pumpAndSettle();
+    expect(scroll, findsOneWidget);
+    expect(find.byType(SingleChildScrollView), findsOneWidget);
+    final date = find.text('Date');
     expect(tester.getTopLeft(date).dx, greaterThanOrEqualTo(0));
     final dateX = tester.getCenter(date).dx;
     final firstMetric = find.descendant(
@@ -368,7 +663,7 @@ void main() {
     final store = _Store();
     final periods = _PeriodStore();
     await tester.pumpWidget(
-      _app(SummaryScreen(store: store, periodStore: periods)),
+      _app(SummaryScreen(store: store, periodStore: periods, now: _clock)),
     );
     await tester.pump();
     await tester.pump();
@@ -381,18 +676,22 @@ void main() {
     await tester.pump();
     expect(tester.widget<FilterChip>(_chip('current')).selected, isFalse);
     expect(find.byKey(const ValueKey('summary-chart')), findsOneWidget);
+    await _showAverages(tester);
     expect(find.text('Historical scale: 9'), findsOneWidget);
+    await _showControls(tester);
 
     periods.reads.single.completeError(StateError('synthetic periods failure'));
     await tester.pumpAndSettle();
     expect(find.text('Could not read periods.'), findsOneWidget);
-    expect(find.text('Historical scale: 9'), findsOneWidget);
     expect(tester.widget<FilterChip>(_chip('current')).selected, isFalse);
+    await _showAverages(tester);
+    expect(find.text('Historical scale: 9'), findsOneWidget);
+    await _showControls(tester);
 
     await tester.tap(find.text('Retry'));
     await tester.pump();
     expect(periods.reads, hasLength(2));
-    final today = DateTime.now();
+    final today = _today;
     periods.reads.last.complete([
       StatePeriod(
         id: 1,
@@ -405,7 +704,8 @@ void main() {
 
     expect(find.text('Could not read periods.'), findsNothing);
     expect(find.byKey(const ValueKey('period-band-1')), findsOneWidget);
-    expect(find.text('Historical scale: 9'), findsOneWidget);
     expect(tester.widget<FilterChip>(_chip('current')).selected, isFalse);
+    await _showAverages(tester);
+    expect(find.text('Historical scale: 9'), findsOneWidget);
   });
 }

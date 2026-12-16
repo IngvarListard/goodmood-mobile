@@ -725,8 +725,80 @@ abstract class AppLocalizations {
   /// No description provided for @summaryWindow.
   ///
   /// In en, this message translates to:
-  /// **'{count} days'**
+  /// **'{count, plural, one{1 day} other{{count} days}}'**
   String summaryWindow(int count);
+
+  /// No description provided for @summaryMore.
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get summaryMore;
+
+  /// No description provided for @summaryToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to today'**
+  String get summaryToday;
+
+  /// No description provided for @summaryPrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous window'**
+  String get summaryPrevious;
+
+  /// No description provided for @summaryNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next window'**
+  String get summaryNext;
+
+  /// No description provided for @summaryEndDate.
+  ///
+  /// In en, this message translates to:
+  /// **'End date'**
+  String get summaryEndDate;
+
+  /// No description provided for @summaryDuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Duration'**
+  String get summaryDuration;
+
+  /// No description provided for @summaryDurationHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The end date will not change.'**
+  String get summaryDurationHint;
+
+  /// No description provided for @summaryCustomDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom duration (days)'**
+  String get summaryCustomDays;
+
+  /// No description provided for @summaryCustomHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a whole number of at least 1.'**
+  String get summaryCustomHint;
+
+  /// No description provided for @summaryDurationOutOfRange.
+  ///
+  /// In en, this message translates to:
+  /// **'This duration starts before the earliest supported date.'**
+  String get summaryDurationOutOfRange;
+
+  /// No description provided for @summaryApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get summaryApply;
+
+  /// No description provided for @summaryRangePreview.
+  ///
+  /// In en, this message translates to:
+  /// **'On the chart: {range}'**
+  String summaryRangePreview(String range);
 
   /// No description provided for @insightsTitle.
   ///

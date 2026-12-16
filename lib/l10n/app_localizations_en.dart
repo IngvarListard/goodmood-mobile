@@ -347,7 +347,52 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String summaryWindow(int count) {
-    return '$count days';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count days',
+      one: '1 day',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get summaryMore => 'More';
+
+  @override
+  String get summaryToday => 'Back to today';
+
+  @override
+  String get summaryPrevious => 'Previous window';
+
+  @override
+  String get summaryNext => 'Next window';
+
+  @override
+  String get summaryEndDate => 'End date';
+
+  @override
+  String get summaryDuration => 'Duration';
+
+  @override
+  String get summaryDurationHint => 'The end date will not change.';
+
+  @override
+  String get summaryCustomDays => 'Custom duration (days)';
+
+  @override
+  String get summaryCustomHint => 'Enter a whole number of at least 1.';
+
+  @override
+  String get summaryDurationOutOfRange =>
+      'This duration starts before the earliest supported date.';
+
+  @override
+  String get summaryApply => 'Apply';
+
+  @override
+  String summaryRangePreview(String range) {
+    return 'On the chart: $range';
   }
 
   @override
