@@ -4,6 +4,24 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import 'reminder_channel.dart';
 
+class ReminderSettingsScreen extends StatelessWidget {
+  const ReminderSettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    return Scaffold(
+      appBar: AppBar(title: Text(l.notifications)),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: const [ReminderSettings()],
+        ),
+      ),
+    );
+  }
+}
+
 class ReminderSettings extends StatefulWidget {
   const ReminderSettings({super.key});
 
@@ -108,31 +126,18 @@ class _ReminderSettingsState extends State<ReminderSettings>
     final russian = Localizations.localeOf(context).languageCode == 'ru';
     final l = AppLocalizations.of(context)!;
     final names = [
-      russian ? 'Утро' : 'Morning',
-      russian ? 'День' : 'Day',
-      russian ? 'Вечер' : 'Evening',
+      l.reminderMorning,
+      l.reminderDay,
+      l.reminderEvening,
       l.reminderInsight,
     ];
     final current = snapshot;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          russian ? 'Напоминания' : 'Reminders',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        if (current != null && !current.available)
-          Text(
-            russian
-                ? 'Уведомления недоступны. Проверьте разрешение и настройки уведомлений.'
-                : 'Notifications are unavailable. Check notification permission and settings.',
-          ),
+        if (current != null && !current.available) Text(l.reminderUnavailable),
         if (error) ...[
-          Text(
-            russian
-                ? 'Не удалось изменить или загрузить напоминания. Попробуйте ещё раз.'
-                : 'Could not load or change reminders. Please try again.',
-          ),
+          Text(l.reminderError),
           TextButton(onPressed: busy ? null : _refresh, child: Text(l.retry)),
         ],
         if (current == null && !error) const CircularProgressIndicator(),
@@ -147,7 +152,7 @@ class _ReminderSettingsState extends State<ReminderSettings>
                   alignment: Alignment.centerLeft,
                   child: Text(
                     current.slots[index].minute == null
-                        ? (russian ? 'Выбрать время' : 'Choose time')
+                        ? l.reminderChooseTime
                         : MaterialLocalizations.of(context).formatTimeOfDay(
                             TimeOfDay(
                               hour: current.slots[index].minute! ~/ 60,

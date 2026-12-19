@@ -337,74 +337,46 @@ class _SettingsScreen extends StatelessWidget {
               : ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
-                    Text(
-                      l.language,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    RadioGroup<AppLanguage>(
-                      groupValue: value.language,
-                      onChanged: (selected) {
-                        if (!state.saving &&
-                            selected != null &&
-                            selected != value.language) {
-                          state._save(
-                            AppPreferences(
-                              language: selected,
-                              theme: value.theme,
-                            ),
-                          );
-                        }
-                      },
-                      child: Column(
-                        children: [
-                          for (final option in AppLanguage.values)
-                            RadioListTile<AppLanguage>(
-                              title: Text(switch (option) {
-                                AppLanguage.system => l.system,
-                                AppLanguage.russian => l.russian,
-                                AppLanguage.english => l.english,
-                              }),
-                              value: option,
-                              enabled: !state.saving,
-                            ),
-                        ],
-                      ),
-                    ),
-                    Text(
-                      l.theme,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    RadioGroup<AppTheme>(
-                      groupValue: value.theme,
-                      onChanged: (selected) {
-                        if (!state.saving &&
-                            selected != null &&
-                            selected != value.theme) {
-                          state._save(
-                            AppPreferences(
-                              language: value.language,
-                              theme: selected,
-                            ),
-                          );
-                        }
-                      },
-                      child: Column(
-                        children: [
-                          for (final option in AppTheme.values)
-                            RadioListTile<AppTheme>(
-                              title: Text(switch (option) {
-                                AppTheme.system => l.system,
-                                AppTheme.light => l.light,
-                                AppTheme.dark => l.dark,
-                              }),
-                              value: option,
-                              enabled: !state.saving,
-                            ),
-                        ],
-                      ),
-                    ),
                     if (root && state.remindersEnabled)
-                      const ReminderSettings(),
+                      ListTile(
+                        key: const ValueKey('settings-notifications'),
+                        title: Text(l.notifications),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: state.saving
+                            ? null
+                            : () => Navigator.of(context).push<void>(
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      const ReminderSettingsScreen(),
+                                ),
+                              ),
+                      ),
+                    ListTile(
+                      key: const ValueKey('settings-language'),
+                      title: Text(l.language),
+                      subtitle: Text(_languageLabel(l, value.language)),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: state.saving
+                          ? null
+                          : () => Navigator.of(context).push<void>(
+                              MaterialPageRoute(
+                                builder: (_) => const _LanguageSettingsScreen(),
+                              ),
+                            ),
+                    ),
+                    ListTile(
+                      key: const ValueKey('settings-theme'),
+                      title: Text(l.theme),
+                      subtitle: Text(_themeLabel(l, value.theme)),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: state.saving
+                          ? null
+                          : () => Navigator.of(context).push<void>(
+                              MaterialPageRoute(
+                                builder: (_) => const _ThemeSettingsScreen(),
+                              ),
+                            ),
+                    ),
                     if (current != null) ...[
                       const Divider(),
                       ListTile(
@@ -482,17 +454,148 @@ class _SettingsScreen extends StatelessWidget {
                               },
                       ),
                     ],
-                    if (state.saving)
-                      const Center(child: CircularProgressIndicator()),
-                    if (state.failedWrite != null) ...[
-                      Text(l.preferencesWriteError),
-                      TextButton(
-                        onPressed: () => state._save(state.failedWrite!),
-                        child: Text(l.retry),
-                      ),
-                    ],
                   ],
                 ),
+        ),
+      ),
+    );
+  }
+}
+
+String _languageLabel(AppLocalizations l, AppLanguage option) =>
+    switch (option) {
+      AppLanguage.system => l.system,
+      AppLanguage.russian => l.russian,
+      AppLanguage.english => l.english,
+    };
+
+String _themeLabel(AppLocalizations l, AppTheme option) => switch (option) {
+  AppTheme.system => l.system,
+  AppTheme.light => l.light,
+  AppTheme.dark => l.dark,
+};
+
+class _LanguageSettingsScreen extends StatelessWidget {
+  const _LanguageSettingsScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    final state = _PreferencesScope.maybeOf(context)!;
+    final l = AppLocalizations.of(context)!;
+    final value = state.preferences;
+    final failed = state.failedWrite;
+    return _PreferenceChoiceScreen<AppLanguage>(
+      title: l.language,
+      groupValue: value.language,
+      options: AppLanguage.values,
+      labelBuilder: (option) => _languageLabel(l, option),
+      onChanged: (selected) {
+        if (!state.saving && selected != null && selected != value.language) {
+          state._save(AppPreferences(language: selected, theme: value.theme));
+        }
+      },
+      failedWrite: failed != null && failed.language != value.language
+          ? failed
+          : null,
+      onRetry: () {
+        final pending = state.failedWrite;
+        if (pending != null) state._save(pending);
+      },
+    );
+  }
+}
+
+class _ThemeSettingsScreen extends StatelessWidget {
+  const _ThemeSettingsScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    final state = _PreferencesScope.maybeOf(context)!;
+    final l = AppLocalizations.of(context)!;
+    final value = state.preferences;
+    final failed = state.failedWrite;
+    return _PreferenceChoiceScreen<AppTheme>(
+      title: l.theme,
+      groupValue: value.theme,
+      options: AppTheme.values,
+      labelBuilder: (option) => _themeLabel(l, option),
+      onChanged: (selected) {
+        if (!state.saving && selected != null && selected != value.theme) {
+          state._save(
+            AppPreferences(language: value.language, theme: selected),
+          );
+        }
+      },
+      failedWrite: failed != null && failed.theme != value.theme
+          ? failed
+          : null,
+      onRetry: () {
+        final pending = state.failedWrite;
+        if (pending != null) state._save(pending);
+      },
+    );
+  }
+}
+
+class _PreferenceChoiceScreen<T> extends StatelessWidget {
+  const _PreferenceChoiceScreen({
+    required this.title,
+    required this.groupValue,
+    required this.options,
+    required this.labelBuilder,
+    required this.onChanged,
+    required this.failedWrite,
+    required this.onRetry,
+  });
+
+  final String title;
+  final T groupValue;
+  final List<T> options;
+  final String Function(T) labelBuilder;
+  final ValueChanged<T?> onChanged;
+  final AppPreferences? failedWrite;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = _PreferencesScope.maybeOf(context)!;
+    final l = AppLocalizations.of(context)!;
+    return PopScope(
+      canPop: !state.saving,
+      child: Scaffold(
+        appBar: AppBar(title: Text(title)),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              RadioGroup<T>(
+                groupValue: groupValue,
+                onChanged: onChanged,
+                child: Column(
+                  children: [
+                    for (final option in options)
+                      RadioListTile<T>(
+                        title: Text(labelBuilder(option)),
+                        value: option,
+                        enabled: !state.saving,
+                      ),
+                  ],
+                ),
+              ),
+              if (state.saving)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+              if (failedWrite != null) ...[
+                Text(l.preferencesWriteError),
+                TextButton(
+                  onPressed: state.saving ? null : onRetry,
+                  child: Text(l.retry),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );

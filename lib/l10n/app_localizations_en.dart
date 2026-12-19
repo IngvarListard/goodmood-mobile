@@ -322,6 +322,29 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not save settings. The previous selection is still active.';
 
   @override
+  String get notifications => 'Notifications';
+
+  @override
+  String get reminderMorning => 'Morning';
+
+  @override
+  String get reminderDay => 'Day';
+
+  @override
+  String get reminderEvening => 'Evening';
+
+  @override
+  String get reminderChooseTime => 'Choose time';
+
+  @override
+  String get reminderUnavailable =>
+      'Notifications are unavailable. Check notification permission and settings.';
+
+  @override
+  String get reminderError =>
+      'Could not load or change reminders. Please try again.';
+
+  @override
   String get summary => 'Summary';
 
   @override

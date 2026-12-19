@@ -674,6 +674,48 @@ abstract class AppLocalizations {
   /// **'Could not save settings. The previous selection is still active.'**
   String get preferencesWriteError;
 
+  /// No description provided for @notifications.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get notifications;
+
+  /// No description provided for @reminderMorning.
+  ///
+  /// In en, this message translates to:
+  /// **'Morning'**
+  String get reminderMorning;
+
+  /// No description provided for @reminderDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Day'**
+  String get reminderDay;
+
+  /// No description provided for @reminderEvening.
+  ///
+  /// In en, this message translates to:
+  /// **'Evening'**
+  String get reminderEvening;
+
+  /// No description provided for @reminderChooseTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose time'**
+  String get reminderChooseTime;
+
+  /// No description provided for @reminderUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications are unavailable. Check notification permission and settings.'**
+  String get reminderUnavailable;
+
+  /// No description provided for @reminderError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load or change reminders. Please try again.'**
+  String get reminderError;
+
   /// No description provided for @summary.
   ///
   /// In en, this message translates to:

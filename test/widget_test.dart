@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1852,12 +1853,27 @@ void main() {
     );
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-notifications')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('settings-language')));
+    await tester.pumpAndSettle();
+    expect(find.text('System'), findsOneWidget);
     await tester.tap(find.text('Russian'));
+    await tester.pumpAndSettle();
+    expect(find.text('Язык'), findsOneWidget);
+    expect(find.text('Английский'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Русский'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('settings-theme')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Тёмная'));
     await tester.pumpAndSettle();
     expect(prefs.value.language, AppLanguage.russian);
     expect(prefs.value.theme, AppTheme.dark);
+    expect(find.text('Светлая'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Тёмная'), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(find.text('synthetic note'), findsOneWidget);
@@ -1870,13 +1886,86 @@ void main() {
     );
     await tester.tap(find.byTooltip('Настройки'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Системная').first);
+    await tester.tap(find.byKey(const ValueKey('settings-language')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('System').last);
+    await tester.tap(find.text('Системная'));
+    await tester.pumpAndSettle();
+    expect(find.text('Language'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-theme')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('System'));
     await tester.pumpAndSettle();
     expect(prefs.value.language, AppLanguage.system);
     expect(prefs.value.theme, AppTheme.system);
   });
+
+  testWidgets('settings tiles show current values and keep submenu open', (
+    tester,
+  ) async {
+    final prefs = FakePreferencesStore()
+      ..value = const AppPreferences(
+        language: AppLanguage.russian,
+        theme: AppTheme.dark,
+      );
+    await tester.pumpWidget(
+      GoodMoodApp(openStore: () async => FakeStore(), preferencesStore: prefs),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Настройки').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Русский'), findsOneWidget);
+    expect(find.text('Тёмная'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('settings-language')));
+    await tester.pumpAndSettle();
+    expect(find.text('Язык'), findsOneWidget);
+    expect(
+      tester
+          .widget<RadioGroup<AppLanguage>>(find.byType(RadioGroup<AppLanguage>))
+          .groupValue,
+      AppLanguage.russian,
+    );
+    await tester.tap(find.text('Английский'));
+    await tester.pumpAndSettle();
+    expect(find.text('Language'), findsOneWidget);
+    expect(find.text('English'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('English'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('settings-theme')));
+    await tester.pumpAndSettle();
+    expect(find.text('Theme'), findsOneWidget);
+    expect(
+      tester
+          .widget<RadioGroup<AppTheme>>(find.byType(RadioGroup<AppTheme>))
+          .groupValue,
+      AppTheme.dark,
+    );
+    await tester.tap(find.text('Light'));
+    await tester.pumpAndSettle();
+    expect(find.text('Theme'), findsOneWidget);
+    expect(prefs.value.theme, AppTheme.light);
+    expect(prefs.value.language, AppLanguage.english);
+  });
+
+  testWidgets(
+    'settings notifications tile is shown only on root Android settings',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final prefs = FakePreferencesStore();
+      await tester.pumpWidget(GoodMoodApp(preferencesStore: prefs));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Settings').last);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('settings-notifications')),
+        findsOneWidget,
+      );
+      expect(find.text('Notifications'), findsOneWidget);
+    },
+  );
 
   testWidgets('settings read and write errors can be retried safely', (
     tester,
@@ -1893,44 +1982,43 @@ void main() {
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     prefs.failWrite = true;
+    await tester.tap(find.byKey(const ValueKey('settings-theme')));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Dark'));
     await tester.pumpAndSettle();
     expect(prefs.value.theme, AppTheme.system);
-    // Плитка «Шкалы дневника» удлинила настройки: ряд ошибки ниже вьюпорта.
-    await tester.scrollUntilVisible(
-      find.text(
-        'Could not save settings. The previous selection is still active.',
-      ),
-      150,
-      scrollable: find
-          .descendant(
-            of: find.byType(Scaffold).last,
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    await tester.pumpAndSettle();
     expect(
       find.text(
         'Could not save settings. The previous selection is still active.',
       ),
       findsOneWidget,
     );
-    prefs.failWrite = false;
-    await tester.scrollUntilVisible(
-      find.text('Retry'),
-      150,
-      scrollable: find
-          .descendant(
-            of: find.byType(Scaffold).last,
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
+    expect(find.text('Retry'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-language')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Could not save settings. The previous selection is still active.',
+      ),
+      findsNothing,
+    );
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-theme')));
+    await tester.pumpAndSettle();
+    prefs.failWrite = false;
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     expect(prefs.value.theme, AppTheme.dark);
+    expect(prefs.value.language, AppLanguage.system);
+    expect(
+      find.text(
+        'Could not save settings. The previous selection is still active.',
+      ),
+      findsNothing,
+    );
   });
   testWidgets(
     'pending preference save blocks navigation and applies on success',
@@ -1945,15 +2033,20 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Settings').last);
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('settings-theme')));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Dark'));
       await tester.pump();
       expect(prefs.value.theme, AppTheme.system);
-      await tester.tap(find.text('Feed').last);
+      await tester.tap(find.byType(BackButton));
       await tester.pump();
-      expect(find.text('Theme'), findsOneWidget);
+      expect(find.text('Light'), findsOneWidget);
       prefs.pendingWrite!.complete();
       await tester.pumpAndSettle();
       expect(prefs.value.theme, AppTheme.dark);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Dark'), findsOneWidget);
       await tester.tap(find.text('Feed').last);
       await tester.pumpAndSettle();
       expect(find.text('Diary'), findsOneWidget);

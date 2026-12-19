@@ -325,6 +325,29 @@ class AppLocalizationsRu extends AppLocalizations {
       'Не удалось сохранить настройки. Прежний выбор остаётся активным.';
 
   @override
+  String get notifications => 'Уведомления';
+
+  @override
+  String get reminderMorning => 'Утро';
+
+  @override
+  String get reminderDay => 'День';
+
+  @override
+  String get reminderEvening => 'Вечер';
+
+  @override
+  String get reminderChooseTime => 'Выбрать время';
+
+  @override
+  String get reminderUnavailable =>
+      'Уведомления недоступны. Проверьте разрешение и настройки уведомлений.';
+
+  @override
+  String get reminderError =>
+      'Не удалось изменить или загрузить напоминания. Попробуйте ещё раз.';
+
+  @override
   String get summary => 'Сводка';
 
   @override

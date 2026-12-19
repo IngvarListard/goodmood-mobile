@@ -45,6 +45,7 @@ void main() {
   Future<void> pumpSettings(
     WidgetTester tester, {
     Locale locale = const Locale('en'),
+    bool screen = false,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -55,9 +56,11 @@ void main() {
           data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: false),
           child: child!,
         ),
-        home: const Scaffold(
-          body: SingleChildScrollView(child: ReminderSettings()),
-        ),
+        home: screen
+            ? const ReminderSettingsScreen()
+            : const Scaffold(
+                body: SingleChildScrollView(child: ReminderSettings()),
+              ),
       ),
     );
     await tester.pumpAndSettle();
@@ -141,8 +144,10 @@ void main() {
     tester,
   ) async {
     await pumpSettings(tester, locale: const Locale('ru'));
-    expect(find.text('Напоминания'), findsOneWidget);
+    expect(find.text('Напоминания'), findsNothing);
     expect(find.text('Утро'), findsOneWidget);
+    expect(find.text('День'), findsOneWidget);
+    expect(find.text('Вечер'), findsOneWidget);
     expect(find.text('Инсайт'), findsOneWidget);
     await tester.tap(find.text('Выбрать время').at(2));
     await tester.pumpAndSettle();
@@ -150,6 +155,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(writes.single, {'slot': 2, 'enabled': false, 'minute': 1140});
   });
+
+  for (final (locale, title, morning, day, evening, insight) in [
+    (const Locale('ru'), 'Уведомления', 'Утро', 'День', 'Вечер', 'Инсайт'),
+    (
+      const Locale('en'),
+      'Notifications',
+      'Morning',
+      'Day',
+      'Evening',
+      'Insight',
+    ),
+  ]) {
+    testWidgets(
+      'screen shows localized title and slots ${locale.languageCode}',
+      (tester) async {
+        await pumpSettings(tester, locale: locale, screen: true);
+        final appBar = find.byType(AppBar);
+        expect(
+          find.descendant(of: appBar, matching: find.text(title)),
+          findsOneWidget,
+        );
+        for (final label in [morning, day, evening, insight]) {
+          expect(find.text(label), findsOneWidget);
+        }
+        expect(find.text('Напоминания'), findsNothing);
+        expect(find.text('Reminders'), findsNothing);
+      },
+    );
+  }
 
   testWidgets('insight slot is independent of diary slots', (tester) async {
     slots[0] = {'enabled': true, 'minute': 540};
