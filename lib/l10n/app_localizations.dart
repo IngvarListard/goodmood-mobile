@@ -392,12 +392,6 @@ abstract class AppLocalizations {
   /// **'Games'**
   String get activityGames;
 
-  /// No description provided for @save.
-  ///
-  /// In en, this message translates to:
-  /// **'Save entry'**
-  String get save;
-
   /// No description provided for @saveChanges.
   ///
   /// In en, this message translates to:
@@ -854,228 +848,6 @@ abstract class AppLocalizations {
   /// **'Feed'**
   String get feedTitle;
 
-  /// No description provided for @statsTab.
-  ///
-  /// In en, this message translates to:
-  /// **'Statistics'**
-  String get statsTab;
-
-  /// No description provided for @insightsSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Your advice to yourself'**
-  String get insightsSubtitle;
-
-  /// No description provided for @insightFromYours.
-  ///
-  /// In en, this message translates to:
-  /// **'From your insights'**
-  String get insightFromYours;
-
-  /// No description provided for @insightOpen.
-  ///
-  /// In en, this message translates to:
-  /// **'Open insight'**
-  String get insightOpen;
-
-  /// No description provided for @insightHideToday.
-  ///
-  /// In en, this message translates to:
-  /// **'Hide for today'**
-  String get insightHideToday;
-
-  /// No description provided for @insightHidden.
-  ///
-  /// In en, this message translates to:
-  /// **'Insight hidden for today'**
-  String get insightHidden;
-
-  /// No description provided for @insightDismissalError.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not update insight visibility. Please try again.'**
-  String get insightDismissalError;
-
-  /// No description provided for @insightNew.
-  ///
-  /// In en, this message translates to:
-  /// **'New insight'**
-  String get insightNew;
-
-  /// No description provided for @insightSave.
-  ///
-  /// In en, this message translates to:
-  /// **'Save'**
-  String get insightSave;
-
-  /// No description provided for @insightEdit.
-  ///
-  /// In en, this message translates to:
-  /// **'Edit insight'**
-  String get insightEdit;
-
-  /// No description provided for @insightAll.
-  ///
-  /// In en, this message translates to:
-  /// **'All'**
-  String get insightAll;
-
-  /// No description provided for @insightProductivity.
-  ///
-  /// In en, this message translates to:
-  /// **'Productivity'**
-  String get insightProductivity;
-
-  /// No description provided for @insightCoping.
-  ///
-  /// In en, this message translates to:
-  /// **'Coping'**
-  String get insightCoping;
-
-  /// No description provided for @insightIdentityCategory.
-  ///
-  /// In en, this message translates to:
-  /// **'About me'**
-  String get insightIdentityCategory;
-
-  /// No description provided for @insightGeneral.
-  ///
-  /// In en, this message translates to:
-  /// **'General'**
-  String get insightGeneral;
-
-  /// No description provided for @insightEmpty.
-  ///
-  /// In en, this message translates to:
-  /// **'No insights yet. Create your first insight.'**
-  String get insightEmpty;
-
-  /// No description provided for @insightFilterEmpty.
-  ///
-  /// In en, this message translates to:
-  /// **'No insights in this category.'**
-  String get insightFilterEmpty;
-
-  /// No description provided for @insightReadError.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not read insights. Please try again.'**
-  String get insightReadError;
-
-  /// No description provided for @insightContext.
-  ///
-  /// In en, this message translates to:
-  /// **'Context'**
-  String get insightContext;
-
-  /// No description provided for @insightCategory.
-  ///
-  /// In en, this message translates to:
-  /// **'Category'**
-  String get insightCategory;
-
-  /// No description provided for @insightAdvice.
-  ///
-  /// In en, this message translates to:
-  /// **'Advice to myself'**
-  String get insightAdvice;
-
-  /// No description provided for @insightAddAdvice.
-  ///
-  /// In en, this message translates to:
-  /// **'Add advice'**
-  String get insightAddAdvice;
-
-  /// No description provided for @insightRemoveAdvice.
-  ///
-  /// In en, this message translates to:
-  /// **'Remove advice'**
-  String get insightRemoveAdvice;
-
-  /// No description provided for @insightIdentity.
-  ///
-  /// In en, this message translates to:
-  /// **'What I understood about myself (optional)'**
-  String get insightIdentity;
-
-  /// No description provided for @insightEntry.
-  ///
-  /// In en, this message translates to:
-  /// **'Linked entry (optional)'**
-  String get insightEntry;
-
-  /// No description provided for @insightChooseEntry.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose an entry'**
-  String get insightChooseEntry;
-
-  /// No description provided for @insightRemoveEntry.
-  ///
-  /// In en, this message translates to:
-  /// **'Remove link'**
-  String get insightRemoveEntry;
-
-  /// No description provided for @insightEntryUnavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'Linked entry is unavailable.'**
-  String get insightEntryUnavailable;
-
-  /// No description provided for @insightEntryError.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not read the linked entry.'**
-  String get insightEntryError;
-
-  /// No description provided for @insightEntriesEmpty.
-  ///
-  /// In en, this message translates to:
-  /// **'No more entries.'**
-  String get insightEntriesEmpty;
-
-  /// No description provided for @insightRequired.
-  ///
-  /// In en, this message translates to:
-  /// **'Please enter some text.'**
-  String get insightRequired;
-
-  /// No description provided for @insightDiscardTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Discard changes?'**
-  String get insightDiscardTitle;
-
-  /// No description provided for @insightDeleteTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Move insight to trash?'**
-  String get insightDeleteTitle;
-
-  /// No description provided for @insightDeleteMessage.
-  ///
-  /// In en, this message translates to:
-  /// **'You can restore it later. The linked entry will not be deleted.'**
-  String get insightDeleteMessage;
-
-  /// No description provided for @insightMutationError.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not change the insight. Please try again.'**
-  String get insightMutationError;
-
-  /// No description provided for @insightEntryStateLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Entry state label (optional)'**
-  String get insightEntryStateLabel;
-
-  /// No description provided for @insightPeriodLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Period label (optional)'**
-  String get insightPeriodLabel;
-
   /// No description provided for @stateLabel.
   ///
   /// In en, this message translates to:
@@ -1123,186 +895,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Steady'**
   String get stateSteady;
-
-  /// No description provided for @periods.
-  ///
-  /// In en, this message translates to:
-  /// **'Periods'**
-  String get periods;
-
-  /// No description provided for @periodAdd.
-  ///
-  /// In en, this message translates to:
-  /// **'Add period'**
-  String get periodAdd;
-
-  /// No description provided for @periodEdit.
-  ///
-  /// In en, this message translates to:
-  /// **'Edit period'**
-  String get periodEdit;
-
-  /// No description provided for @periodsEmpty.
-  ///
-  /// In en, this message translates to:
-  /// **'No periods yet. Add a period.'**
-  String get periodsEmpty;
-
-  /// No description provided for @periodsReadError.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not read periods.'**
-  String get periodsReadError;
-
-  /// No description provided for @periodWriteError.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not change the period. Please try again.'**
-  String get periodWriteError;
-
-  /// No description provided for @periodStart.
-  ///
-  /// In en, this message translates to:
-  /// **'Start date'**
-  String get periodStart;
-
-  /// No description provided for @periodEnd.
-  ///
-  /// In en, this message translates to:
-  /// **'End date'**
-  String get periodEnd;
-
-  /// No description provided for @periodLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'State label'**
-  String get periodLabel;
-
-  /// No description provided for @periodInvalid.
-  ///
-  /// In en, this message translates to:
-  /// **'Start date must not be after end date.'**
-  String get periodInvalid;
-
-  /// No description provided for @periodDelete.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete period'**
-  String get periodDelete;
-
-  /// No description provided for @periodDeleteTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete period?'**
-  String get periodDeleteTitle;
-
-  /// No description provided for @periodDeleteMessage.
-  ///
-  /// In en, this message translates to:
-  /// **'This deletes only the period, not your entries.'**
-  String get periodDeleteMessage;
-
-  /// No description provided for @periodOngoing.
-  ///
-  /// In en, this message translates to:
-  /// **'Ongoing'**
-  String get periodOngoing;
-
-  /// No description provided for @periodConflict.
-  ///
-  /// In en, this message translates to:
-  /// **'This period overlaps existing history. Edit the history to resolve it.'**
-  String get periodConflict;
-
-  /// No description provided for @periodCurrent.
-  ///
-  /// In en, this message translates to:
-  /// **'Current period'**
-  String get periodCurrent;
-
-  /// No description provided for @periodStartQuick.
-  ///
-  /// In en, this message translates to:
-  /// **'Start period'**
-  String get periodStartQuick;
-
-  /// No description provided for @periodSwitch.
-  ///
-  /// In en, this message translates to:
-  /// **'Switch period'**
-  String get periodSwitch;
-
-  /// No description provided for @periodFinish.
-  ///
-  /// In en, this message translates to:
-  /// **'Finish today'**
-  String get periodFinish;
-
-  /// No description provided for @periodRemove.
-  ///
-  /// In en, this message translates to:
-  /// **'Remove period'**
-  String get periodRemove;
-
-  /// No description provided for @periodUndo.
-  ///
-  /// In en, this message translates to:
-  /// **'Undo'**
-  String get periodUndo;
-
-  /// No description provided for @periodChooseLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose a state label'**
-  String get periodChooseLabel;
-
-  /// No description provided for @periodOtherDate.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose another date'**
-  String get periodOtherDate;
-
-  /// No description provided for @periodFromEntries.
-  ///
-  /// In en, this message translates to:
-  /// **'From entries: {date}'**
-  String periodFromEntries(String date);
-
-  /// No description provided for @periodSuggestionReadError.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not read the suggested date.'**
-  String get periodSuggestionReadError;
-
-  /// No description provided for @periodReplaceTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Replace the current label?'**
-  String get periodReplaceTitle;
-
-  /// No description provided for @periodReplaceMessage.
-  ///
-  /// In en, this message translates to:
-  /// **'The start date is the same. Replace the label instead?'**
-  String get periodReplaceMessage;
-
-  /// No description provided for @periodReplace.
-  ///
-  /// In en, this message translates to:
-  /// **'Replace label'**
-  String get periodReplace;
-
-  /// No description provided for @periodChanged.
-  ///
-  /// In en, this message translates to:
-  /// **'Period changed'**
-  String get periodChanged;
-
-  /// No description provided for @periodRemoved.
-  ///
-  /// In en, this message translates to:
-  /// **'Period removed'**
-  String get periodRemoved;
 
   /// No description provided for @reminderInsight.
   ///
@@ -1489,12 +1081,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Load more'**
   String get portabilityMore;
-
-  /// No description provided for @portabilityUnknown.
-  ///
-  /// In en, this message translates to:
-  /// **'Unknown'**
-  String get portabilityUnknown;
 
   /// No description provided for @portabilityYes.
   ///
@@ -2471,7 +2057,7 @@ abstract class AppLocalizations {
   /// No description provided for @emptyDiaryEntry.
   ///
   /// In en, this message translates to:
-  /// **'Add a rating, activity, sleep, note, or state tag before saving.'**
+  /// **'Add a rating, activity, sleep, or note before saving.'**
   String get emptyDiaryEntry;
 
   /// No description provided for @entryDisabledScale.
@@ -2491,6 +2077,1032 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The score averages the ratings used. Reverse scales count as 10 minus the rating. Missing and excluded ratings do not count.'**
   String get entryScoreRule;
+
+  /// No description provided for @conditionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Conditions'**
+  String get conditionTitle;
+
+  /// No description provided for @conditionIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'The thought will be suggested when all conditions match the latest entry.'**
+  String get conditionIntro;
+
+  /// No description provided for @conditionThoughtPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Thought'**
+  String get conditionThoughtPreview;
+
+  /// No description provided for @conditionEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No conditions yet'**
+  String get conditionEmptyTitle;
+
+  /// No description provided for @conditionEmptyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'No conditions yet. If you save now, the thought will have no hint.'**
+  String get conditionEmptyHint;
+
+  /// No description provided for @conditionAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add condition'**
+  String get conditionAdd;
+
+  /// No description provided for @conditionAddScale.
+  ///
+  /// In en, this message translates to:
+  /// **'Add scale'**
+  String get conditionAddScale;
+
+  /// No description provided for @conditionCloseScalePicker.
+  ///
+  /// In en, this message translates to:
+  /// **'Close scale picker'**
+  String get conditionCloseScalePicker;
+
+  /// No description provided for @conditionAllScalesAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'All scales are already added.'**
+  String get conditionAllScalesAdded;
+
+  /// No description provided for @conditionRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove condition “{name}”'**
+  String conditionRemove(String name);
+
+  /// No description provided for @conditionPresets.
+  ///
+  /// In en, this message translates to:
+  /// **'Presets for “{name}”'**
+  String conditionPresets(String name);
+
+  /// No description provided for @conditionRangeText.
+  ///
+  /// In en, this message translates to:
+  /// **'from {from} to {to}'**
+  String conditionRangeText(int from, int to);
+
+  /// No description provided for @conditionRangeSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'“{name}” range from 0 to 10'**
+  String conditionRangeSemantics(String name);
+
+  /// No description provided for @conditionSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save conditions'**
+  String get conditionSave;
+
+  /// No description provided for @conditionSaveWithout.
+  ///
+  /// In en, this message translates to:
+  /// **'Save without conditions'**
+  String get conditionSaveWithout;
+
+  /// No description provided for @conditionBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Back without saving'**
+  String get conditionBack;
+
+  /// No description provided for @conditionSnapshot.
+  ///
+  /// In en, this message translates to:
+  /// **'Ranges from the entry of {date} (±1). This is a snapshot, not a link to the entry.'**
+  String conditionSnapshot(String date);
+
+  /// No description provided for @conditionSkippedOne.
+  ///
+  /// In en, this message translates to:
+  /// **'“{name}” is not rated — no condition added.'**
+  String conditionSkippedOne(String name);
+
+  /// No description provided for @conditionSkippedMany.
+  ///
+  /// In en, this message translates to:
+  /// **'Not rated: {names} — no conditions added.'**
+  String conditionSkippedMany(String names);
+
+  /// No description provided for @conditionUndoSubstitution.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore previous'**
+  String get conditionUndoSubstitution;
+
+  /// No description provided for @conditionSourceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Use an entry'**
+  String get conditionSourceTitle;
+
+  /// No description provided for @conditionSourceNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Entry ratings with a ±1 margin. The thought\'s link will not change.'**
+  String get conditionSourceNote;
+
+  /// No description provided for @conditionSourceEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No entries yet. Set ranges manually or with presets.'**
+  String get conditionSourceEmpty;
+
+  /// No description provided for @conditionLatestEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'From latest entry'**
+  String get conditionLatestEntry;
+
+  /// No description provided for @conditionOtherEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Another entry'**
+  String get conditionOtherEntry;
+
+  /// No description provided for @conditionEntriesError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read entries. Please try again.'**
+  String get conditionEntriesError;
+
+  /// No description provided for @conditionChooseEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an entry'**
+  String get conditionChooseEntry;
+
+  /// No description provided for @conditionNoNote.
+  ///
+  /// In en, this message translates to:
+  /// **'No note'**
+  String get conditionNoNote;
+
+  /// No description provided for @conditionLatestBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Latest'**
+  String get conditionLatestBadge;
+
+  /// No description provided for @presetLowNeuter.
+  ///
+  /// In en, this message translates to:
+  /// **'Low'**
+  String get presetLowNeuter;
+
+  /// No description provided for @presetLowFeminine.
+  ///
+  /// In en, this message translates to:
+  /// **'Low'**
+  String get presetLowFeminine;
+
+  /// No description provided for @presetLowMasculine.
+  ///
+  /// In en, this message translates to:
+  /// **'Low'**
+  String get presetLowMasculine;
+
+  /// No description provided for @presetMidNeuter.
+  ///
+  /// In en, this message translates to:
+  /// **'Medium'**
+  String get presetMidNeuter;
+
+  /// No description provided for @presetMidFeminine.
+  ///
+  /// In en, this message translates to:
+  /// **'Medium'**
+  String get presetMidFeminine;
+
+  /// No description provided for @presetMidMasculine.
+  ///
+  /// In en, this message translates to:
+  /// **'Medium'**
+  String get presetMidMasculine;
+
+  /// No description provided for @presetHighNeuter.
+  ///
+  /// In en, this message translates to:
+  /// **'High'**
+  String get presetHighNeuter;
+
+  /// No description provided for @presetHighFeminine.
+  ///
+  /// In en, this message translates to:
+  /// **'High'**
+  String get presetHighFeminine;
+
+  /// No description provided for @presetHighMasculine.
+  ///
+  /// In en, this message translates to:
+  /// **'High'**
+  String get presetHighMasculine;
+
+  /// No description provided for @createMenuTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Create entry or insight'**
+  String get createMenuTooltip;
+
+  /// No description provided for @createMenuTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What to add?'**
+  String get createMenuTitle;
+
+  /// No description provided for @createMenuHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose where to start. Input can be cancelled.'**
+  String get createMenuHint;
+
+  /// No description provided for @createMenuEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Entry'**
+  String get createMenuEntry;
+
+  /// No description provided for @createMenuEntrySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Rate mood, energy and anxiety'**
+  String get createMenuEntrySubtitle;
+
+  /// No description provided for @createMenuInsight.
+  ///
+  /// In en, this message translates to:
+  /// **'Insight'**
+  String get createMenuInsight;
+
+  /// No description provided for @createMenuInsightSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Save a thought that will help later'**
+  String get createMenuInsightSubtitle;
+
+  /// No description provided for @createMenuClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close menu'**
+  String get createMenuClose;
+
+  /// No description provided for @libraryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Personal insights'**
+  String get libraryTitle;
+
+  /// No description provided for @libraryNewThought.
+  ///
+  /// In en, this message translates to:
+  /// **'New thought'**
+  String get libraryNewThought;
+
+  /// No description provided for @libraryOpenMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'Matches'**
+  String get libraryOpenMatches;
+
+  /// No description provided for @librarySearchTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Search thoughts'**
+  String get librarySearchTooltip;
+
+  /// No description provided for @libraryTrashTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Trash'**
+  String get libraryTrashTooltip;
+
+  /// No description provided for @libraryTrashBadgeSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Trash, thoughts: {count}'**
+  String libraryTrashBadgeSemantics(int count);
+
+  /// No description provided for @libraryTabAssigned.
+  ///
+  /// In en, this message translates to:
+  /// **'With cue'**
+  String get libraryTabAssigned;
+
+  /// No description provided for @libraryTabUnassigned.
+  ///
+  /// In en, this message translates to:
+  /// **'Without cue'**
+  String get libraryTabUnassigned;
+
+  /// No description provided for @libraryAssignedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} thought with cue} other{{count} thoughts with cue}}'**
+  String libraryAssignedCount(int count);
+
+  /// No description provided for @libraryUnassignedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} thought without cue} other{{count} thoughts without cue}}'**
+  String libraryUnassignedCount(int count);
+
+  /// No description provided for @libraryUpdatedOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated {date}'**
+  String libraryUpdatedOn(String date);
+
+  /// No description provided for @libraryConditions.
+  ///
+  /// In en, this message translates to:
+  /// **'Conditions'**
+  String get libraryConditions;
+
+  /// No description provided for @libraryHelped.
+  ///
+  /// In en, this message translates to:
+  /// **'It helped me'**
+  String get libraryHelped;
+
+  /// No description provided for @libraryHelpedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} mark} other{{count} marks}}'**
+  String libraryHelpedCount(int count);
+
+  /// No description provided for @libraryHelpedRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove mark from {date}'**
+  String libraryHelpedRemove(String date);
+
+  /// No description provided for @libraryHelpedAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Marked: the thought helped'**
+  String get libraryHelpedAdded;
+
+  /// No description provided for @libraryHelpedRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark removed'**
+  String get libraryHelpedRemoved;
+
+  /// No description provided for @libraryHelpedError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not update marks. Please try again.'**
+  String get libraryHelpedError;
+
+  /// No description provided for @libraryReadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read thoughts. Please try again.'**
+  String get libraryReadError;
+
+  /// No description provided for @libraryMutationError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not change the thought. Please try again.'**
+  String get libraryMutationError;
+
+  /// No description provided for @libraryConditionsSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Conditions saved'**
+  String get libraryConditionsSaved;
+
+  /// No description provided for @libraryConditionsCleared.
+  ///
+  /// In en, this message translates to:
+  /// **'Thought is now without cue'**
+  String get libraryConditionsCleared;
+
+  /// No description provided for @libraryConditionsConfigured.
+  ///
+  /// In en, this message translates to:
+  /// **'Cue configured'**
+  String get libraryConditionsConfigured;
+
+  /// No description provided for @libraryEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No thoughts yet'**
+  String get libraryEmptyTitle;
+
+  /// No description provided for @libraryEmptyText.
+  ///
+  /// In en, this message translates to:
+  /// **'Write down what helps you in a difficult moment. A couple of lines is enough — no title or categories.'**
+  String get libraryEmptyText;
+
+  /// No description provided for @libraryCreateThought.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a thought'**
+  String get libraryCreateThought;
+
+  /// No description provided for @libraryEmptyAssignedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No thoughts with a cue'**
+  String get libraryEmptyAssignedTitle;
+
+  /// No description provided for @libraryEmptyAssignedText.
+  ///
+  /// In en, this message translates to:
+  /// **'Add conditions to a thought so it appears when the latest entry matches all scales.'**
+  String get libraryEmptyAssignedText;
+
+  /// No description provided for @libraryGoUnassigned.
+  ///
+  /// In en, this message translates to:
+  /// **'Go to thoughts without a cue'**
+  String get libraryGoUnassigned;
+
+  /// No description provided for @libraryEmptyUnassignedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing here yet'**
+  String get libraryEmptyUnassignedTitle;
+
+  /// No description provided for @libraryEmptyUnassignedText.
+  ///
+  /// In en, this message translates to:
+  /// **'All thoughts already have conditions. Remove conditions from a thought or create a new one without a cue.'**
+  String get libraryEmptyUnassignedText;
+
+  /// No description provided for @libraryGoAssigned.
+  ///
+  /// In en, this message translates to:
+  /// **'Go to thoughts with a cue'**
+  String get libraryGoAssigned;
+
+  /// No description provided for @libraryTrashIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted thoughts are excluded from matches and search. Open a thought to restore it.'**
+  String get libraryTrashIntro;
+
+  /// No description provided for @libraryTrashEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Trash is empty'**
+  String get libraryTrashEmptyTitle;
+
+  /// No description provided for @libraryTrashEmptyText.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted thoughts appear here. You can restore them with conditions and “It helped me” history.'**
+  String get libraryTrashEmptyText;
+
+  /// No description provided for @libraryBackToLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to library'**
+  String get libraryBackToLibrary;
+
+  /// No description provided for @libraryTrashDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted {date}'**
+  String libraryTrashDeleted(String date);
+
+  /// No description provided for @libraryTrashBannerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Thought in trash'**
+  String get libraryTrashBannerTitle;
+
+  /// No description provided for @libraryTrashBannerText.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted {date}. Conditions, link and “It helped me” history are kept after restore.'**
+  String libraryTrashBannerText(String date);
+
+  /// No description provided for @libraryTrashRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Thought restored'**
+  String get libraryTrashRestored;
+
+  /// No description provided for @libraryTrashMoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved to trash'**
+  String get libraryTrashMoved;
+
+  /// No description provided for @libraryDeleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Move thought to trash?'**
+  String get libraryDeleteTitle;
+
+  /// No description provided for @libraryDeleteMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'You can restore it later. Conditions, linked entry and “It helped me” history will be kept.'**
+  String get libraryDeleteMessage;
+
+  /// No description provided for @libraryUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get libraryUndo;
+
+  /// No description provided for @libraryDetailTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Thought'**
+  String get libraryDetailTitle;
+
+  /// No description provided for @libraryDetailTrashedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted thought'**
+  String get libraryDetailTrashedTitle;
+
+  /// No description provided for @libraryCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Created {date}'**
+  String libraryCreated(String date);
+
+  /// No description provided for @libraryEditThought.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit thought'**
+  String get libraryEditThought;
+
+  /// No description provided for @libraryAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get libraryAdd;
+
+  /// No description provided for @libraryChange.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get libraryChange;
+
+  /// No description provided for @libraryNoConditions.
+  ///
+  /// In en, this message translates to:
+  /// **'No conditions set. The thought stays in the library and search but does not appear in matches.'**
+  String get libraryNoConditions;
+
+  /// No description provided for @libraryNoConditionsTrashed.
+  ///
+  /// In en, this message translates to:
+  /// **'No conditions — after restore the thought will be in “Without cue”.'**
+  String get libraryNoConditionsTrashed;
+
+  /// No description provided for @libraryLinkedEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Linked entry'**
+  String get libraryLinkedEntry;
+
+  /// No description provided for @libraryLinkedEntryMissingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Entry unavailable'**
+  String get libraryLinkedEntryMissingTitle;
+
+  /// No description provided for @libraryLinkedEntryMissingText.
+  ///
+  /// In en, this message translates to:
+  /// **'The link is preserved, but the entry was not found. The thought and conditions are unchanged.'**
+  String get libraryLinkedEntryMissingText;
+
+  /// No description provided for @libraryLinkedEntryNote.
+  ///
+  /// In en, this message translates to:
+  /// **'The link does not affect matching and remains even if the entry is deleted.'**
+  String get libraryLinkedEntryNote;
+
+  /// No description provided for @libraryLinkedEntryError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the linked entry.'**
+  String get libraryLinkedEntryError;
+
+  /// No description provided for @libraryNoNote.
+  ///
+  /// In en, this message translates to:
+  /// **'No note'**
+  String get libraryNoNote;
+
+  /// No description provided for @libraryLegacyIdentity.
+  ///
+  /// In en, this message translates to:
+  /// **'What I understood about myself'**
+  String get libraryLegacyIdentity;
+
+  /// No description provided for @libraryHelpedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark when the thought helped you. This is only for you.'**
+  String get libraryHelpedNote;
+
+  /// No description provided for @libraryHelpedNoteTrashed.
+  ///
+  /// In en, this message translates to:
+  /// **'Marks are kept after restore.'**
+  String get libraryHelpedNoteTrashed;
+
+  /// No description provided for @libraryHelpedEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No marks yet.'**
+  String get libraryHelpedEmpty;
+
+  /// No description provided for @libraryUnlink.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove link'**
+  String get libraryUnlink;
+
+  /// No description provided for @libraryFormIntroNew.
+  ///
+  /// In en, this message translates to:
+  /// **'In your own words. No title, categories or ratings needed.'**
+  String get libraryFormIntroNew;
+
+  /// No description provided for @libraryFormIntroEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Conditions and “It helped me” history will be kept.'**
+  String get libraryFormIntroEdit;
+
+  /// No description provided for @libraryTextLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Thought'**
+  String get libraryTextLabel;
+
+  /// No description provided for @libraryTextHint.
+  ///
+  /// In en, this message translates to:
+  /// **'What helps you in a difficult moment?'**
+  String get libraryTextHint;
+
+  /// No description provided for @libraryTextRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the text of the thought. Only spaces and empty lines are not saved.'**
+  String get libraryTextRequired;
+
+  /// No description provided for @libraryConditionsOptionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cue conditions'**
+  String get libraryConditionsOptionTitle;
+
+  /// No description provided for @libraryConditionsOptionSubAssigned.
+  ///
+  /// In en, this message translates to:
+  /// **'Will be shown when all conditions match.'**
+  String get libraryConditionsOptionSubAssigned;
+
+  /// No description provided for @libraryConditionsOptionSubUnassigned.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional. Without conditions the thought stays in the library.'**
+  String get libraryConditionsOptionSubUnassigned;
+
+  /// No description provided for @librarySetUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up'**
+  String get librarySetUp;
+
+  /// No description provided for @libraryLinkOptional.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional. Does not affect matching.'**
+  String get libraryLinkOptional;
+
+  /// No description provided for @libraryLinkEntrySheetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Link to entry'**
+  String get libraryLinkEntrySheetTitle;
+
+  /// No description provided for @libraryLinkEntrySheetSub.
+  ///
+  /// In en, this message translates to:
+  /// **'The link does not affect matching and remains even if the entry is deleted.'**
+  String get libraryLinkEntrySheetSub;
+
+  /// No description provided for @libraryChooseEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose entry'**
+  String get libraryChooseEntry;
+
+  /// No description provided for @libraryEntriesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No entries yet.'**
+  String get libraryEntriesEmpty;
+
+  /// No description provided for @libraryEntriesError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read entries.'**
+  String get libraryEntriesError;
+
+  /// No description provided for @librarySaveThought.
+  ///
+  /// In en, this message translates to:
+  /// **'Save thought'**
+  String get librarySaveThought;
+
+  /// No description provided for @libraryDiscardNewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep writing?'**
+  String get libraryDiscardNewTitle;
+
+  /// No description provided for @libraryDiscardNewText.
+  ///
+  /// In en, this message translates to:
+  /// **'The thought is not saved yet. Return to writing or discard the draft — text, conditions and link will be lost.'**
+  String get libraryDiscardNewText;
+
+  /// No description provided for @libraryDiscardEditTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit without saving?'**
+  String get libraryDiscardEditTitle;
+
+  /// No description provided for @libraryDiscardEditText.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes to text and link will not be saved. Conditions and “It helped me” history will stay as before.'**
+  String get libraryDiscardEditText;
+
+  /// No description provided for @libraryExitWithoutSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit without saving'**
+  String get libraryExitWithoutSaving;
+
+  /// No description provided for @libraryThoughtSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Thought saved'**
+  String get libraryThoughtSaved;
+
+  /// No description provided for @libraryChangesSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes saved'**
+  String get libraryChangesSaved;
+
+  /// No description provided for @insightSearchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get insightSearchTitle;
+
+  /// No description provided for @insightSearchPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'A word or phrase from a thought'**
+  String get insightSearchPlaceholder;
+
+  /// No description provided for @insightSearchPromptTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Search thoughts'**
+  String get insightSearchPromptTitle;
+
+  /// No description provided for @insightSearchPromptText.
+  ///
+  /// In en, this message translates to:
+  /// **'Find a phrase from any thought. Search covers both tabs and does not show deleted thoughts.'**
+  String get insightSearchPromptText;
+
+  /// No description provided for @insightSearchNeedWordTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a word to search'**
+  String get insightSearchNeedWordTitle;
+
+  /// No description provided for @insightSearchNeedWordText.
+  ///
+  /// In en, this message translates to:
+  /// **'One word or a short phrase from a thought is enough.'**
+  String get insightSearchNeedWordText;
+
+  /// No description provided for @insightSearchEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing found'**
+  String get insightSearchEmptyTitle;
+
+  /// No description provided for @insightSearchEmptyText.
+  ///
+  /// In en, this message translates to:
+  /// **'Try another word or a shorter fragment. Deleted thoughts are not included in search.'**
+  String get insightSearchEmptyText;
+
+  /// No description provided for @insightSearchFoundCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} thought found} other{{count} thoughts found}}'**
+  String insightSearchFoundCount(int count);
+
+  /// No description provided for @insightSearchClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search'**
+  String get insightSearchClear;
+
+  /// No description provided for @carouselTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This might help now'**
+  String get carouselTitle;
+
+  /// No description provided for @carouselBasis.
+  ///
+  /// In en, this message translates to:
+  /// **'Basis — latest entry: {when}'**
+  String carouselBasis(String when);
+
+  /// No description provided for @carouselAllMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'All matches'**
+  String get carouselAllMatches;
+
+  /// No description provided for @carouselHideBlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide block'**
+  String get carouselHideBlock;
+
+  /// Accessibility label for the close button on a carousel card.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide thought for today'**
+  String get carouselHideCard;
+
+  /// No description provided for @carouselReadMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Read'**
+  String get carouselReadMore;
+
+  /// No description provided for @carouselCardHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Thought hidden until tomorrow'**
+  String get carouselCardHidden;
+
+  /// No description provided for @carouselBlockHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Block hidden until tomorrow'**
+  String get carouselBlockHidden;
+
+  /// No description provided for @carouselSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Exact matches with the latest entry'**
+  String get carouselSemantics;
+
+  /// No description provided for @matchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Matches'**
+  String get matchTitle;
+
+  /// No description provided for @matchOpenInsight.
+  ///
+  /// In en, this message translates to:
+  /// **'Open thought'**
+  String get matchOpenInsight;
+
+  /// No description provided for @matchSourceLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Match basis'**
+  String get matchSourceLabel;
+
+  /// No description provided for @matchBasisLatest.
+  ///
+  /// In en, this message translates to:
+  /// **'Latest entry · {when}'**
+  String matchBasisLatest(String when);
+
+  /// No description provided for @matchBasisNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Exact — all scales are inside ranges. Similar ones have one or more scores outside the bounds by one point. All selected scales are required.'**
+  String get matchBasisNote;
+
+  /// No description provided for @matchExactSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Exact matches'**
+  String get matchExactSection;
+
+  /// No description provided for @matchNearSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Similar'**
+  String get matchNearSection;
+
+  /// No description provided for @matchNearSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'One or more scores fall outside the bounds by one point. Shown only here, on request.'**
+  String get matchNearSubtitle;
+
+  /// No description provided for @matchExactEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No exact matches today.'**
+  String get matchExactEmpty;
+
+  /// No description provided for @matchNearEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No similar thoughts today.'**
+  String get matchNearEmpty;
+
+  /// No description provided for @matchNoSourceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to match yet'**
+  String get matchNoSourceTitle;
+
+  /// No description provided for @matchNoSourceText.
+  ///
+  /// In en, this message translates to:
+  /// **'Matching relies on the latest entry. Create one and suitable thoughts will appear here.'**
+  String get matchNoSourceText;
+
+  /// No description provided for @matchReadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load matches. Please try again.'**
+  String get matchReadError;
+
+  /// No description provided for @matchFootNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Thoughts missing data for matching stay in the library.'**
+  String get matchFootNote;
+
+  /// No description provided for @matchConditionInside.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} {value} ({from}–{to})'**
+  String matchConditionInside(String name, int value, int from, int to);
+
+  /// No description provided for @matchConditionOutside.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} {value} outside {from}–{to} · by {distance}'**
+  String matchConditionOutside(
+    String name,
+    int value,
+    int from,
+    int to,
+    int distance,
+  );
+
+  /// No description provided for @matchConditionMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} — no score'**
+  String matchConditionMissing(String name);
+
+  /// No description provided for @matchDayToday.
+  ///
+  /// In en, this message translates to:
+  /// **'today'**
+  String get matchDayToday;
+
+  /// No description provided for @matchDayYesterday.
+  ///
+  /// In en, this message translates to:
+  /// **'yesterday'**
+  String get matchDayYesterday;
 }
 
 class _AppLocalizationsDelegate

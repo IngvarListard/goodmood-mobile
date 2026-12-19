@@ -4,6 +4,7 @@ import 'package:flutter/material.dart'; // ignore: deprecated_member_use
 import 'package:flutter_test/flutter_test.dart';
 import 'package:goodmood_mobile/entries/entry_repository.dart';
 import 'package:goodmood_mobile/entries/summary_screen.dart';
+import 'package:goodmood_mobile/l10n/app_localizations.dart';
 import 'package:goodmood_mobile/main.dart';
 import 'package:goodmood_mobile/preferences/preferences_store.dart';
 import 'package:integration_test/integration_test.dart';
@@ -14,9 +15,10 @@ const _captureScreenshots = bool.fromEnvironment(
   'CAPTURE_BOTTOM_NAV_SCREENSHOTS',
 );
 
-// Синтетический проход по слотам панели на устройстве: «+» и «Статистика»
-// открывают экраны поверх вкладки, вкладка не меняется, панель скрыта на
-// вложенных маршрутах. RU/EN × светлая/тёмная тема.
+// Синтетический проход по слотам панели на устройстве: четыре раздела
+// (Лента, Сводка, Инсайты, Настройки) и центральное «+» с меню «Запись» /
+// «Инсайт». Вкладка не меняется, панель скрыта на вложенных маршрутах.
+// RU/EN × светлая/тёмная тема.
 class _Prefs implements PreferencesStore {
   _Prefs(this.value);
   AppPreferences value;
@@ -38,7 +40,6 @@ void main() {
         (tester) async {
           tester.platformDispatcher.localesTestValue = [locale];
           addTearDown(tester.platformDispatcher.clearLocalesTestValue);
-          final ru = locale.languageCode == 'ru';
           final brightness = theme == AppTheme.dark
               ? Brightness.dark
               : Brightness.light;
@@ -58,6 +59,7 @@ void main() {
 
           final bar = find.byType(NavigationBar);
           final add = find.byKey(const ValueKey('root-new-entry'));
+          final l = AppLocalizations.of(tester.element(bar))!;
           final view = tester.view;
           final safeBottom =
               (view.physicalSize.height - view.viewPadding.bottom) /
@@ -87,49 +89,100 @@ void main() {
           Finder slot(String label) =>
               find.descendant(of: bar, matching: find.text(label));
           int selected() => tester.widget<NavigationBar>(bar).selectedIndex;
+          Future<void> closeMenu() async {
+            await tester.tap(add, warnIfMissed: false);
+            await tester.pumpAndSettle();
+            expect(find.byKey(const ValueKey('create-entry')), findsNothing);
+            expect(find.byKey(const ValueKey('create-insight')), findsNothing);
+          }
+
           Future<void> back() async {
-            await tester.tap(find.byType(BackButton));
+            final insightBack = find.byKey(const ValueKey('insight-back'));
+            if (insightBack.evaluate().isNotEmpty) {
+              await tester.tap(insightBack);
+            } else {
+              await tester.tap(find.byType(BackButton));
+            }
             await tester.pumpAndSettle();
           }
 
           expect(Theme.of(tester.element(bar)).brightness, brightness);
 
-          // «+» — действие поверх вкладки: панель скрыта, вкладка не меняется.
+          // «+» — меню поверх вкладки: панель не меняет вкладку, вложенный
+          // экран скрывает панель. Повторное нажатие закрывает меню без записи.
           for (final (label, index) in [
-            (ru ? 'Лента' : 'Feed', 0),
-            (ru ? 'Инсайты' : 'Insights', 1),
-            (ru ? 'Настройки' : 'Settings', 3),
-            (ru ? 'Статистика' : 'Statistics', 2),
+            (l.feedTitle, 0),
+            (l.summary, 1),
+            (l.insightsTitle, 2),
+            (l.settings, 3),
           ]) {
             await tester.tap(slot(label));
             await tester.pumpAndSettle();
             expect(selected(), index);
 
-            final tap = tester.getRect(add).topCenter + const Offset(0, 6);
-            expect(tap.dy, lessThan(tester.getTopLeft(bar).dy));
-            await tester.tapAt(tap);
+            await tester.tap(add);
+            await tester.pumpAndSettle();
+            expect(find.byKey(const ValueKey('create-entry')), findsOneWidget);
+            expect(
+              find.byKey(const ValueKey('create-insight')),
+              findsOneWidget,
+            );
+            expect(selected(), index);
+            await closeMenu();
+            expect(selected(), index);
+
+            await tester.tap(add);
+            await tester.pumpAndSettle();
+            await tester.tap(find.byKey(const ValueKey('create-entry')));
             await tester.pumpAndSettle();
             expect(find.byType(Form), findsOneWidget);
             expect(find.byType(NavigationBar), findsNothing);
             await back();
-            await tester.pumpAndSettle();
             expect(selected(), index);
+            expect(find.byType(NavigationBar), findsOneWidget);
           }
 
-          // «Статистика» — вкладка: панель остаётся, сводка внутри стека.
-          for (final label in [
-            ru ? 'Лента' : 'Feed',
-            ru ? 'Инсайты' : 'Insights',
-            ru ? 'Настройки' : 'Settings',
+          // «+» → «Инсайт» из любого раздела открывает форму мысли и
+          // возвращает на прежнюю вкладку.
+          for (final (label, index) in [
+            (l.feedTitle, 0),
+            (l.insightsTitle, 2),
+            (l.settings, 3),
           ]) {
             await tester.tap(slot(label));
             await tester.pumpAndSettle();
-            await tester.tap(slot(ru ? 'Статистика' : 'Statistics'));
+            await tester.tap(add);
             await tester.pumpAndSettle();
-            expect(selected(), 2);
-            expect(find.byType(SummaryScreen).hitTestable(), findsOneWidget);
+            await tester.tap(find.byKey(const ValueKey('create-insight')));
+            await tester.pumpAndSettle();
+            expect(
+              find.byKey(const ValueKey('insight-form-screen')),
+              findsOneWidget,
+            );
+            expect(find.byType(NavigationBar), findsNothing);
+            await back();
+            expect(selected(), index);
             expect(find.byType(NavigationBar), findsOneWidget);
           }
+
+          // Меню закрывается касанием фона без создания записи.
+          await tester.tap(slot(l.feedTitle));
+          await tester.pumpAndSettle();
+          await tester.tap(add);
+          await tester.pumpAndSettle();
+          expect(find.byKey(const ValueKey('create-entry')), findsOneWidget);
+          await tester.tapAt(const Offset(20, 20));
+          await tester.pumpAndSettle();
+          expect(find.byKey(const ValueKey('create-entry')), findsNothing);
+          expect(find.byType(Form), findsNothing);
+          expect(selected(), 0);
+
+          // «Сводка» — корневая вкладка: панель остаётся, экран внутри стека.
+          await tester.tap(slot(l.summary));
+          await tester.pumpAndSettle();
+          expect(selected(), 1);
+          expect(find.byType(SummaryScreen).hitTestable(), findsOneWidget);
+          expect(find.byType(NavigationBar), findsOneWidget);
         },
       );
     }

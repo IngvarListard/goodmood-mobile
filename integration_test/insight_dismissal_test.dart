@@ -35,11 +35,7 @@ void main() {
   ) async {
     final repo = await EntryRepository.open(databasePath: entriesPath);
     final insight = await repo.createInsight(
-      const InsightDraft(
-        context: 'Synthetic context',
-        category: InsightCategory.coping,
-        advice: ['Synthetic advice'],
-      ),
+      const InsightDraft(text: 'Synthetic thought'),
     );
     final today = DateTime(2024, 3, 31, 23, 59);
     final sameDay = DateTime.utc(2024, 3, 31, 1);

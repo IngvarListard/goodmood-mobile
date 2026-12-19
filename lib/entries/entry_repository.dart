@@ -3,7 +3,6 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:crypto/crypto.dart';
-import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
 
@@ -12,6 +11,7 @@ import '../activities/activity_catalog.dart';
 import '../activities/activity_schema.dart';
 import '../insights/insight_dismissal.dart';
 import '../insights/insight_repository.dart';
+import '../insights/insight_schema.dart';
 import '../portability/mobile_backup.dart';
 import '../preferences/preferences_store.dart';
 import '../reminders/reminder_channel.dart';
@@ -97,6 +97,7 @@ abstract interface class EntryStore {
   Future<SavedEntry> update(SavedEntry saved, Entry entry);
   Future<SavedEntry> replaceActivities(int entryId, Set<int> activityIds);
   Future<SavedEntry?> readById(int id);
+  Future<SavedEntry?> readLatest();
   Future<List<SavedEntry>> readPage({DateTime? before});
   Future<HistorySummary> readSummary({
     required int days,
@@ -341,6 +342,10 @@ class EntryRepository
         'entry_ratings' => 'entry_id, scale_id',
         'hidden_series' => 'scale_id',
         'dismissals' => 'day',
+        'insight_conditions' => 'insight_id, position, scale_id',
+        'insight_helped_events' => 'insight_id, helped_at, id',
+        'insight_card_dismissals' => 'day, insight_id',
+        'insight_rotation' => 'day',
         _ => 'id',
       };
       final rows = await db.query(table, columns: columns, orderBy: order);
@@ -396,13 +401,18 @@ class EntryRepository
     return backup;
   }
 
-  // Скрытие на сегодня — транзиентное состояние: оно заменяется вместе с
-  // данными, но одно не требует отдельной страховочной копии.
+  // Скрытия входят в полную копию вместе с остальными пользовательскими
+  // данными, поэтому учитываются при решении о страховочной копии.
   Future<bool> _hasMobileUserData(DatabaseExecutor db) async {
     for (final table in const [
       'entries',
       'entry_tombstones',
       'insights',
+      'insight_conditions',
+      'insight_helped_events',
+      'insight_card_dismissals',
+      'insight_rotation',
+      'dismissals',
       'state_periods',
       'legacy_provenance',
       'legacy_archive',
@@ -607,6 +617,10 @@ class EntryRepository
       ''');
       final oldMarkers = await txn.query('entry_tombstones');
       for (final table in const [
+        'insight_conditions',
+        'insight_helped_events',
+        'insight_card_dismissals',
+        'insight_rotation',
         'entry_ratings',
         'hidden_series',
         'diary_scales',
@@ -637,6 +651,10 @@ class EntryRepository
         'entry_ratings',
         'hidden_series',
         'dismissals',
+        'insight_conditions',
+        'insight_helped_events',
+        'insight_card_dismissals',
+        'insight_rotation',
       ]) {
         for (final row in backup.tables[table]!) {
           await txn.insert(
@@ -830,19 +848,6 @@ class EntryRepository
         ''';
     const tombstoneSchema =
         'CREATE TABLE entry_tombstones (id INTEGER PRIMARY KEY)';
-    const insightSchema = '''
-          CREATE TABLE insights (
-            id INTEGER PRIMARY KEY,
-            context TEXT NOT NULL,
-            category TEXT NOT NULL,
-            advice TEXT NOT NULL,
-            identity TEXT,
-            entry_id INTEGER,
-            created_at INTEGER NOT NULL,
-            updated_at INTEGER NOT NULL,
-            deleted_at INTEGER
-          )
-        ''';
     const legacyPeriodSchema = '''
           CREATE TABLE state_periods (
             id INTEGER PRIMARY KEY,
@@ -977,14 +982,8 @@ class EntryRepository
       await createLegacyTables(db);
     }
 
-    final previousInsightSchema = insightSchema.trim().replaceFirst(
-      RegExp(r'\)$'),
-      ', state_label TEXT)',
-    );
-    final currentInsightSchema = previousInsightSchema.replaceFirst(
-      RegExp(r'\)$'),
-      ', period_label TEXT)',
-    );
+    final previousInsightSchema = InsightSchema.legacyInsightsTable;
+    final v15InsightSchema = InsightSchema.v15InsightsTable;
     Future<void> validate(DatabaseExecutor db, String expected) async {
       final tables = await db.rawQuery(
         "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'entries'",
@@ -998,10 +997,66 @@ class EntryRepository
       RegExp(r'\)$'),
       ', stable_id TEXT)',
     );
+    Future<void> validateSql(
+      DatabaseExecutor db,
+      String type,
+      String name,
+      String expected,
+    ) async {
+      final rows = await db.rawQuery(
+        'SELECT sql FROM sqlite_master WHERE type = ? AND name = ?',
+        [type, name],
+      );
+      if (rows.length != 1 ||
+          (rows.single['sql'] as String?)?.trim() != expected.trim()) {
+        throw StateError('Incompatible $name schema');
+      }
+    }
+
+    Future<void> installInsightSchema(DatabaseExecutor db) async {
+      for (final object in InsightSchema.schemaObjects) {
+        final existing = await db.rawQuery(
+          "SELECT 1 FROM sqlite_master WHERE type = ? AND name = ? LIMIT 1",
+          [object.type, object.name],
+        );
+        if (existing.isEmpty) await db.execute(object.sql);
+      }
+    }
+
+    Future<String?> tableSql(DatabaseExecutor db, String name) async {
+      final rows = await db.rawQuery(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?",
+        [name],
+      );
+      return rows.length == 1 ? (rows.single['sql'] as String?)?.trim() : null;
+    }
+
+    Future<void> upgradeInsightsV16(DatabaseExecutor db) async {
+      // Повтор после сбоя и синтетические фикстуры: схема уже v16.
+      if (await tableSql(db, 'insights') ==
+          InsightSchema.insightsTable.trim()) {
+        await installInsightSchema(db);
+        return;
+      }
+      await validateSql(db, 'table', 'insights', v15InsightSchema);
+      await db.execute('ALTER TABLE insights RENAME TO insights_v15');
+      await db.execute(InsightSchema.insightsTable);
+      await db.execute('''
+        INSERT INTO insights (id, context, category, advice, identity, entry_id,
+          created_at, updated_at, deleted_at, state_label, period_label, text)
+        SELECT id, context, category, advice, identity, entry_id,
+          created_at, updated_at, deleted_at, state_label, period_label, NULL
+        FROM insights_v15
+      ''');
+      await db.execute('DROP TABLE insights_v15');
+      await installInsightSchema(db);
+    }
+
     Future<void> validateCurrentSchema(
       DatabaseExecutor db, {
       bool beforeRatings = false,
       bool requireDismissals = true,
+      bool insightsV15 = false,
     }) async {
       await validate(
         db,
@@ -1014,12 +1069,32 @@ class EntryRepository
           tables.single['sql'] != currentTombstoneSchema) {
         throw StateError('Incompatible tombstone schema');
       }
-      final insights = await db.rawQuery(
-        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'insights'",
-      );
-      if (insights.length != 1 ||
-          insights.single['sql'] != currentInsightSchema) {
+      final insightSql = await tableSql(db, 'insights');
+      final expectedInsightSql = insightsV15
+          ? v15InsightSchema.trim()
+          : InsightSchema.insightsTable.trim();
+      if (insightSql != expectedInsightSql &&
+          !(insightsV15 &&
+              insightSql == InsightSchema.insightsTable.trim())) {
         throw StateError('Incompatible insights schema');
+      }
+      if (insightSql == InsightSchema.insightsTable.trim()) {
+        for (final (name, sql) in [
+          ('insight_conditions', InsightSchema.conditionsTable),
+          ('insight_helped_events', InsightSchema.helpedEventsTable),
+          ('insight_card_dismissals', InsightSchema.cardDismissalsTable),
+          ('insight_rotation', InsightSchema.rotationTable),
+        ]) {
+          await validateSql(db, 'table', name, sql);
+        }
+        for (final (name, sql) in [
+          ('insight_conditions_scale_id', InsightSchema.conditionsScaleIndex),
+          ('insight_helped_events_insight_id', InsightSchema.helpedEventsIndex),
+          ('insight_card_dismissals_day', InsightSchema.cardDismissalsIndex),
+          ('insight_rotation_insight_id', InsightSchema.rotationIndex),
+        ]) {
+          await validateSql(db, 'index', name, sql);
+        }
       }
       final periods = await db.rawQuery(
         "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'state_periods'",
@@ -1175,6 +1250,7 @@ class EntryRepository
         db,
         beforeRatings: true,
         requireDismissals: false,
+        insightsV15: true,
       );
       // Android's platform SQLite may predate ALTER TABLE DROP COLUMN.
       // Keep FKs on and stage the child rows so none cascade on parent rebuild.
@@ -1307,7 +1383,7 @@ class EntryRepository
         }
         await db.execute(normalizedEntrySchema);
         await db.execute(currentTombstoneSchema);
-        await db.execute(currentInsightSchema);
+        await db.execute(InsightSchema.insightsTable);
         await db.execute(periodSchema);
         await db.execute(periodIndex);
         await migrateSettings(db);
@@ -1315,6 +1391,7 @@ class EntryRepository
         await installStableIdentityObjects(db);
         await installActivitySchema(db);
         await installRatingTables(db);
+        await installInsightSchema(db);
         await installDismissals(db, legacyDismissals);
         await validateCurrentSchema(db);
       },
@@ -1341,7 +1418,7 @@ class EntryRepository
               }
             }
             if (oldVersion < 3) {
-              await db.execute(insightSchema);
+              await db.execute(InsightSchema.baseInsightsTable);
             } else {
               final insights = await db.rawQuery(
                 "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'insights'",
@@ -1349,10 +1426,10 @@ class EntryRepository
               if (insights.length != 1 ||
                   insights.single['sql'] !=
                       (oldVersion < 4
-                          ? insightSchema.trim()
+                          ? InsightSchema.baseInsightsTable.trim()
                           : oldVersion < 7
                           ? previousInsightSchema
-                          : currentInsightSchema)) {
+                          : v15InsightSchema)) {
                 throw StateError('Incompatible insights schema');
               }
             }
@@ -1435,8 +1512,11 @@ class EntryRepository
         } else if (oldVersion < 14) {
           await installSummaryScale(db);
         }
-        if (oldVersion < EntrySchema.version) {
+        if (oldVersion < 15) {
           await installDismissals(db, legacyDismissals);
+        }
+        if (oldVersion < 16) {
+          await upgradeInsightsV16(db);
         }
       },
       onDowngrade: (db, oldVersion, newVersion) async {
@@ -1472,10 +1552,7 @@ class EntryRepository
     );
   }
 
-  static String _calendarDate(DateTime date) =>
-      '${date.year.toString().padLeft(4, '0')}-'
-      '${date.month.toString().padLeft(2, '0')}-'
-      '${date.day.toString().padLeft(2, '0')}';
+  static String _calendarDate(DateTime date) => EntrySchema.formatDay(date);
 
   Map<String, Object?> _periodValues(
     DateTime start,
@@ -2020,6 +2097,23 @@ class EntryRepository
     return entries.isEmpty ? null : entries.single;
   });
 
+  @override
+  Future<SavedEntry?> readLatest() => _database.transaction((txn) async {
+    final rows = await txn.query(
+      'entries',
+      columns: ['id'],
+      where: 'deleted_at IS NULL',
+      orderBy:
+          'date DESC, event_minute_of_day DESC, created_at DESC, id DESC',
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    final entries = await _readEntries(txn, _activeEntryById, [
+      rows.single['id'] as int,
+    ]);
+    return entries.isEmpty ? null : entries.single;
+  });
+
   Future<List<SavedEntry>> readAll() => _database.transaction(
     (txn) => _readEntries(
       txn,
@@ -2251,96 +2345,245 @@ class EntryRepository
     );
   }
 
-  SavedInsight _insightFromRow(Map<String, Object?> row) => SavedInsight(
-    id: row['id'] as int,
-    draft: InsightDraft(
-      context: row['context'] as String,
-      category: InsightCategory.values.byName(row['category'] as String),
-      advice: (jsonDecode(row['advice'] as String) as List).cast<String>(),
-      identity: row['identity'] as String?,
+  SavedInsight _insightFromRow(
+    Map<String, Object?> row,
+    List<InsightCondition> conditions,
+    List<InsightHelpedEvent> helpedEvents,
+  ) {
+    final advice = row['advice'] as String?;
+    final deletedAt = row['deleted_at'] as int?;
+    return SavedInsight(
+      id: row['id'] as int,
+      text: row['text'] as String?,
+      conditions: List.unmodifiable(conditions),
       entryId: row['entry_id'] as int?,
+      createdAt: DateTime.fromMicrosecondsSinceEpoch(
+        row['created_at'] as int,
+        isUtc: true,
+      ),
+      updatedAt: DateTime.fromMicrosecondsSinceEpoch(
+        row['updated_at'] as int,
+        isUtc: true,
+      ),
+      trashedAt: deletedAt == null
+          ? null
+          : DateTime.fromMicrosecondsSinceEpoch(deletedAt, isUtc: true),
+      helpedEvents: List.unmodifiable(helpedEvents),
+      context: row['context'] as String?,
+      category: row['category'] == null
+          ? null
+          : InsightCategory.values.byName(row['category'] as String),
+      advice: List.unmodifiable(
+        advice == null
+            ? const <String>[]
+            : (jsonDecode(advice) as List).cast<String>(),
+      ),
+      identity: row['identity'] as String?,
       stateLabel: row['state_label'] == null
           ? null
           : StateLabel.values.byName(row['state_label'] as String),
       periodLabel: row['period_label'] == null
           ? null
           : StateLabel.values.byName(row['period_label'] as String),
-    ),
-    createdAt: DateTime.fromMicrosecondsSinceEpoch(
-      row['created_at'] as int,
-      isUtc: true,
-    ),
-    updatedAt: DateTime.fromMicrosecondsSinceEpoch(
-      row['updated_at'] as int,
-      isUtc: true,
-    ),
-  );
+    );
+  }
 
-  Map<String, Object?> _insightValues(InsightDraft draft) => {
-    'context': draft.context,
-    'category': draft.category.name,
-    'advice': jsonEncode(draft.advice),
-    'identity': draft.identity,
-    'entry_id': draft.entryId,
-    'state_label': draft.stateLabel?.name,
-    'period_label': draft.periodLabel?.name,
-  };
-
-  Future<void> _validateInsight(
-    Transaction txn,
-    InsightDraft draft, {
-    int? previousEntryId,
-  }) async {
-    if (draft.context.trim().isEmpty) {
-      throw ArgumentError.value(draft.context, 'context', 'must not be empty');
-    }
-    if (draft.advice.isEmpty ||
-        draft.advice.any((text) => text.trim().isEmpty)) {
-      throw ArgumentError.value(draft.advice, 'advice', 'must not be empty');
-    }
-    if (draft.entryId != null && draft.entryId != previousEntryId) {
-      final rows = await txn.query(
-        'entries',
-        columns: ['id'],
-        where: 'id = ? AND deleted_at IS NULL',
-        whereArgs: [draft.entryId],
-        limit: 1,
+  Future<Map<int, List<InsightCondition>>> _readInsightConditions(
+    DatabaseExecutor db,
+    String insightWhere,
+    List<Object> args,
+  ) async {
+    final rows = await db.rawQuery('''
+      SELECT c.insight_id, c.scale_id, c.min_value, c.max_value
+      FROM insight_conditions c
+      WHERE c.insight_id IN (SELECT id FROM insights WHERE $insightWhere)
+      ORDER BY c.insight_id, c.position, c.scale_id
+    ''', args);
+    final result = <int, List<InsightCondition>>{};
+    for (final row in rows) {
+      (result[row['insight_id'] as int] ??= []).add(
+        InsightCondition(
+          row['scale_id'] as String,
+          row['min_value'] as int,
+          row['max_value'] as int,
+        ),
       );
-      if (rows.isEmpty) throw StateError('Linked entry is not active');
+    }
+    return result;
+  }
+
+  Future<Map<int, List<InsightHelpedEvent>>> _readInsightHelpedEvents(
+    DatabaseExecutor db,
+    String insightWhere,
+    List<Object> args,
+  ) async {
+    final rows = await db.rawQuery('''
+      SELECT h.id, h.insight_id, h.helped_at
+      FROM insight_helped_events h
+      WHERE h.insight_id IN (SELECT id FROM insights WHERE $insightWhere)
+      ORDER BY h.insight_id, h.helped_at DESC, h.id DESC
+    ''', args);
+    final result = <int, List<InsightHelpedEvent>>{};
+    for (final row in rows) {
+      (result[row['insight_id'] as int] ??= []).add(
+        InsightHelpedEvent(
+          id: row['id'] as int,
+          insightId: row['insight_id'] as int,
+          at: DateTime.fromMicrosecondsSinceEpoch(
+            row['helped_at'] as int,
+            isUtc: true,
+          ),
+        ),
+      );
+    }
+    return result;
+  }
+
+  Future<SavedInsight?> _readInsight(
+    DatabaseExecutor db,
+    int id,
+  ) async {
+    final rows = await db.query(
+      'insights',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    final conditions = await _readInsightConditions(db, 'id = ?', [id]);
+    final helped = await _readInsightHelpedEvents(db, 'id = ?', [id]);
+    return _insightFromRow(
+      rows.single,
+      conditions[id] ?? const [],
+      helped[id] ?? const [],
+    );
+  }
+
+  void _validateInsightText(String text) {
+    if (text.trim().isEmpty) {
+      throw ArgumentError('Insight text must not be empty');
     }
   }
 
-  Future<SavedInsight?> readMatchingInsight(DateTime date) async {
-    final query = await rootBundle.loadString('assets/insight_match.sql');
-    final rows = await _database.rawQuery(
-      '$query SELECT insights.* FROM insights JOIN matched_insight ON insights.id = matched_insight.id',
-      [_calendarDate(date), _calendarDate(date)],
+  Future<void> _validateInsightConditions(
+    DatabaseExecutor db,
+    List<InsightCondition> conditions,
+  ) async {
+    final seen = <String>{};
+    for (final condition in conditions) {
+      if (condition.from < 0 ||
+          condition.to > 10 ||
+          condition.from > condition.to) {
+        throw ArgumentError('Invalid condition range');
+      }
+      if (!seen.add(condition.scaleId)) {
+        throw ArgumentError('Duplicate condition scale');
+      }
+    }
+    if (seen.isEmpty) return;
+    final rows = await db.query('diary_scales', columns: ['id']);
+    final known = <String>{
+      for (final row in rows)
+        if (row['id'] != summaryScaleId) row['id'] as String,
+    };
+    if (!seen.every(known.contains)) {
+      throw ArgumentError('Unknown condition scale');
+    }
+  }
+
+  Future<void> _validateInsightLink(
+    DatabaseExecutor db,
+    int? entryId, {
+    int? previousEntryId,
+  }) async {
+    if (entryId == null || entryId == previousEntryId) return;
+    final rows = await db.query(
+      'entries',
+      columns: ['id'],
+      where: 'id = ? AND deleted_at IS NULL',
+      whereArgs: [entryId],
+      limit: 1,
     );
-    return rows.isEmpty ? null : _insightFromRow(rows.single);
+    if (rows.isEmpty) throw ArgumentError('Linked entry is not active');
+  }
+
+  Future<void> _writeInsightConditions(
+    Transaction txn,
+    int insightId,
+    List<InsightCondition> conditions,
+  ) async {
+    await txn.delete(
+      'insight_conditions',
+      where: 'insight_id = ?',
+      whereArgs: [insightId],
+    );
+    if (conditions.isEmpty) return;
+    final batch = txn.batch();
+    for (var position = 0; position < conditions.length; position++) {
+      final condition = conditions[position];
+      batch.insert('insight_conditions', {
+        'insight_id': insightId,
+        'scale_id': condition.scaleId,
+        'min_value': condition.from,
+        'max_value': condition.to,
+        'position': position,
+      });
+    }
+    await batch.commit(noResult: true);
+  }
+
+  Future<void> _checkActiveInsight(DatabaseExecutor db, int id) async {
+    final rows = await db.query(
+      'insights',
+      columns: ['id'],
+      where: 'id = ? AND deleted_at IS NULL',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (rows.isEmpty) throw StateError('Insight $id is not active');
   }
 
   @override
-  Future<List<SavedInsight>> readInsights({bool trashed = false}) async {
-    final rows = await _database.query(
-      'insights',
-      where: trashed ? 'deleted_at IS NOT NULL' : 'deleted_at IS NULL',
-      orderBy: 'updated_at DESC, id DESC',
-    );
-    return rows.map(_insightFromRow).toList();
-  }
+  Future<List<SavedInsight>> readInsights({bool trashed = false}) =>
+      _database.transaction((txn) async {
+        final where = trashed ? 'deleted_at IS NOT NULL' : 'deleted_at IS NULL';
+        final rows = await txn.query(
+          'insights',
+          where: where,
+          orderBy: 'updated_at DESC, id DESC',
+        );
+        if (rows.isEmpty) return const <SavedInsight>[];
+        final conditions = await _readInsightConditions(txn, where, const []);
+        final helped = await _readInsightHelpedEvents(txn, where, const []);
+        return [
+          for (final row in rows)
+            _insightFromRow(
+              row,
+              conditions[row['id'] as int] ?? const [],
+              helped[row['id'] as int] ?? const [],
+            ),
+        ];
+      });
+
+  @override
+  Future<SavedInsight?> readInsightById(int id) =>
+      _database.transaction((txn) => _readInsight(txn, id));
 
   @override
   Future<SavedInsight> createInsight(InsightDraft draft) =>
       _database.transaction((txn) async {
-        await _validateInsight(txn, draft);
+        _validateInsightText(draft.text);
+        await _validateInsightLink(txn, draft.entryId);
+        await _validateInsightConditions(txn, draft.conditions);
         final now = _utcNow;
-        final values = {
-          ..._insightValues(draft),
+        final id = await txn.insert('insights', {
+          'text': draft.text,
+          'entry_id': draft.entryId,
           'created_at': now,
           'updated_at': now,
-        };
-        final id = await txn.insert('insights', values);
-        return _insightFromRow({'id': id, ...values});
+        });
+        await _writeInsightConditions(txn, id, draft.conditions);
+        return (await _readInsight(txn, id))!;
       });
 
   @override
@@ -2348,19 +2591,126 @@ class EntryRepository
       _database.transaction((txn) async {
         final rows = await txn.query(
           'insights',
+          columns: ['entry_id'],
           where: 'id = ? AND deleted_at IS NULL',
           whereArgs: [id],
           limit: 1,
         );
         if (rows.isEmpty) throw StateError('Insight $id is not active');
-        await _validateInsight(
+        _validateInsightText(draft.text);
+        await _validateInsightLink(
           txn,
-          draft,
+          draft.entryId,
           previousEntryId: rows.single['entry_id'] as int?,
         );
-        final values = {..._insightValues(draft), 'updated_at': _utcNow};
-        await txn.update('insights', values, where: 'id = ?', whereArgs: [id]);
-        return _insightFromRow({...rows.single, ...values});
+        await _validateInsightConditions(txn, draft.conditions);
+        final changed = await txn.update(
+          'insights',
+          {
+            'text': draft.text,
+            'entry_id': draft.entryId,
+            'updated_at': _utcNow,
+          },
+          where: 'id = ? AND deleted_at IS NULL',
+          whereArgs: [id],
+        );
+        if (changed != 1) throw StateError('Insight $id is not active');
+        await _writeInsightConditions(txn, id, draft.conditions);
+        return (await _readInsight(txn, id))!;
+      });
+
+  @override
+  Future<SavedInsight> updateInsightConditions(
+    int id,
+    List<InsightCondition> conditions,
+  ) => _database.transaction((txn) async {
+    await _checkActiveInsight(txn, id);
+    await _validateInsightConditions(txn, conditions);
+    final changed = await txn.update(
+      'insights',
+      {'updated_at': _utcNow},
+      where: 'id = ? AND deleted_at IS NULL',
+      whereArgs: [id],
+    );
+    if (changed != 1) throw StateError('Insight $id is not active');
+    await _writeInsightConditions(txn, id, conditions);
+    return (await _readInsight(txn, id))!;
+  });
+
+  @override
+  Future<InsightHelpedEvent> addHelpedEvent(int insightId) =>
+      _database.transaction((txn) async {
+        final rows = await txn.query(
+          'insights',
+          columns: ['id'],
+          where: 'id = ? AND deleted_at IS NULL',
+          whereArgs: [insightId],
+          limit: 1,
+        );
+        if (rows.isEmpty) throw StateError('Insight $insightId is not active');
+        final at = _utcNow;
+        final eventId = await txn.insert('insight_helped_events', {
+          'insight_id': insightId,
+          'helped_at': at,
+        });
+        return InsightHelpedEvent(
+          id: eventId,
+          insightId: insightId,
+          at: DateTime.fromMicrosecondsSinceEpoch(at, isUtc: true),
+        );
+      });
+
+  @override
+  Future<void> removeHelpedEvent(int insightId, int eventId) =>
+      _database.transaction((txn) async {
+        final changed = await txn.delete(
+          'insight_helped_events',
+          where: 'id = ? AND insight_id = ?',
+          whereArgs: [eventId, insightId],
+        );
+        if (changed != 1) {
+          throw StateError('Helped event $eventId is not attached');
+        }
+      });
+
+  @override
+  Future<int?> readFirstInsightId(DateTime localDay) async {
+    final rows = await _database.query(
+      'insight_rotation',
+      columns: ['insight_id'],
+      where: 'day = ?',
+      whereArgs: [EntrySchema.formatDay(localDay)],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.single['insight_id'] as int;
+  }
+
+  @override
+  Future<Map<int, DateTime>> readLastFirstShownDays() async {
+    final rows = await _database.rawQuery(
+      'SELECT insight_id, MAX(day) AS day FROM insight_rotation GROUP BY insight_id',
+    );
+    return {
+      for (final row in rows)
+        row['insight_id'] as int: DateTime.parse(row['day'] as String),
+    };
+  }
+
+  @override
+  Future<void> recordInsightFirstShown(int insightId, DateTime localDay) =>
+      _database.transaction((txn) async {
+        final rows = await txn.query(
+          'insights',
+          columns: ['id'],
+          where: 'id = ?',
+          whereArgs: [insightId],
+          limit: 1,
+        );
+        if (rows.isEmpty) throw StateError('Insight $insightId is not present');
+        await txn.insert('insight_rotation', {
+          'day': EntrySchema.formatDay(localDay),
+          'insight_id': insightId,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
       });
 
   Future<void> _setInsightTrashed(int id, bool trashed) =>
@@ -2405,6 +2755,54 @@ class EntryRepository
     where: 'day = ?',
     whereArgs: [EntrySchema.formatDay(localDay)],
   );
+
+  @override
+  Future<Set<int>> readHiddenCards(DateTime localDay) async {
+    final rows = await _database.query(
+      'insight_card_dismissals',
+      columns: ['insight_id'],
+      where: 'day = ?',
+      whereArgs: [EntrySchema.formatDay(localDay)],
+    );
+    return {for (final row in rows) row['insight_id'] as int};
+  }
+
+  @override
+  Future<bool> isCardHidden(int insightId, DateTime localDay) async {
+    final rows = await _database.query(
+      'insight_card_dismissals',
+      columns: ['insight_id'],
+      where: 'insight_id = ? AND day = ?',
+      whereArgs: [insightId, EntrySchema.formatDay(localDay)],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
+  }
+
+  @override
+  Future<void> hideCard(int insightId, DateTime localDay) =>
+      _database.transaction((txn) async {
+        final rows = await txn.query(
+          'insights',
+          columns: ['id'],
+          where: 'id = ?',
+          whereArgs: [insightId],
+          limit: 1,
+        );
+        if (rows.isEmpty) throw StateError('Insight $insightId is not present');
+        await txn.insert('insight_card_dismissals', {
+          'insight_id': insightId,
+          'day': EntrySchema.formatDay(localDay),
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      });
+
+  @override
+  Future<void> unhideCard(int insightId, DateTime localDay) =>
+      _database.delete(
+        'insight_card_dismissals',
+        where: 'insight_id = ? AND day = ?',
+        whereArgs: [insightId, EntrySchema.formatDay(localDay)],
+      );
 
   @override
   Future<void> close() => _database.close();

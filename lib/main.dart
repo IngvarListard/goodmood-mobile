@@ -10,15 +10,18 @@ import 'activities/activity.dart';
 import 'activities/activity_catalog_screen.dart';
 import 'activities/activity_picker.dart';
 import 'activities/activity_presentation.dart';
-import 'entries/current_period.dart';
 import 'entries/entry.dart';
 import 'entries/entry_repository.dart';
 import 'entries/history_summary.dart';
-import 'entries/state_label_field.dart';
-import 'entries/state_period.dart';
 import 'entries/summary_screen.dart';
+import 'insights/insight_carousel.dart';
+import 'insights/insight_detail_screen.dart';
 import 'insights/insight_dismissal.dart';
+import 'insights/insight_form_screen.dart';
+import 'insights/insight_matching.dart';
+import 'insights/insight_matches_screen.dart';
 import 'insights/insight_repository.dart';
+import 'insights/insight_ui.dart';
 import 'insights/insights_screen.dart';
 import 'l10n/app_localizations.dart';
 import 'preferences/preferences_store.dart';
@@ -111,7 +114,7 @@ class _GoodMoodAppState extends State<GoodMoodApp> {
     if (history.store == null) return;
     if (launch == 'diary') {
       history._newEntry();
-    } else if (history.selectedTab == 0) {
+    } else {
       final generation = reminderGeneration;
       final routeVersion = routeObserver.version;
       history._openReminderInsight(
@@ -737,205 +740,213 @@ class _HistoryScreenState extends State<HistoryScreen>
   bool cleanupError = false;
   final cleanupVersion = ValueNotifier<int>(0);
   final entryChanges = ValueNotifier<int>(0);
-  int dataVersion = 0;
   Future<HistorySummary>? summary;
   List<DiaryScale> scales = const [];
   bool scaleReadError = false;
   int scaleRequest = 0;
   int selectedTab = 0;
-  SavedInsight? matchedInsight;
-  int matchGeneration = 0;
   int tabGeneration = 0;
-  DateTime matchDay = DateUtils.dateOnly(DateTime.now());
-  bool dismissalError = false;
+  InsightMatches? matches;
+  bool matchError = false;
+  int matchGeneration = 0;
+  Timer? matchExpiryTimer;
   bool dismissalBusy = false;
-  DateTime? undoDay;
+  bool createMenuOpen = false;
+  final libraryKey = GlobalKey<InsightsScreenState>();
+  DateTime _now() => (widget.now ?? DateTime.now)();
+  DateTime get _today => DateUtils.dateOnly(_now());
   InsightDismissalStore? get _dismissalStore =>
       widget.insightDismissalStore ??
       (store is InsightDismissalStore ? store as InsightDismissalStore : null);
+  InsightStore? get _insightStore {
+    final current = store;
+    return widget.insightStore ??
+        (current is InsightStore ? current as InsightStore : null);
+  }
+  InsightMatchService? get _matchService {
+    final current = store;
+    final insights = _insightStore;
+    final dismissal = _dismissalStore;
+    if (current == null || insights == null || dismissal == null) return null;
+    return InsightMatchService(
+      insights: insights,
+      entries: current,
+      dismissals: dismissal,
+      clock: _now,
+    );
+  }
   void _scheduleDayChange() {
     dayTimer?.cancel();
-    final now = DateTime.now();
+    final now = _now();
     dayTimer = Timer(
       DateTime(now.year, now.month, now.day + 1).difference(now),
       () {
-        matchDay = DateUtils.dateOnly(DateTime.now());
+        if (!mounted) return;
         _refreshMatch();
         _scheduleDayChange();
       },
     );
   }
 
-  Future<void> _refreshMatch() async {
-    final current = store;
-    final insights =
-        widget.insightStore ??
-        (current is InsightStore ? current as InsightStore : null);
-    final generation = ++matchGeneration;
-    if (mounted) setState(() => matchedInsight = null);
-    if (current == null || insights == null || widget.readOnly) return;
-    final today = DateUtils.dateOnly(DateTime.now());
-    try {
-      final hidden = await _dismissalStore?.isHidden(today) ?? false;
-      if (!mounted ||
-          generation != matchGeneration ||
-          today != DateUtils.dateOnly(DateTime.now())) {
-        return;
-      }
-      setState(() => dismissalError = false);
-      if (hidden) return;
-    } catch (_) {
-      if (mounted && generation == matchGeneration) {
-        setState(() => dismissalError = true);
-      }
-      return;
-    }
-    try {
-      final match = await _findMatch(current, insights, today);
-      if (mounted &&
-          generation == matchGeneration &&
-          today == DateUtils.dateOnly(DateTime.now())) {
-        setState(() => matchedInsight = match);
-      }
-    } catch (_) {}
+  void _scheduleMatchExpiry(InsightMatches result) {
+    matchExpiryTimer?.cancel();
+    final expires = result.expiresAt;
+    if (expires == null) return;
+    final delay = expires.difference(_now());
+    if (delay <= Duration.zero) return;
+    matchExpiryTimer = Timer(delay, () {
+      if (mounted) _refreshMatch();
+    });
   }
 
-  Future<SavedInsight?> _findMatch(
-    EntryStore current,
-    InsightStore insights,
-    DateTime today,
-  ) async {
-    if (current is EntryRepository && identical(current, insights)) {
-      return current.readMatchingInsight(today);
+  Future<void> _refreshMatch() async {
+    final service = _matchService;
+    final generation = ++matchGeneration;
+    matchExpiryTimer?.cancel();
+    if (mounted) {
+      setState(() {
+        matchError = false;
+        matches = null;
+      });
     }
-    final page = await current.readPage();
-    final latest =
-        page.isNotEmpty && DateUtils.isSameDay(page.first.entry.date, today)
-        ? page.first
-        : null;
-    final label = latest?.entry.stateLabel;
-    final period = current is PeriodStore
-        ? await (current as PeriodStore).readCurrentPeriod()
-        : null;
-    final periodLabel =
-        period != null &&
-            !DateUtils.dateOnly(period.start).isAfter(today) &&
-            period.end == null
-        ? period.label
-        : null;
-    SavedInsight? match;
-    var bestRank = 0;
-    for (final item in await insights.readInsights()) {
-      final entryMatch = label != null && item.draft.stateLabel == label;
-      final periodMatch =
-          periodLabel != null && item.draft.periodLabel == periodLabel;
-      final rank = entryMatch && periodMatch
-          ? 3
-          : periodMatch && item.draft.stateLabel == null
-          ? 2
-          : entryMatch && item.draft.periodLabel == null
-          ? 1
-          : 0;
-      if (rank == 0 || rank < bestRank) continue;
-      if (rank > bestRank ||
-          match == null ||
-          item.updatedAt.isAfter(match.updatedAt) ||
-          (item.updatedAt == match.updatedAt && item.id > match.id)) {
-        match = item;
-        bestRank = rank;
+    if (service == null || widget.readOnly) return;
+    final now = _now();
+    try {
+      final result = await service.readMatches(now: now);
+      if (!mounted || generation != matchGeneration) return;
+      if (_today != DateUtils.dateOnly(_now())) {
+        unawaited(_refreshMatch());
+        return;
+      }
+      setState(() {
+        matches = result;
+        matchError = false;
+      });
+      _scheduleMatchExpiry(result);
+    } catch (_) {
+      if (mounted && generation == matchGeneration) {
+        setState(() {
+          matches = null;
+          matchError = true;
+        });
       }
     }
-    return match;
   }
 
   Future<void> _openReminderInsight(bool Function() routeUnchanged) async {
-    final current = store;
-    final insights =
-        widget.insightStore ??
-        (current is InsightStore ? current as InsightStore : null);
-    final dismissal = _dismissalStore;
-    if (current == null ||
-        insights == null ||
-        dismissal == null ||
-        widget.readOnly ||
-        dismissalBusy) {
-      return;
-    }
-    final today = DateUtils.dateOnly(DateTime.now());
-    final generation = matchGeneration;
-    final tab = tabGeneration;
+    final service = _matchService;
+    if (service == null || widget.readOnly || dismissalBusy) return;
     try {
-      if (await dismissal.isHidden(today)) return;
-      final match = await _findMatch(current, insights, today);
-      if (!mounted ||
-          match == null ||
-          generation != matchGeneration ||
-          tab != tabGeneration ||
-          selectedTab != 0 ||
-          dismissalBusy ||
-          today != DateUtils.dateOnly(DateTime.now()) ||
-          !routeUnchanged()) {
-        return;
-      }
-      await _openInsight(match);
+      final result = await service.readMatches(now: _now());
+      final visible = result.visibleExact;
+      if (!mounted || !routeUnchanged() || visible.isEmpty) return;
+      await _openInsight(visible.first.insight);
     } catch (_) {}
   }
 
-  Future<void> _hideInsight() async {
-    final dismissal = _dismissalStore;
-    if (dismissal == null || dismissalBusy) return;
-    final day = DateUtils.dateOnly(DateTime.now());
-    setState(() {
-      dismissalBusy = true;
-      dismissalError = false;
-    });
+  Future<void> _hideCard(SavedInsight insight) async {
+    final service = _matchService;
+    if (service == null || dismissalBusy) return;
+    final l = AppLocalizations.of(context)!;
+    setState(() => dismissalBusy = true);
     try {
-      await dismissal.hide(day);
+      await service.hideCard(insight.id, _now());
       if (!mounted) return;
-      matchGeneration++;
-      setState(() => matchedInsight = null);
-      if (day != DateUtils.dateOnly(DateTime.now())) {
-        _refreshMatch();
-        return;
-      }
-      setState(() => undoDay = day);
+      await _refreshMatch();
+      if (!mounted) return;
+      _showUndo(l.carouselCardHidden, (active) async {
+        await active.unhideCard(insight.id, _now());
+      });
     } catch (_) {
-      if (mounted) setState(() => dismissalError = true);
+      if (mounted) setState(() => matchError = true);
     } finally {
       if (mounted) setState(() => dismissalBusy = false);
     }
   }
 
-  Future<void> _undoHide(DateTime day) async {
-    final dismissal = _dismissalStore;
-    if (dismissal == null || dismissalBusy) return;
-    setState(() {
-      dismissalBusy = true;
-      dismissalError = false;
-    });
+  Future<void> _hideBlock() async {
+    final service = _matchService;
+    if (service == null || dismissalBusy) return;
+    final l = AppLocalizations.of(context)!;
+    setState(() => dismissalBusy = true);
     try {
-      await dismissal.unhide(day);
-      if (mounted) {
-        setState(() => undoDay = null);
-        _refreshMatch();
-      }
+      await service.hideBlock(_now());
+      if (!mounted) return;
+      await _refreshMatch();
+      if (!mounted) return;
+      _showUndo(l.carouselBlockHidden, (active) async {
+        await active.unhideBlock(_now());
+      });
     } catch (_) {
-      if (mounted) setState(() => dismissalError = true);
+      if (mounted) setState(() => matchError = true);
     } finally {
       if (mounted) setState(() => dismissalBusy = false);
     }
   }
 
-  Future<void> _openMatchedInsight() async {
-    final item = matchedInsight;
-    if (item != null) await _openInsight(item);
+  void _showUndo(
+    String message,
+    Future<void> Function(InsightMatchService service) action,
+  ) {
+    final l = AppLocalizations.of(context)!;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(message),
+        action: SnackBarAction(
+          label: l.libraryUndo,
+          onPressed: () {
+            final service = _matchService;
+            if (service == null) return;
+            unawaited(() async {
+              try {
+                await action(service);
+                if (mounted) await _refreshMatch();
+              } catch (_) {
+                if (mounted) setState(() => matchError = true);
+              }
+            }());
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _recordFirstShown(SavedInsight insight) async {
+    final service = _matchService;
+    final current = matches;
+    if (service == null ||
+        current == null ||
+        current.pinnedFirstId != null ||
+        current.firstRecordedId != null ||
+        widget.readOnly) {
+      return;
+    }
+    // Only the visible feed tab on the active root route may record a display.
+    if (selectedTab != 0 || !(ModalRoute.of(context)?.isCurrent ?? true)) {
+      return;
+    }
+    final today = _today;
+    if (DateUtils.dateOnly(current.localDay) != today ||
+        today != DateUtils.dateOnly(_now())) {
+      return;
+    }
+    final expires = current.expiresAt;
+    if (expires != null && !_now().isBefore(expires)) return;
+    final visible = current.visibleExact;
+    if (visible.isEmpty || visible.first.insight.id != insight.id) return;
+    // Record against the snapshot's local day, never a freshly-read day after
+    // midnight, so a delayed callback cannot rotate another day.
+    try {
+      await service.recordFirstShown(insight.id, current.localDay);
+      if (mounted && identical(matches, current)) await _refreshMatch();
+    } catch (_) {}
   }
 
   Future<void> _openInsight(SavedInsight item) async {
     final current = store;
-    final insights =
-        widget.insightStore ??
-        (current is InsightStore ? current as InsightStore : null);
+    final insights = _insightStore;
     if (current == null || insights == null) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
@@ -945,23 +956,40 @@ class _HistoryScreenState extends State<HistoryScreen>
           entryChanges: entryChanges,
           insight: item,
           trashed: false,
-          onChanged: _refreshMatch,
-          openEntry: (entry) => Navigator.of(context).push<void>(
-            MaterialPageRoute(
-              builder: (_) =>
-                  EntryDetail(saved: entry, store: current, onChanged: _open),
-            ),
-          ),
+          onChanged: _onInsightChanged,
+          openEntry: (entry) {
+            unawaited(_openEntryFromInsight(entry));
+          },
         ),
       ),
     );
-    if (mounted) _refreshMatch();
+    if (mounted) _onInsightChanged();
+  }
+
+  Future<void> _openEntryFromInsight(SavedEntry entry) async {
+    final current = store;
+    if (current == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) =>
+            EntryDetail(saved: entry, store: current, onChanged: _open),
+      ),
+    );
+    if (!mounted) return;
+    entryChanges.value++;
+    _onInsightChanged();
+  }
+
+  void _onInsightChanged() {
+    if (!mounted) return;
+    libraryKey.currentState?.reload();
+    unawaited(_refreshMatch());
   }
 
   Future<void> _refreshSummary() async {
     final current = store;
     if (!mounted || widget.readOnly || current == null) return;
-    final next = current.readSummary(days: 7, through: DateTime.now());
+    final next = current.readSummary(days: 7, through: _now());
     setState(() {
       summary = next;
     });
@@ -1008,9 +1036,7 @@ class _HistoryScreenState extends State<HistoryScreen>
       _scheduleDayChange();
       cleanupTimer = Timer.periodic(const Duration(minutes: 1), (_) {
         _cleanup();
-        final today = DateUtils.dateOnly(DateTime.now());
-        if (today != matchDay) {
-          matchDay = today;
+        if (_today != DateUtils.dateOnly(_now()) || _matchExpired()) {
           _refreshMatch();
         }
       });
@@ -1036,7 +1062,8 @@ class _HistoryScreenState extends State<HistoryScreen>
       loading = true;
       error = false;
       matchGeneration++;
-      matchedInsight = null;
+      matches = null;
+      matchError = false;
     });
     try {
       if (store == null) {
@@ -1127,12 +1154,16 @@ class _HistoryScreenState extends State<HistoryScreen>
     }
   }
 
+  bool _matchExpired() {
+    final expires = matches?.expiresAt;
+    return expires != null && !_now().isBefore(expires);
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _cleanup();
       _refreshSummary();
-      matchDay = DateUtils.dateOnly(DateTime.now());
       _refreshMatch();
       _scheduleDayChange();
     }
@@ -1154,6 +1185,7 @@ class _HistoryScreenState extends State<HistoryScreen>
   void dispose() {
     cleanupTimer?.cancel();
     dayTimer?.cancel();
+    matchExpiryTimer?.cancel();
     scrollController.dispose();
     cleanupVersion.dispose();
     entryChanges.dispose();
@@ -1173,8 +1205,97 @@ class _HistoryScreenState extends State<HistoryScreen>
     if (saved == true && mounted) {
       // Сводка-вкладка перечитывает данные после новой записи.
       tabGeneration++;
+      entryChanges.value++;
+      libraryKey.currentState?.reload();
       await _open();
     }
+  }
+
+  Future<void> _newInsight() async {
+    final current = store;
+    final insights = _insightStore;
+    if (!mounted || current == null || insights == null) return;
+    final saved = await openNewInsight(
+      context,
+      store: insights,
+      entries: current,
+    );
+    if (!mounted || saved == null) return;
+    libraryKey.currentState?.reload();
+    _refreshMatch();
+  }
+
+  Future<void> _openLibraryEntry(SavedEntry saved) async {
+    final current = store;
+    if (current == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) =>
+            EntryDetail(saved: saved, store: current, onChanged: _open),
+      ),
+    );
+    if (!mounted) return;
+    entryChanges.value++;
+    _onInsightChanged();
+  }
+
+  Widget _helpedBuilder(BuildContext context, SavedInsight insight) {
+    final insights = _insightStore;
+    if (insights == null) return const SizedBox.shrink();
+    return InsightHelpedButton(
+      store: insights,
+      insightId: insight.id,
+      count: insight.helpedEvents.length,
+      onChanged: () async {
+        await _refreshMatch();
+      },
+    );
+  }
+
+  Future<void> _openMatches() async {
+    final current = store;
+    final insights = _insightStore;
+    final service = _matchService;
+    if (current == null || insights == null || service == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => InsightMatchesScreen(
+          service: service,
+          store: insights,
+          entries: current,
+          openEntry: (entry) {
+            unawaited(_openLibraryEntry(entry));
+          },
+          entryChanges: entryChanges,
+          onChanged: _onInsightChanged,
+          now: _now,
+          onNewEntry: () {
+            unawaited(_newEntry());
+          },
+        ),
+      ),
+    );
+    if (mounted) _onInsightChanged();
+  }
+
+  void _toggleCreateMenu() {
+    if (_PreferencesScope.maybeOf(context)?.saving == true) return;
+    setState(() => createMenuOpen = !createMenuOpen);
+  }
+
+  void _closeCreateMenu() {
+    if (!createMenuOpen || !mounted) return;
+    setState(() => createMenuOpen = false);
+  }
+
+  Future<void> _createEntryFromMenu() async {
+    _closeCreateMenu();
+    await _newEntry();
+  }
+
+  Future<void> _createInsightFromMenu() async {
+    _closeCreateMenu();
+    await _newInsight();
   }
 
   void _maybeLoadMore() {
@@ -1324,112 +1445,38 @@ class _HistoryScreenState extends State<HistoryScreen>
                           label: Text(l.newEntry),
                         ),
                       ),
-                      if (store is PeriodStore)
-                        CurrentPeriod(
-                          store: store as PeriodStore,
-                          refresh: entryChanges,
-                          onChanged: _refreshMatch,
-                        ),
-                      if (dismissalError)
-                        TextButton(
-                          onPressed: _refreshMatch,
-                          child: Text(l.insightDismissalError),
-                        ),
-                      if (undoDay == DateUtils.dateOnly(DateTime.now()))
+                      if (matchError) ...[
+                        const SizedBox(height: 8),
                         Row(
                           children: [
-                            Expanded(child: Text(l.insightHidden)),
+                            Expanded(child: Text(l.matchReadError)),
                             TextButton(
-                              onPressed: dismissalBusy
-                                  ? null
-                                  : () => _undoHide(undoDay!),
-                              child: Text(l.periodUndo),
+                              onPressed: _refreshMatch,
+                              child: Text(l.retry),
                             ),
                           ],
                         ),
-                      if (matchedInsight != null)
-                        Container(
-                          margin: const EdgeInsets.only(top: 8, bottom: 8),
-                          padding: const EdgeInsets.fromLTRB(16, 8, 8, 12),
-                          decoration: BoxDecoration(
-                            color: light
-                                ? const Color(0xffdfe5ce)
-                                : colors.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Icon(
-                                    Icons.bookmark_border,
-                                    size: 22,
-                                    color: diaryInk,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      l.insightFromYours,
-                                      style: theme.textTheme.titleMedium
-                                          ?.copyWith(
-                                            color: diaryInk,
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                    ),
-                                  ),
-                                  if (_dismissalStore != null)
-                                    PopupMenuButton<String>(
-                                      icon: Icon(
-                                        Icons.more_horiz,
-                                        color: diaryInk,
-                                      ),
-                                      enabled: !dismissalBusy,
-                                      onSelected: (_) => _hideInsight(),
-                                      itemBuilder: (_) => [
-                                        PopupMenuItem(
-                                          value: 'hide',
-                                          child: Text(l.insightHideToday),
-                                        ),
-                                      ],
-                                    ),
-                                ],
-                              ),
-                              InkWell(
-                                onTap: _openMatchedInsight,
-                                child: Padding(
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        matchedInsight!.draft.advice.first,
-                                        style: theme.textTheme.headlineSmall
-                                            ?.copyWith(
-                                              color: diaryInk,
-                                              fontSize: 21,
-                                              height: 1.08,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Text(
-                                        '${l.insightOpen} →',
-                                        style: theme.textTheme.titleMedium
-                                            ?.copyWith(
-                                              color: diaryGreen,
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
+                      ],
+                      if (matches case final result?
+                          when result.carouselAvailable)
+                        InsightCarousel(
+                          matches: result,
+                          onOpenInsight: (insight) {
+                            unawaited(_openInsight(insight));
+                          },
+                          onOpenMatches: () {
+                            unawaited(_openMatches());
+                          },
+                          onHideCard: (insight) {
+                            unawaited(_hideCard(insight));
+                          },
+                          onHideBlock: () {
+                            unawaited(_hideBlock());
+                          },
+                          onFirstShown: (insight) {
+                            unawaited(_recordFirstShown(insight));
+                          },
+                          helpedBuilder: _helpedBuilder,
                         ),
                       if (summary != null)
                         SummaryPreview(
@@ -1590,9 +1637,20 @@ class _HistoryScreenState extends State<HistoryScreen>
     if (widget.readOnly) return _feed(context);
     final l = AppLocalizations.of(context)!;
     final currentStore = store;
-    final insights =
-        widget.insightStore ??
-        (currentStore is InsightStore ? currentStore as InsightStore : null);
+    final insights = _insightStore;
+    final preferences = _PreferencesScope.maybeOf(context);
+    final canWrite = currentStore != null && preferences?.saving != true;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    // The bottom bar reserves 12 dp above its visible surface for the raised
+    // plus. Keep that transparent strip identical to the current root screen.
+    final rootBackground = switch (selectedTab) {
+      0 => theme.brightness == Brightness.light
+          ? const Color(0xfffbf4f0)
+          : colors.surface,
+      2 => colors.surfaceContainerLow,
+      _ => theme.scaffoldBackgroundColor,
+    };
     // Заглушка для вкладок, которым нужен открытый store.
     Widget unavailable() => Scaffold(
       body: Center(
@@ -1609,73 +1667,91 @@ class _HistoryScreenState extends State<HistoryScreen>
       ),
     );
     return Scaffold(
-      body: IndexedStack(
-        index: selectedTab,
+      backgroundColor: rootBackground,
+      body: Stack(
         children: [
-          _feed(context),
-          if (currentStore != null && insights != null)
-            InsightsScreen(
-              key: ValueKey(dataVersion),
-              store: insights,
-              entries: currentStore,
-              entryChanges: entryChanges,
-              onChanged: _refreshMatch,
-              openEntry: (saved) async {
-                await Navigator.of(context).push<void>(
-                  MaterialPageRoute(
-                    builder: (_) => EntryDetail(
-                      saved: saved,
-                      store: currentStore,
-                      onChanged: _open,
-                    ),
-                  ),
-                );
-                if (mounted) entryChanges.value++;
-              },
-            )
-          else
-            unavailable(),
-          if (currentStore != null)
-            // Новая версия на каждый вход на вкладку: сводка перечитывает данные.
-            SummaryScreen(
-              key: ValueKey(('summary', tabGeneration)),
-              store: currentStore,
-              now: widget.now,
-              periodStore: currentStore is PeriodStore
-                  ? currentStore as PeriodStore
-                  : null,
-            )
-          else
-            unavailable(),
-          _SettingsScreen(root: true, store: currentStore),
+          IndexedStack(
+            index: selectedTab,
+            children: [
+              _feed(context),
+              if (currentStore != null)
+                // Новая версия на каждый вход на вкладку: сводка перечитывает данные.
+                SummaryScreen(
+                  key: ValueKey(('summary', tabGeneration)),
+                  store: currentStore,
+                  now: widget.now,
+                )
+              else
+                unavailable(),
+              if (currentStore != null && insights != null)
+                InsightsScreen(
+                  key: libraryKey,
+                  store: insights,
+                  entries: currentStore,
+                  entryChanges: entryChanges,
+                  onChanged: _onInsightChanged,
+                  onOpenMatches: () {
+                    unawaited(_openMatches());
+                  },
+                  onOpenNewInsight: () {
+                    unawaited(_newInsight());
+                  },
+                  openEntry: (saved) {
+                    unawaited(_openLibraryEntry(saved));
+                  },
+                )
+              else
+                unavailable(),
+              _SettingsScreen(root: true, store: currentStore),
+            ],
+          ),
+          if (createMenuOpen)
+            Positioned.fill(
+              child: _CreateMenuLayer(
+                onClose: _closeCreateMenu,
+                onEntry: () {
+                  unawaited(_createEntryFromMenu());
+                },
+                onInsight: () {
+                  unawaited(_createInsightFromMenu());
+                },
+              ),
+            ),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: selectedTab,
-        onDestinationSelected: (index) {
-          if (_PreferencesScope.maybeOf(context)?.saving == true) return;
-          tabGeneration++;
-          setState(() => selectedTab = index);
-          if (index == 0) _refreshMatch();
-        },
-        destinations: [
-          NavigationDestination(
-            icon: const Icon(Icons.view_agenda_outlined),
-            label: l.feedTitle,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.lightbulb_outline),
-            label: l.insightsTitle,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.bar_chart),
-            label: l.statsTab,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.settings_outlined),
-            label: l.settings,
-          ),
-        ],
+      bottomNavigationBar: Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: NavigationBar(
+          selectedIndex: selectedTab,
+          onDestinationSelected: (index) {
+            if (preferences?.saving == true) return;
+            setState(() {
+              createMenuOpen = false;
+              tabGeneration++;
+              selectedTab = index;
+            });
+            if (index == 0) _refreshMatch();
+            if (index == 2) libraryKey.currentState?.reload();
+          },
+          destinations: [
+            NavigationDestination(
+              icon: const Icon(Icons.view_agenda_outlined),
+              label: l.feedTitle,
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.bar_chart),
+              label: l.summary,
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.lightbulb_outline),
+              label: l.insightsTitle,
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.settings_outlined),
+              label: l.settings,
+            ),
+          ],
+        ),
       ),
       floatingActionButtonLocation: const _RootAddLocation(),
       floatingActionButton: Material(
@@ -1689,18 +1765,193 @@ class _HistoryScreenState extends State<HistoryScreen>
           height: 48,
           child: IconButton(
             key: const ValueKey('root-new-entry'),
-            tooltip: l.newEntry,
+            tooltip: l.createMenuTooltip,
             color: Theme.of(context).brightness == Brightness.light
                 ? Colors.white
                 : Theme.of(context).colorScheme.onPrimary,
-            onPressed:
-                store != null &&
-                    _PreferencesScope.maybeOf(context)?.saving != true
-                ? _newEntry
-                : null,
-            icon: const Icon(Icons.add, size: 30),
+            onPressed: canWrite ? _toggleCreateMenu : null,
+            icon: AnimatedRotation(
+              turns: createMenuOpen ? .125 : 0,
+              duration: const Duration(milliseconds: 160),
+              child: const Icon(Icons.add, size: 30),
+            ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _CreateMenuLayer extends StatelessWidget {
+  const _CreateMenuLayer({
+    required this.onClose,
+    required this.onEntry,
+    required this.onInsight,
+  });
+
+  final VoidCallback onClose;
+  final VoidCallback onEntry;
+  final VoidCallback onInsight;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    Widget option({
+      required Key key,
+      required IconData icon,
+      required String title,
+      required String subtitle,
+      required VoidCallback onTap,
+      required Color tint,
+    }) => Material(
+      color: colors.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        key: key,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.all(11),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: tint.withValues(alpha: .16),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: tint, size: 22),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        height: 1.25,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Icon(
+                Icons.chevron_right,
+                color: colors.onSurfaceVariant,
+                size: 20,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return Semantics(
+      scopesRoute: true,
+      explicitChildNodes: true,
+      label: l.createMenuTitle,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              key: const ValueKey('create-menu-scrim'),
+              behavior: HitTestBehavior.opaque,
+              onTap: onClose,
+            ),
+          ),
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 64),
+              child: Material(
+                key: const ValueKey('create-menu'),
+                elevation: 8,
+                color: colors.surface,
+                borderRadius: BorderRadius.circular(20),
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  l.createMenuTitle,
+                                  style: theme.textTheme.titleLarge?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  l.createMenuHint,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            key: const ValueKey('create-menu-close'),
+                            tooltip: l.createMenuClose,
+                            onPressed: onClose,
+                            icon: const Icon(Icons.close),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      option(
+                        key: const ValueKey('create-entry'),
+                        icon: Icons.edit_note,
+                        title: l.createMenuEntry,
+                        subtitle: l.createMenuEntrySubtitle,
+                        onTap: onEntry,
+                        tint: colors.primary,
+                      ),
+                      const SizedBox(height: 8),
+                      option(
+                        key: const ValueKey('create-insight'),
+                        icon: Icons.lightbulb_outline,
+                        title: l.createMenuInsight,
+                        subtitle: l.createMenuInsightSubtitle,
+                        onTap: onInsight,
+                        tint: Theme.of(context).brightness == Brightness.light
+                            ? const Color(0xff9a5a18)
+                            : const Color(0xffe7ad6d),
+                      ),
+                      const SizedBox(height: 4),
+                      TextButton(
+                        key: const ValueKey('create-menu-cancel'),
+                        onPressed: onClose,
+                        child: Text(l.cancel),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1712,7 +1963,9 @@ class _RootAddLocation extends FloatingActionButtonLocation {
   @override
   Offset getOffset(ScaffoldPrelayoutGeometry geometry) => Offset(
     (geometry.scaffoldSize.width - geometry.floatingActionButtonSize.width) / 2,
-    geometry.contentBottom - 12,
+    // The bottom bar reserves its top 12 dp for the raised plus, so the
+    // scaffold's content bottom is already the button's top edge.
+    geometry.contentBottom,
   );
 }
 
@@ -1752,7 +2005,6 @@ class _HistoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final entry = saved.entry;
@@ -1788,11 +2040,6 @@ class _HistoryCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _EntryRatingPills(entry: entry, scales: scales),
-              if (entry.stateLabel case final label?)
-                Text(
-                  stateLabelText(l, label),
-                  style: theme.textTheme.bodySmall,
-                ),
               if (saved.activities.isNotEmpty) ...[
                 const SizedBox(height: 5),
                 _ActivityChipsRow(activities: saved.activities),
@@ -2814,7 +3061,7 @@ class _EntryFormState extends State<EntryForm> {
                 children: [
                   LayoutBuilder(
                     builder: (context, constraints) {
-                      final today = DateUtils.dateOnly(DateTime.now());
+                      final today = DateUtils.dateOnly(widget.now());
                       final yesterday = DateTime(
                         today.year,
                         today.month,
@@ -2888,9 +3135,7 @@ class _EntryFormState extends State<EntryForm> {
                         onPressed: saving
                             ? null
                             : () async {
-                                final today = DateUtils.dateOnly(
-                                  DateTime.now(),
-                                );
+                                final today = DateUtils.dateOnly(widget.now());
                                 final selected = await showDatePicker(
                                   context: context,
                                   initialDate: date.isAfter(today)
@@ -2926,7 +3171,7 @@ class _EntryFormState extends State<EntryForm> {
                                 final selected = await showTimePicker(
                                   context: context,
                                   initialTime: eventMinuteOfDay == null
-                                      ? TimeOfDay.now()
+                                      ? TimeOfDay.fromDateTime(widget.now())
                                       : TimeOfDay(
                                           hour: eventMinuteOfDay! ~/ 60,
                                           minute: eventMinuteOfDay! % 60,
@@ -2993,13 +3238,6 @@ class _EntryFormState extends State<EntryForm> {
                   ),
                   const SizedBox(height: 8),
                   for (final scale in scales) score(scale),
-                  StateLabelField(
-                    value: stateLabel,
-                    onChanged: (value) => setState(() {
-                      stateLabel = value;
-                      dirty = true;
-                    }),
-                  ),
                   const SizedBox(height: 10),
                   Text(l.sleep, style: theme.textTheme.titleMedium),
                   const SizedBox(height: 8),
@@ -3339,8 +3577,6 @@ class _EntryDetailState extends State<EntryDetail> {
                 );
               },
             ),
-            if (entry.stateLabel case final label?)
-              line(l.stateLabel, stateLabelText(l, label)),
             line(
               l.sleep,
               entry.sleepMinutes == null
@@ -3655,8 +3891,6 @@ class _TrashScreenState extends State<_TrashScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         _EntryRatingPills(entry: entry, scales: scales),
-                        if (entry.stateLabel case final label?)
-                          Text(stateLabelText(l, label)),
                         if (saved.activities.isNotEmpty)
                           _ActivityChipsRow(activities: saved.activities),
                         if (entry.note case final note?)

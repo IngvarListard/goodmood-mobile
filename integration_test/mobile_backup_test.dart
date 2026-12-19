@@ -6,6 +6,7 @@ import 'package:goodmood_mobile/activities/activity.dart';
 import 'package:goodmood_mobile/activities/activity_schema.dart';
 import 'package:goodmood_mobile/entries/entry.dart';
 import 'package:goodmood_mobile/entries/entry_repository.dart';
+import 'package:goodmood_mobile/insights/insight_repository.dart';
 import 'package:goodmood_mobile/portability/mobile_backup.dart';
 import 'package:goodmood_mobile/scales/diary_scale.dart';
 import 'package:goodmood_mobile/scales/diary_scale_schema.dart';
@@ -44,6 +45,20 @@ final document = Uint8List.fromList(
 
 Uint8List _payloadBytes(Map<String, dynamic> json) =>
     Uint8List.fromList(utf8.encode(jsonEncode(json)));
+
+void _removeV6(Map<String, dynamic> tables) {
+  for (final table in const [
+    'insight_conditions',
+    'insight_helped_events',
+    'insight_card_dismissals',
+    'insight_rotation',
+  ]) {
+    tables.remove(table);
+  }
+  for (final insight in tables['insights'] as List) {
+    (insight as Map<String, dynamic>).remove('text');
+  }
+}
 
 Matcher _backupError(String code) =>
     isA<MobileBackupException>().having((e) => e.code, 'code', code);
@@ -433,6 +448,7 @@ void main() {
         tables.remove('diary_scales');
         tables.remove('entry_ratings');
         tables.remove('hidden_series');
+        _removeV6(tables);
         if (version < 3) {
           tables.remove('activity_groups');
           tables.remove('activities');
@@ -562,7 +578,9 @@ void main() {
         jsonDecode(utf8.decode(backup.encode())) as Map<String, dynamic>;
     raw['version'] = 4;
     raw['schemaVersion'] = 14;
-    (raw['tables'] as Map<String, dynamic>).remove('dismissals');
+    final tables = raw['tables'] as Map<String, dynamic>;
+    tables.remove('dismissals');
+    _removeV6(tables);
     final old = MobileBackup.parse(_payloadBytes(raw));
     expect(
       await target.restoreMobileBackup(old, sealArchive: copyArchive),
@@ -574,6 +592,133 @@ void main() {
       restored.archive.map((item) => item.toJson()),
       backup.archive.map((item) => item.toJson()),
     );
+  });
+
+  testWidgets('v5 copy restores legacy fields without v6 data', (_) async {
+    final rawDb = await openDatabase(sourcePath, singleInstance: false);
+    await rawDb.insert('insights', {
+      'id': 1,
+      'context': 'Legacy synthetic context',
+      'category': 'general',
+      'advice': jsonEncode(['Legacy first advice', 'Legacy second advice']),
+      'identity': 'Legacy synthetic identity',
+      'entry_id': 999,
+      'created_at': 1,
+      'updated_at': 2,
+      'deleted_at': null,
+      'state_label': 'neutral',
+      'period_label': null,
+      'text': null,
+    });
+    await rawDb.close();
+    await source.hide(DateTime(2024, 3, 31));
+    final backup = await source.createMobileBackup(openArchive: copyArchive);
+    final raw =
+        jsonDecode(utf8.decode(backup.encode())) as Map<String, dynamic>;
+    raw['version'] = 5;
+    raw['schemaVersion'] = 15;
+    final tables = raw['tables'] as Map<String, dynamic>;
+    _removeV6(tables);
+    final old = MobileBackup.parse(_payloadBytes(raw));
+    expect(old.tables['insight_conditions'], isEmpty);
+    expect(old.tables['insight_helped_events'], isEmpty);
+    expect(old.tables['insight_card_dismissals'], isEmpty);
+    expect(old.tables['insight_rotation'], isEmpty);
+    expect(old.tables['insights']!.single['text'], isNull);
+    expect(
+      await target.restoreMobileBackup(old, sealArchive: copyArchive),
+      isTrue,
+    );
+    final restored = (await target.readInsightById(1))!;
+    expect(restored.text, isNull);
+    expect(restored.context, 'Legacy synthetic context');
+    expect(restored.category, InsightCategory.general);
+    expect(restored.advice, ['Legacy first advice', 'Legacy second advice']);
+    expect(restored.identity, 'Legacy synthetic identity');
+    expect(restored.entryId, 999);
+    expect(restored.stateLabel, StateLabel.neutral);
+    expect(restored.conditions, isEmpty);
+    expect(restored.helpedEvents, isEmpty);
+    expect(await target.isHidden(DateTime(2024, 3, 31)), isTrue);
+    final restoredBackup = await target.createMobileBackup(
+      openArchive: copyArchive,
+    );
+    expect(restoredBackup.tables['insight_conditions'], isEmpty);
+    expect(restoredBackup.tables['insight_helped_events'], isEmpty);
+    expect(restoredBackup.tables['insight_card_dismissals'], isEmpty);
+    expect(restoredBackup.tables['insight_rotation'], isEmpty);
+    expect(restoredBackup.tables['dismissals'], [
+      {'day': '2024-03-31'},
+    ]);
+  });
+
+  testWidgets('v6 insight data survives manual and safety copy restores', (
+    _,
+  ) async {
+    final entryId = await source.create(
+      Entry(
+        date: DateTime(2024, 3, 31),
+        ratings: {'mood': 2, 'energy': 7, 'anxiety': 4},
+      ),
+    );
+    final insight = await source.createInsight(
+      InsightDraft(
+        text: 'Synthetic first line\nSynthetic second line',
+        conditions: const [
+          InsightCondition('mood', 0, 3),
+          InsightCondition('energy', 6, 10),
+        ],
+        entryId: entryId,
+      ),
+    );
+    await source.addHelpedEvent(insight.id);
+    await source.hide(DateTime(2024, 3, 31));
+    await source.hideCard(insight.id, DateTime(2024, 3, 31));
+    await source.recordInsightFirstShown(insight.id, DateTime(2024, 3, 31));
+    final manual = MobileBackup.parse(
+      (await source.createMobileBackup(openArchive: copyArchive)).encode(),
+    );
+    final safety = MobileBackup.parse(
+      (await target.createMobileBackup(openArchive: copyArchive)).encode(),
+    );
+    expect(
+      await target.restoreMobileBackup(
+        manual,
+        safetyCopy: safety,
+        sealArchive: copyArchive,
+      ),
+      isTrue,
+    );
+    final restored = (await target.readInsightById(insight.id))!;
+    expect(restored.text, 'Synthetic first line\nSynthetic second line');
+    expect(restored.conditions, const [
+      InsightCondition('mood', 0, 3),
+      InsightCondition('energy', 6, 10),
+    ]);
+    expect(restored.entryId, entryId);
+    expect(restored.helpedEvents, hasLength(1));
+    expect(await target.isHidden(DateTime(2024, 3, 31)), isTrue);
+    expect(await target.isCardHidden(insight.id, DateTime(2024, 3, 31)), isTrue);
+    expect(await target.readHiddenCards(DateTime(2024, 3, 31)), {insight.id});
+    expect(await target.readFirstInsightId(DateTime(2024, 3, 31)), insight.id);
+    expect(await target.isHidden(DateTime(2024, 4)), isFalse);
+    final safetyBeforeReverse = MobileBackup.parse(
+      (await target.createMobileBackup(openArchive: copyArchive)).encode(),
+    );
+    expect(
+      await target.restoreMobileBackup(
+        safety,
+        safetyCopy: safetyBeforeReverse,
+        sealArchive: copyArchive,
+      ),
+      isTrue,
+    );
+    final restoredSafety = await target.createMobileBackup(
+      openArchive: copyArchive,
+    );
+    expect(restoredSafety.tables, safety.tables);
+    expect(await target.readInsightById(insight.id), isNull);
+    expect(await target.isHidden(DateTime(2024, 3, 31)), isFalse);
   });
 
   testWidgets('a lone dismissal needs no safety copy but is replaced', (

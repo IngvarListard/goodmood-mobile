@@ -165,9 +165,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get activityGames => 'Games';
 
   @override
-  String get save => 'Save entry';
-
-  @override
   String get saveChanges => 'Save changes';
 
   @override
@@ -425,120 +422,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get feedTitle => 'Feed';
 
   @override
-  String get statsTab => 'Statistics';
-
-  @override
-  String get insightsSubtitle => 'Your advice to yourself';
-
-  @override
-  String get insightFromYours => 'From your insights';
-
-  @override
-  String get insightOpen => 'Open insight';
-
-  @override
-  String get insightHideToday => 'Hide for today';
-
-  @override
-  String get insightHidden => 'Insight hidden for today';
-
-  @override
-  String get insightDismissalError =>
-      'Could not update insight visibility. Please try again.';
-
-  @override
-  String get insightNew => 'New insight';
-
-  @override
-  String get insightSave => 'Save';
-
-  @override
-  String get insightEdit => 'Edit insight';
-
-  @override
-  String get insightAll => 'All';
-
-  @override
-  String get insightProductivity => 'Productivity';
-
-  @override
-  String get insightCoping => 'Coping';
-
-  @override
-  String get insightIdentityCategory => 'About me';
-
-  @override
-  String get insightGeneral => 'General';
-
-  @override
-  String get insightEmpty => 'No insights yet. Create your first insight.';
-
-  @override
-  String get insightFilterEmpty => 'No insights in this category.';
-
-  @override
-  String get insightReadError => 'Could not read insights. Please try again.';
-
-  @override
-  String get insightContext => 'Context';
-
-  @override
-  String get insightCategory => 'Category';
-
-  @override
-  String get insightAdvice => 'Advice to myself';
-
-  @override
-  String get insightAddAdvice => 'Add advice';
-
-  @override
-  String get insightRemoveAdvice => 'Remove advice';
-
-  @override
-  String get insightIdentity => 'What I understood about myself (optional)';
-
-  @override
-  String get insightEntry => 'Linked entry (optional)';
-
-  @override
-  String get insightChooseEntry => 'Choose an entry';
-
-  @override
-  String get insightRemoveEntry => 'Remove link';
-
-  @override
-  String get insightEntryUnavailable => 'Linked entry is unavailable.';
-
-  @override
-  String get insightEntryError => 'Could not read the linked entry.';
-
-  @override
-  String get insightEntriesEmpty => 'No more entries.';
-
-  @override
-  String get insightRequired => 'Please enter some text.';
-
-  @override
-  String get insightDiscardTitle => 'Discard changes?';
-
-  @override
-  String get insightDeleteTitle => 'Move insight to trash?';
-
-  @override
-  String get insightDeleteMessage =>
-      'You can restore it later. The linked entry will not be deleted.';
-
-  @override
-  String get insightMutationError =>
-      'Could not change the insight. Please try again.';
-
-  @override
-  String get insightEntryStateLabel => 'Entry state label (optional)';
-
-  @override
-  String get insightPeriodLabel => 'Period label (optional)';
-
-  @override
   String get stateLabel => 'State label (optional)';
 
   @override
@@ -561,102 +444,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get stateSteady => 'Steady';
-
-  @override
-  String get periods => 'Periods';
-
-  @override
-  String get periodAdd => 'Add period';
-
-  @override
-  String get periodEdit => 'Edit period';
-
-  @override
-  String get periodsEmpty => 'No periods yet. Add a period.';
-
-  @override
-  String get periodsReadError => 'Could not read periods.';
-
-  @override
-  String get periodWriteError =>
-      'Could not change the period. Please try again.';
-
-  @override
-  String get periodStart => 'Start date';
-
-  @override
-  String get periodEnd => 'End date';
-
-  @override
-  String get periodLabel => 'State label';
-
-  @override
-  String get periodInvalid => 'Start date must not be after end date.';
-
-  @override
-  String get periodDelete => 'Delete period';
-
-  @override
-  String get periodDeleteTitle => 'Delete period?';
-
-  @override
-  String get periodDeleteMessage =>
-      'This deletes only the period, not your entries.';
-
-  @override
-  String get periodOngoing => 'Ongoing';
-
-  @override
-  String get periodConflict =>
-      'This period overlaps existing history. Edit the history to resolve it.';
-
-  @override
-  String get periodCurrent => 'Current period';
-
-  @override
-  String get periodStartQuick => 'Start period';
-
-  @override
-  String get periodSwitch => 'Switch period';
-
-  @override
-  String get periodFinish => 'Finish today';
-
-  @override
-  String get periodRemove => 'Remove period';
-
-  @override
-  String get periodUndo => 'Undo';
-
-  @override
-  String get periodChooseLabel => 'Choose a state label';
-
-  @override
-  String get periodOtherDate => 'Choose another date';
-
-  @override
-  String periodFromEntries(String date) {
-    return 'From entries: $date';
-  }
-
-  @override
-  String get periodSuggestionReadError => 'Could not read the suggested date.';
-
-  @override
-  String get periodReplaceTitle => 'Replace the current label?';
-
-  @override
-  String get periodReplaceMessage =>
-      'The start date is the same. Replace the label instead?';
-
-  @override
-  String get periodReplace => 'Replace label';
-
-  @override
-  String get periodChanged => 'Period changed';
-
-  @override
-  String get periodRemoved => 'Period removed';
 
   @override
   String get reminderInsight => 'Insight';
@@ -760,9 +547,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get portabilityMore => 'Load more';
-
-  @override
-  String get portabilityUnknown => 'Unknown';
 
   @override
   String get portabilityYes => 'Yes';
@@ -1317,7 +1101,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get emptyDiaryEntry =>
-      'Add a rating, activity, sleep, note, or state tag before saving.';
+      'Add a rating, activity, sleep, or note before saving.';
 
   @override
   String entryDisabledScale(String name) {
@@ -1338,4 +1122,620 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get entryScoreRule =>
       'The score averages the ratings used. Reverse scales count as 10 minus the rating. Missing and excluded ratings do not count.';
+
+  @override
+  String get conditionTitle => 'Conditions';
+
+  @override
+  String get conditionIntro =>
+      'The thought will be suggested when all conditions match the latest entry.';
+
+  @override
+  String get conditionThoughtPreview => 'Thought';
+
+  @override
+  String get conditionEmptyTitle => 'No conditions yet';
+
+  @override
+  String get conditionEmptyHint =>
+      'No conditions yet. If you save now, the thought will have no hint.';
+
+  @override
+  String get conditionAdd => 'Add condition';
+
+  @override
+  String get conditionAddScale => 'Add scale';
+
+  @override
+  String get conditionCloseScalePicker => 'Close scale picker';
+
+  @override
+  String get conditionAllScalesAdded => 'All scales are already added.';
+
+  @override
+  String conditionRemove(String name) {
+    return 'Remove condition “$name”';
+  }
+
+  @override
+  String conditionPresets(String name) {
+    return 'Presets for “$name”';
+  }
+
+  @override
+  String conditionRangeText(int from, int to) {
+    return 'from $from to $to';
+  }
+
+  @override
+  String conditionRangeSemantics(String name) {
+    return '“$name” range from 0 to 10';
+  }
+
+  @override
+  String get conditionSave => 'Save conditions';
+
+  @override
+  String get conditionSaveWithout => 'Save without conditions';
+
+  @override
+  String get conditionBack => 'Back without saving';
+
+  @override
+  String conditionSnapshot(String date) {
+    return 'Ranges from the entry of $date (±1). This is a snapshot, not a link to the entry.';
+  }
+
+  @override
+  String conditionSkippedOne(String name) {
+    return '“$name” is not rated — no condition added.';
+  }
+
+  @override
+  String conditionSkippedMany(String names) {
+    return 'Not rated: $names — no conditions added.';
+  }
+
+  @override
+  String get conditionUndoSubstitution => 'Restore previous';
+
+  @override
+  String get conditionSourceTitle => 'Use an entry';
+
+  @override
+  String get conditionSourceNote =>
+      'Entry ratings with a ±1 margin. The thought\'s link will not change.';
+
+  @override
+  String get conditionSourceEmpty =>
+      'No entries yet. Set ranges manually or with presets.';
+
+  @override
+  String get conditionLatestEntry => 'From latest entry';
+
+  @override
+  String get conditionOtherEntry => 'Another entry';
+
+  @override
+  String get conditionEntriesError =>
+      'Could not read entries. Please try again.';
+
+  @override
+  String get conditionChooseEntry => 'Choose an entry';
+
+  @override
+  String get conditionNoNote => 'No note';
+
+  @override
+  String get conditionLatestBadge => 'Latest';
+
+  @override
+  String get presetLowNeuter => 'Low';
+
+  @override
+  String get presetLowFeminine => 'Low';
+
+  @override
+  String get presetLowMasculine => 'Low';
+
+  @override
+  String get presetMidNeuter => 'Medium';
+
+  @override
+  String get presetMidFeminine => 'Medium';
+
+  @override
+  String get presetMidMasculine => 'Medium';
+
+  @override
+  String get presetHighNeuter => 'High';
+
+  @override
+  String get presetHighFeminine => 'High';
+
+  @override
+  String get presetHighMasculine => 'High';
+
+  @override
+  String get createMenuTooltip => 'Create entry or insight';
+
+  @override
+  String get createMenuTitle => 'What to add?';
+
+  @override
+  String get createMenuHint => 'Choose where to start. Input can be cancelled.';
+
+  @override
+  String get createMenuEntry => 'Entry';
+
+  @override
+  String get createMenuEntrySubtitle => 'Rate mood, energy and anxiety';
+
+  @override
+  String get createMenuInsight => 'Insight';
+
+  @override
+  String get createMenuInsightSubtitle => 'Save a thought that will help later';
+
+  @override
+  String get createMenuClose => 'Close menu';
+
+  @override
+  String get libraryTitle => 'Personal insights';
+
+  @override
+  String get libraryNewThought => 'New thought';
+
+  @override
+  String get libraryOpenMatches => 'Matches';
+
+  @override
+  String get librarySearchTooltip => 'Search thoughts';
+
+  @override
+  String get libraryTrashTooltip => 'Trash';
+
+  @override
+  String libraryTrashBadgeSemantics(int count) {
+    return 'Trash, thoughts: $count';
+  }
+
+  @override
+  String get libraryTabAssigned => 'With cue';
+
+  @override
+  String get libraryTabUnassigned => 'Without cue';
+
+  @override
+  String libraryAssignedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count thoughts with cue',
+      one: '$count thought with cue',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String libraryUnassignedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count thoughts without cue',
+      one: '$count thought without cue',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String libraryUpdatedOn(String date) {
+    return 'Updated $date';
+  }
+
+  @override
+  String get libraryConditions => 'Conditions';
+
+  @override
+  String get libraryHelped => 'It helped me';
+
+  @override
+  String libraryHelpedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count marks',
+      one: '$count mark',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String libraryHelpedRemove(String date) {
+    return 'Remove mark from $date';
+  }
+
+  @override
+  String get libraryHelpedAdded => 'Marked: the thought helped';
+
+  @override
+  String get libraryHelpedRemoved => 'Mark removed';
+
+  @override
+  String get libraryHelpedError => 'Could not update marks. Please try again.';
+
+  @override
+  String get libraryReadError => 'Could not read thoughts. Please try again.';
+
+  @override
+  String get libraryMutationError =>
+      'Could not change the thought. Please try again.';
+
+  @override
+  String get libraryConditionsSaved => 'Conditions saved';
+
+  @override
+  String get libraryConditionsCleared => 'Thought is now without cue';
+
+  @override
+  String get libraryConditionsConfigured => 'Cue configured';
+
+  @override
+  String get libraryEmptyTitle => 'No thoughts yet';
+
+  @override
+  String get libraryEmptyText =>
+      'Write down what helps you in a difficult moment. A couple of lines is enough — no title or categories.';
+
+  @override
+  String get libraryCreateThought => 'Create a thought';
+
+  @override
+  String get libraryEmptyAssignedTitle => 'No thoughts with a cue';
+
+  @override
+  String get libraryEmptyAssignedText =>
+      'Add conditions to a thought so it appears when the latest entry matches all scales.';
+
+  @override
+  String get libraryGoUnassigned => 'Go to thoughts without a cue';
+
+  @override
+  String get libraryEmptyUnassignedTitle => 'Nothing here yet';
+
+  @override
+  String get libraryEmptyUnassignedText =>
+      'All thoughts already have conditions. Remove conditions from a thought or create a new one without a cue.';
+
+  @override
+  String get libraryGoAssigned => 'Go to thoughts with a cue';
+
+  @override
+  String get libraryTrashIntro =>
+      'Deleted thoughts are excluded from matches and search. Open a thought to restore it.';
+
+  @override
+  String get libraryTrashEmptyTitle => 'Trash is empty';
+
+  @override
+  String get libraryTrashEmptyText =>
+      'Deleted thoughts appear here. You can restore them with conditions and “It helped me” history.';
+
+  @override
+  String get libraryBackToLibrary => 'Back to library';
+
+  @override
+  String libraryTrashDeleted(String date) {
+    return 'Deleted $date';
+  }
+
+  @override
+  String get libraryTrashBannerTitle => 'Thought in trash';
+
+  @override
+  String libraryTrashBannerText(String date) {
+    return 'Deleted $date. Conditions, link and “It helped me” history are kept after restore.';
+  }
+
+  @override
+  String get libraryTrashRestored => 'Thought restored';
+
+  @override
+  String get libraryTrashMoved => 'Moved to trash';
+
+  @override
+  String get libraryDeleteTitle => 'Move thought to trash?';
+
+  @override
+  String get libraryDeleteMessage =>
+      'You can restore it later. Conditions, linked entry and “It helped me” history will be kept.';
+
+  @override
+  String get libraryUndo => 'Undo';
+
+  @override
+  String get libraryDetailTitle => 'Thought';
+
+  @override
+  String get libraryDetailTrashedTitle => 'Deleted thought';
+
+  @override
+  String libraryCreated(String date) {
+    return 'Created $date';
+  }
+
+  @override
+  String get libraryEditThought => 'Edit thought';
+
+  @override
+  String get libraryAdd => 'Add';
+
+  @override
+  String get libraryChange => 'Change';
+
+  @override
+  String get libraryNoConditions =>
+      'No conditions set. The thought stays in the library and search but does not appear in matches.';
+
+  @override
+  String get libraryNoConditionsTrashed =>
+      'No conditions — after restore the thought will be in “Without cue”.';
+
+  @override
+  String get libraryLinkedEntry => 'Linked entry';
+
+  @override
+  String get libraryLinkedEntryMissingTitle => 'Entry unavailable';
+
+  @override
+  String get libraryLinkedEntryMissingText =>
+      'The link is preserved, but the entry was not found. The thought and conditions are unchanged.';
+
+  @override
+  String get libraryLinkedEntryNote =>
+      'The link does not affect matching and remains even if the entry is deleted.';
+
+  @override
+  String get libraryLinkedEntryError => 'Could not read the linked entry.';
+
+  @override
+  String get libraryNoNote => 'No note';
+
+  @override
+  String get libraryLegacyIdentity => 'What I understood about myself';
+
+  @override
+  String get libraryHelpedNote =>
+      'Mark when the thought helped you. This is only for you.';
+
+  @override
+  String get libraryHelpedNoteTrashed => 'Marks are kept after restore.';
+
+  @override
+  String get libraryHelpedEmpty => 'No marks yet.';
+
+  @override
+  String get libraryUnlink => 'Remove link';
+
+  @override
+  String get libraryFormIntroNew =>
+      'In your own words. No title, categories or ratings needed.';
+
+  @override
+  String get libraryFormIntroEdit =>
+      'Conditions and “It helped me” history will be kept.';
+
+  @override
+  String get libraryTextLabel => 'Thought';
+
+  @override
+  String get libraryTextHint => 'What helps you in a difficult moment?';
+
+  @override
+  String get libraryTextRequired =>
+      'Enter the text of the thought. Only spaces and empty lines are not saved.';
+
+  @override
+  String get libraryConditionsOptionTitle => 'Cue conditions';
+
+  @override
+  String get libraryConditionsOptionSubAssigned =>
+      'Will be shown when all conditions match.';
+
+  @override
+  String get libraryConditionsOptionSubUnassigned =>
+      'Optional. Without conditions the thought stays in the library.';
+
+  @override
+  String get librarySetUp => 'Set up';
+
+  @override
+  String get libraryLinkOptional => 'Optional. Does not affect matching.';
+
+  @override
+  String get libraryLinkEntrySheetTitle => 'Link to entry';
+
+  @override
+  String get libraryLinkEntrySheetSub =>
+      'The link does not affect matching and remains even if the entry is deleted.';
+
+  @override
+  String get libraryChooseEntry => 'Choose entry';
+
+  @override
+  String get libraryEntriesEmpty => 'No entries yet.';
+
+  @override
+  String get libraryEntriesError => 'Could not read entries.';
+
+  @override
+  String get librarySaveThought => 'Save thought';
+
+  @override
+  String get libraryDiscardNewTitle => 'Keep writing?';
+
+  @override
+  String get libraryDiscardNewText =>
+      'The thought is not saved yet. Return to writing or discard the draft — text, conditions and link will be lost.';
+
+  @override
+  String get libraryDiscardEditTitle => 'Exit without saving?';
+
+  @override
+  String get libraryDiscardEditText =>
+      'Changes to text and link will not be saved. Conditions and “It helped me” history will stay as before.';
+
+  @override
+  String get libraryExitWithoutSaving => 'Exit without saving';
+
+  @override
+  String get libraryThoughtSaved => 'Thought saved';
+
+  @override
+  String get libraryChangesSaved => 'Changes saved';
+
+  @override
+  String get insightSearchTitle => 'Search';
+
+  @override
+  String get insightSearchPlaceholder => 'A word or phrase from a thought';
+
+  @override
+  String get insightSearchPromptTitle => 'Search thoughts';
+
+  @override
+  String get insightSearchPromptText =>
+      'Find a phrase from any thought. Search covers both tabs and does not show deleted thoughts.';
+
+  @override
+  String get insightSearchNeedWordTitle => 'Enter a word to search';
+
+  @override
+  String get insightSearchNeedWordText =>
+      'One word or a short phrase from a thought is enough.';
+
+  @override
+  String get insightSearchEmptyTitle => 'Nothing found';
+
+  @override
+  String get insightSearchEmptyText =>
+      'Try another word or a shorter fragment. Deleted thoughts are not included in search.';
+
+  @override
+  String insightSearchFoundCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count thoughts found',
+      one: '$count thought found',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get insightSearchClear => 'Clear search';
+
+  @override
+  String get carouselTitle => 'This might help now';
+
+  @override
+  String carouselBasis(String when) {
+    return 'Basis — latest entry: $when';
+  }
+
+  @override
+  String get carouselAllMatches => 'All matches';
+
+  @override
+  String get carouselHideBlock => 'Hide block';
+
+  @override
+  String get carouselHideCard => 'Hide thought for today';
+
+  @override
+  String get carouselReadMore => 'Read';
+
+  @override
+  String get carouselCardHidden => 'Thought hidden until tomorrow';
+
+  @override
+  String get carouselBlockHidden => 'Block hidden until tomorrow';
+
+  @override
+  String get carouselSemantics => 'Exact matches with the latest entry';
+
+  @override
+  String get matchTitle => 'Matches';
+
+  @override
+  String get matchOpenInsight => 'Open thought';
+
+  @override
+  String get matchSourceLabel => 'Match basis';
+
+  @override
+  String matchBasisLatest(String when) {
+    return 'Latest entry · $when';
+  }
+
+  @override
+  String get matchBasisNote =>
+      'Exact — all scales are inside ranges. Similar ones have one or more scores outside the bounds by one point. All selected scales are required.';
+
+  @override
+  String get matchExactSection => 'Exact matches';
+
+  @override
+  String get matchNearSection => 'Similar';
+
+  @override
+  String get matchNearSubtitle =>
+      'One or more scores fall outside the bounds by one point. Shown only here, on request.';
+
+  @override
+  String get matchExactEmpty => 'No exact matches today.';
+
+  @override
+  String get matchNearEmpty => 'No similar thoughts today.';
+
+  @override
+  String get matchNoSourceTitle => 'Nothing to match yet';
+
+  @override
+  String get matchNoSourceText =>
+      'Matching relies on the latest entry. Create one and suitable thoughts will appear here.';
+
+  @override
+  String get matchReadError => 'Could not load matches. Please try again.';
+
+  @override
+  String get matchFootNote =>
+      'Thoughts missing data for matching stay in the library.';
+
+  @override
+  String matchConditionInside(String name, int value, int from, int to) {
+    return '$name $value ($from–$to)';
+  }
+
+  @override
+  String matchConditionOutside(
+    String name,
+    int value,
+    int from,
+    int to,
+    int distance,
+  ) {
+    return '$name $value outside $from–$to · by $distance';
+  }
+
+  @override
+  String matchConditionMissing(String name) {
+    return '$name — no score';
+  }
+
+  @override
+  String get matchDayToday => 'today';
+
+  @override
+  String get matchDayYesterday => 'yesterday';
 }

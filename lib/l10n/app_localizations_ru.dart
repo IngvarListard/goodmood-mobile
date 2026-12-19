@@ -165,9 +165,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get activityGames => 'Игры';
 
   @override
-  String get save => 'Сохранить запись';
-
-  @override
   String get saveChanges => 'Сохранить изменения';
 
   @override
@@ -430,121 +427,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get feedTitle => 'Лента';
 
   @override
-  String get statsTab => 'Статистика';
-
-  @override
-  String get insightsSubtitle => 'Твои советы себе';
-
-  @override
-  String get insightFromYours => 'Из твоих инсайтов';
-
-  @override
-  String get insightOpen => 'Открыть инсайт';
-
-  @override
-  String get insightHideToday => 'Скрыть на сегодня';
-
-  @override
-  String get insightHidden => 'Инсайт скрыт на сегодня';
-
-  @override
-  String get insightDismissalError =>
-      'Не удалось изменить видимость инсайта. Попробуйте снова.';
-
-  @override
-  String get insightNew => 'Новый инсайт';
-
-  @override
-  String get insightSave => 'Сохранить';
-
-  @override
-  String get insightEdit => 'Изменить инсайт';
-
-  @override
-  String get insightAll => 'Все';
-
-  @override
-  String get insightProductivity => 'Продуктивность';
-
-  @override
-  String get insightCoping => 'Как справляться';
-
-  @override
-  String get insightIdentityCategory => 'О себе';
-
-  @override
-  String get insightGeneral => 'Общее';
-
-  @override
-  String get insightEmpty => 'Инсайтов пока нет. Создай первый инсайт.';
-
-  @override
-  String get insightFilterEmpty => 'В этой категории инсайтов нет.';
-
-  @override
-  String get insightReadError =>
-      'Не удалось прочитать инсайты. Попробуйте снова.';
-
-  @override
-  String get insightContext => 'Контекст';
-
-  @override
-  String get insightCategory => 'Категория';
-
-  @override
-  String get insightAdvice => 'Совет себе';
-
-  @override
-  String get insightAddAdvice => 'Добавить совет';
-
-  @override
-  String get insightRemoveAdvice => 'Удалить совет';
-
-  @override
-  String get insightIdentity => 'Что я понял о себе (необязательно)';
-
-  @override
-  String get insightEntry => 'Связанная запись (необязательно)';
-
-  @override
-  String get insightChooseEntry => 'Выбрать запись';
-
-  @override
-  String get insightRemoveEntry => 'Убрать связь';
-
-  @override
-  String get insightEntryUnavailable => 'Связанная запись недоступна.';
-
-  @override
-  String get insightEntryError => 'Не удалось прочитать связанную запись.';
-
-  @override
-  String get insightEntriesEmpty => 'Больше записей нет.';
-
-  @override
-  String get insightRequired => 'Введите текст.';
-
-  @override
-  String get insightDiscardTitle => 'Отбросить изменения?';
-
-  @override
-  String get insightDeleteTitle => 'Переместить инсайт в корзину?';
-
-  @override
-  String get insightDeleteMessage =>
-      'Его можно восстановить позже. Связанная запись не будет удалена.';
-
-  @override
-  String get insightMutationError =>
-      'Не удалось изменить инсайт. Попробуйте снова.';
-
-  @override
-  String get insightEntryStateLabel => 'Метка состояния записи (необязательно)';
-
-  @override
-  String get insightPeriodLabel => 'Метка периода (необязательно)';
-
-  @override
   String get stateLabel => 'Метка состояния (необязательно)';
 
   @override
@@ -567,102 +449,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get stateSteady => 'Ровно';
-
-  @override
-  String get periods => 'Периоды';
-
-  @override
-  String get periodAdd => 'Добавить период';
-
-  @override
-  String get periodEdit => 'Изменить период';
-
-  @override
-  String get periodsEmpty => 'Периодов пока нет. Добавьте период.';
-
-  @override
-  String get periodsReadError => 'Не удалось прочитать периоды.';
-
-  @override
-  String get periodWriteError =>
-      'Не удалось изменить период. Попробуйте снова.';
-
-  @override
-  String get periodStart => 'Дата начала';
-
-  @override
-  String get periodEnd => 'Дата окончания';
-
-  @override
-  String get periodLabel => 'Метка состояния';
-
-  @override
-  String get periodInvalid => 'Дата начала не может быть позже даты окончания.';
-
-  @override
-  String get periodDelete => 'Удалить период';
-
-  @override
-  String get periodDeleteTitle => 'Удалить период?';
-
-  @override
-  String get periodDeleteMessage =>
-      'Будет удалён только период, записи останутся.';
-
-  @override
-  String get periodOngoing => 'Продолжается';
-
-  @override
-  String get periodConflict =>
-      'Период пересекается с историей. Исправьте историю, чтобы устранить конфликт.';
-
-  @override
-  String get periodCurrent => 'Текущий период';
-
-  @override
-  String get periodStartQuick => 'Начать период';
-
-  @override
-  String get periodSwitch => 'Сменить период';
-
-  @override
-  String get periodFinish => 'Завершить сегодня';
-
-  @override
-  String get periodRemove => 'Убрать период';
-
-  @override
-  String get periodUndo => 'Отменить';
-
-  @override
-  String get periodChooseLabel => 'Выберите метку состояния';
-
-  @override
-  String get periodOtherDate => 'Выбрать другую дату';
-
-  @override
-  String periodFromEntries(String date) {
-    return 'По записям: $date';
-  }
-
-  @override
-  String get periodSuggestionReadError =>
-      'Не удалось прочитать подсказку даты.';
-
-  @override
-  String get periodReplaceTitle => 'Заменить текущую метку?';
-
-  @override
-  String get periodReplaceMessage => 'Дата начала совпадает. Заменить метку?';
-
-  @override
-  String get periodReplace => 'Заменить метку';
-
-  @override
-  String get periodChanged => 'Период изменён';
-
-  @override
-  String get periodRemoved => 'Период убран';
 
   @override
   String get reminderInsight => 'Инсайт';
@@ -766,9 +552,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get portabilityMore => 'Показать ещё';
-
-  @override
-  String get portabilityUnknown => 'Неизвестно';
 
   @override
   String get portabilityYes => 'Да';
@@ -1326,7 +1109,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get emptyDiaryEntry =>
-      'Перед сохранением добавьте оценку, активность, сон, заметку или метку состояния.';
+      'Перед сохранением добавьте оценку, активность, сон или заметку.';
 
   @override
   String entryDisabledScale(String name) {
@@ -1348,4 +1131,635 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get entryScoreRule =>
       'Балл — среднее учтённых оценок. Для обратной шкалы используется 10 минус оценка. Пропуски и исключённые шкалы не учитываются.';
+
+  @override
+  String get conditionTitle => 'Условия';
+
+  @override
+  String get conditionIntro =>
+      'Мысль появится в подборе, когда совпадут все условия последней записи.';
+
+  @override
+  String get conditionThoughtPreview => 'Мысль';
+
+  @override
+  String get conditionEmptyTitle => 'Условий пока нет';
+
+  @override
+  String get conditionEmptyHint =>
+      'Пока условий нет. Мысль останется без подсказки, если сохранить так.';
+
+  @override
+  String get conditionAdd => 'Добавить условие';
+
+  @override
+  String get conditionAddScale => 'Добавить шкалу';
+
+  @override
+  String get conditionCloseScalePicker => 'Скрыть выбор шкалы';
+
+  @override
+  String get conditionAllScalesAdded => 'Все шкалы уже добавлены.';
+
+  @override
+  String conditionRemove(String name) {
+    return 'Убрать условие «$name»';
+  }
+
+  @override
+  String conditionPresets(String name) {
+    return 'Пресеты для шкалы «$name»';
+  }
+
+  @override
+  String conditionRangeText(int from, int to) {
+    return 'от $from до $to';
+  }
+
+  @override
+  String conditionRangeSemantics(String name) {
+    return 'Шкала «$name»: диапазон от 0 до 10';
+  }
+
+  @override
+  String get conditionSave => 'Сохранить условия';
+
+  @override
+  String get conditionSaveWithout => 'Сохранить без условий';
+
+  @override
+  String get conditionBack => 'Назад без сохранения';
+
+  @override
+  String conditionSnapshot(String date) {
+    return 'Диапазоны из записи от $date (±1). Это снимок, а не связь с записью.';
+  }
+
+  @override
+  String conditionSkippedOne(String name) {
+    return 'Шкала «$name» не указана — условие не добавлено.';
+  }
+
+  @override
+  String conditionSkippedMany(String names) {
+    return 'Не указаны шкалы: $names — условия не добавлены.';
+  }
+
+  @override
+  String get conditionUndoSubstitution => 'Вернуть прежние';
+
+  @override
+  String get conditionSourceTitle => 'Взять из записи';
+
+  @override
+  String get conditionSourceNote =>
+      'Оценки записи с запасом ±1. Ссылка на мысль не изменится.';
+
+  @override
+  String get conditionSourceEmpty =>
+      'Записей пока нет. Диапазоны можно настроить вручную или пресетами.';
+
+  @override
+  String get conditionLatestEntry => 'Из последней записи';
+
+  @override
+  String get conditionOtherEntry => 'Другая запись';
+
+  @override
+  String get conditionEntriesError =>
+      'Не удалось прочитать записи. Попробуйте снова.';
+
+  @override
+  String get conditionChooseEntry => 'Выбрать запись';
+
+  @override
+  String get conditionNoNote => 'Без заметки';
+
+  @override
+  String get conditionLatestBadge => 'Последняя';
+
+  @override
+  String get presetLowNeuter => 'Низкое';
+
+  @override
+  String get presetLowFeminine => 'Низкая';
+
+  @override
+  String get presetLowMasculine => 'Низкий';
+
+  @override
+  String get presetMidNeuter => 'Среднее';
+
+  @override
+  String get presetMidFeminine => 'Средняя';
+
+  @override
+  String get presetMidMasculine => 'Средний';
+
+  @override
+  String get presetHighNeuter => 'Высокое';
+
+  @override
+  String get presetHighFeminine => 'Высокая';
+
+  @override
+  String get presetHighMasculine => 'Высокий';
+
+  @override
+  String get createMenuTooltip => 'Создать запись или инсайт';
+
+  @override
+  String get createMenuTitle => 'Что добавить?';
+
+  @override
+  String get createMenuHint => 'Выберите, с чего начать. Ввод можно отменить.';
+
+  @override
+  String get createMenuEntry => 'Запись';
+
+  @override
+  String get createMenuEntrySubtitle =>
+      'Отметить настроение, энергию и тревогу';
+
+  @override
+  String get createMenuInsight => 'Инсайт';
+
+  @override
+  String get createMenuInsightSubtitle =>
+      'Сохранить мысль, которая поможет позже';
+
+  @override
+  String get createMenuClose => 'Закрыть меню';
+
+  @override
+  String get libraryTitle => 'Личные инсайты';
+
+  @override
+  String get libraryNewThought => 'Новая мысль';
+
+  @override
+  String get libraryOpenMatches => 'Подборка';
+
+  @override
+  String get librarySearchTooltip => 'Поиск по мыслям';
+
+  @override
+  String get libraryTrashTooltip => 'Корзина';
+
+  @override
+  String libraryTrashBadgeSemantics(int count) {
+    return 'Корзина, мыслей: $count';
+  }
+
+  @override
+  String get libraryTabAssigned => 'С подсказкой';
+
+  @override
+  String get libraryTabUnassigned => 'Без подсказки';
+
+  @override
+  String libraryAssignedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count мысли с подсказкой',
+      many: '$count мыслей с подсказкой',
+      few: '$count мысли с подсказкой',
+      one: '$count мысль с подсказкой',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String libraryUnassignedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count мысли без подсказки',
+      many: '$count мыслей без подсказки',
+      few: '$count мысли без подсказки',
+      one: '$count мысль без подсказки',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String libraryUpdatedOn(String date) {
+    return 'Изменено $date';
+  }
+
+  @override
+  String get libraryConditions => 'Условия';
+
+  @override
+  String get libraryHelped => 'Мне помогло';
+
+  @override
+  String libraryHelpedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count отметки',
+      many: '$count отметок',
+      few: '$count отметки',
+      one: '$count отметка',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String libraryHelpedRemove(String date) {
+    return 'Убрать отметку от $date';
+  }
+
+  @override
+  String get libraryHelpedAdded => 'Отмечено: мысль пригодилась';
+
+  @override
+  String get libraryHelpedRemoved => 'Отметка убрана';
+
+  @override
+  String get libraryHelpedError =>
+      'Не удалось обновить отметки. Попробуйте снова.';
+
+  @override
+  String get libraryReadError =>
+      'Не удалось прочитать мысли. Попробуйте снова.';
+
+  @override
+  String get libraryMutationError =>
+      'Не удалось изменить мысль. Попробуйте снова.';
+
+  @override
+  String get libraryConditionsSaved => 'Условия сохранены';
+
+  @override
+  String get libraryConditionsCleared => 'Мысль теперь без подсказки';
+
+  @override
+  String get libraryConditionsConfigured => 'Подсказка настроена';
+
+  @override
+  String get libraryEmptyTitle => 'Пока нет мыслей';
+
+  @override
+  String get libraryEmptyText =>
+      'Запиши то, что помогает тебе в трудный момент. Достаточно пары строк — без заголовка и категорий.';
+
+  @override
+  String get libraryCreateThought => 'Создать мысль';
+
+  @override
+  String get libraryEmptyAssignedTitle => 'Нет мыслей с подсказкой';
+
+  @override
+  String get libraryEmptyAssignedText =>
+      'Добавь условия к мысли, чтобы она появлялась, когда последняя запись подходит по всем шкалам.';
+
+  @override
+  String get libraryGoUnassigned => 'Перейти к мыслям без подсказки';
+
+  @override
+  String get libraryEmptyUnassignedTitle => 'Здесь пока пусто';
+
+  @override
+  String get libraryEmptyUnassignedText =>
+      'Все мысли уже с условиями. Можно снять условия у мысли или создать новую без подсказки.';
+
+  @override
+  String get libraryGoAssigned => 'К мыслям с подсказкой';
+
+  @override
+  String get libraryTrashIntro =>
+      'Удалённые мысли не участвуют в подборе и поиске. Открой мысль, чтобы восстановить её.';
+
+  @override
+  String get libraryTrashEmptyTitle => 'В корзине пусто';
+
+  @override
+  String get libraryTrashEmptyText =>
+      'Сюда попадают удалённые мысли. Их можно восстановить вместе с условиями и историей «Мне помогло».';
+
+  @override
+  String get libraryBackToLibrary => 'В библиотеку';
+
+  @override
+  String libraryTrashDeleted(String date) {
+    return 'Удалена $date';
+  }
+
+  @override
+  String get libraryTrashBannerTitle => 'Мысль в корзине';
+
+  @override
+  String libraryTrashBannerText(String date) {
+    return 'Удалена $date. Условия, ссылка и история «Мне помогло» сохранятся после восстановления.';
+  }
+
+  @override
+  String get libraryTrashRestored => 'Мысль восстановлена';
+
+  @override
+  String get libraryTrashMoved => 'Мысль перемещена в корзину';
+
+  @override
+  String get libraryDeleteTitle => 'Переместить мысль в корзину?';
+
+  @override
+  String get libraryDeleteMessage =>
+      'Мысль можно будет восстановить. Условия, связанная запись и история «Мне помогло» сохранятся.';
+
+  @override
+  String get libraryUndo => 'Отменить';
+
+  @override
+  String get libraryDetailTitle => 'Мысль';
+
+  @override
+  String get libraryDetailTrashedTitle => 'Удалённая мысль';
+
+  @override
+  String libraryCreated(String date) {
+    return 'Создано $date';
+  }
+
+  @override
+  String get libraryEditThought => 'Изменить мысль';
+
+  @override
+  String get libraryAdd => 'Добавить';
+
+  @override
+  String get libraryChange => 'Изменить';
+
+  @override
+  String get libraryNoConditions =>
+      'Условия не заданы. Мысль остаётся в библиотеке и поиске, но не появляется в подборе.';
+
+  @override
+  String get libraryNoConditionsTrashed =>
+      'Условий нет — после восстановления мысль будет в «Без подсказки».';
+
+  @override
+  String get libraryLinkedEntry => 'Связанная запись';
+
+  @override
+  String get libraryLinkedEntryMissingTitle => 'Запись недоступна';
+
+  @override
+  String get libraryLinkedEntryMissingText =>
+      'Ссылка сохранена, но запись не найдена. Мысль и условия не изменились.';
+
+  @override
+  String get libraryLinkedEntryNote =>
+      'Ссылка не влияет на подбор и сохранится, даже если запись удалить.';
+
+  @override
+  String get libraryLinkedEntryError =>
+      'Не удалось прочитать связанную запись.';
+
+  @override
+  String get libraryNoNote => 'Без заметки';
+
+  @override
+  String get libraryLegacyIdentity => 'Что я понял о себе';
+
+  @override
+  String get libraryHelpedNote =>
+      'Отмечай, когда мысль пригодилась. Это только для тебя.';
+
+  @override
+  String get libraryHelpedNoteTrashed =>
+      'Отметки сохранятся после восстановления.';
+
+  @override
+  String get libraryHelpedEmpty => 'Пока нет отметок.';
+
+  @override
+  String get libraryUnlink => 'Убрать связь';
+
+  @override
+  String get libraryFormIntroNew =>
+      'Своими словами. Заголовок, категории и оценки не нужны.';
+
+  @override
+  String get libraryFormIntroEdit =>
+      'Условия и история «Мне помогло» сохранятся.';
+
+  @override
+  String get libraryTextLabel => 'Мысль';
+
+  @override
+  String get libraryTextHint => 'Что помогает тебе в трудный момент?';
+
+  @override
+  String get libraryTextRequired =>
+      'Введи текст мысли. Одни пробелы и пустые строки не сохраняются.';
+
+  @override
+  String get libraryConditionsOptionTitle => 'Условия подсказки';
+
+  @override
+  String get libraryConditionsOptionSubAssigned =>
+      'Будут показаны, когда совпадут все условия.';
+
+  @override
+  String get libraryConditionsOptionSubUnassigned =>
+      'Необязательно. Без условий мысль останется в библиотеке.';
+
+  @override
+  String get librarySetUp => 'Настроить';
+
+  @override
+  String get libraryLinkOptional => 'Необязательно. Не влияет на подбор.';
+
+  @override
+  String get libraryLinkEntrySheetTitle => 'Связать с записью';
+
+  @override
+  String get libraryLinkEntrySheetSub =>
+      'Ссылка не влияет на подбор и сохранится, даже если запись удалить.';
+
+  @override
+  String get libraryChooseEntry => 'Выбрать';
+
+  @override
+  String get libraryEntriesEmpty => 'Записей пока нет.';
+
+  @override
+  String get libraryEntriesError => 'Не удалось прочитать записи.';
+
+  @override
+  String get librarySaveThought => 'Сохранить мысль';
+
+  @override
+  String get libraryDiscardNewTitle => 'Продолжить ввод?';
+
+  @override
+  String get libraryDiscardNewText =>
+      'Мысль ещё не сохранена. Вернись к вводу или отбрось черновик — тогда текст, условия и связь будут потеряны.';
+
+  @override
+  String get libraryDiscardEditTitle => 'Выйти без сохранения?';
+
+  @override
+  String get libraryDiscardEditText =>
+      'Изменения текста и связи не сохранятся. Условия подсказки и история «Мне помогло» останутся прежними.';
+
+  @override
+  String get libraryExitWithoutSaving => 'Выйти без сохранения';
+
+  @override
+  String get libraryThoughtSaved => 'Мысль сохранена';
+
+  @override
+  String get libraryChangesSaved => 'Изменения сохранены';
+
+  @override
+  String get insightSearchTitle => 'Поиск';
+
+  @override
+  String get insightSearchPlaceholder => 'Слово или фраза из мысли';
+
+  @override
+  String get insightSearchPromptTitle => 'Поиск по мыслям';
+
+  @override
+  String get insightSearchPromptText =>
+      'Найди фразу из любой мысли. Поиск смотрит обе вкладки, а удалённые мысли не показывает.';
+
+  @override
+  String get insightSearchNeedWordTitle => 'Введи слово для поиска';
+
+  @override
+  String get insightSearchNeedWordText =>
+      'Достаточно одного слова или короткой фразы из мысли.';
+
+  @override
+  String get insightSearchEmptyTitle => 'Ничего не нашлось';
+
+  @override
+  String get insightSearchEmptyText =>
+      'Попробуй другое слово или более короткий фрагмент. Удалённые мысли в поиск не попадают.';
+
+  @override
+  String insightSearchFoundCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Найдено $count мысли',
+      many: 'Найдено $count мыслей',
+      few: 'Найдено $count мысли',
+      one: 'Найдена $count мысль',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get insightSearchClear => 'Очистить поиск';
+
+  @override
+  String get carouselTitle => 'Сейчас может помочь';
+
+  @override
+  String carouselBasis(String when) {
+    return 'Основа — последняя запись: $when';
+  }
+
+  @override
+  String get carouselAllMatches => 'Все совпадения';
+
+  @override
+  String get carouselHideBlock => 'Скрыть блок';
+
+  @override
+  String get carouselHideCard => 'Скрыть мысль на сегодня';
+
+  @override
+  String get carouselReadMore => 'Читать';
+
+  @override
+  String get carouselCardHidden => 'Мысль скрыта до завтра';
+
+  @override
+  String get carouselBlockHidden => 'Блок скрыт до завтра';
+
+  @override
+  String get carouselSemantics => 'Точные совпадения с последней записью';
+
+  @override
+  String get matchTitle => 'Подборка';
+
+  @override
+  String get matchOpenInsight => 'Открыть мысль';
+
+  @override
+  String get matchSourceLabel => 'Основа подбора';
+
+  @override
+  String matchBasisLatest(String when) {
+    return 'Последняя запись · $when';
+  }
+
+  @override
+  String get matchBasisNote =>
+      'Точные — все шкалы внутри диапазонов. У похожих одна или несколько оценок выходят за границы на один балл. Нужны все выбранные шкалы.';
+
+  @override
+  String get matchExactSection => 'Точные совпадения';
+
+  @override
+  String get matchNearSection => 'Похожие';
+
+  @override
+  String get matchNearSubtitle =>
+      'Одна или несколько оценок выходят за границы на один балл. Показываются только здесь — по запросу.';
+
+  @override
+  String get matchExactEmpty => 'Сегодня точных совпадений нет.';
+
+  @override
+  String get matchNearEmpty => 'Похожих мыслей сегодня нет.';
+
+  @override
+  String get matchNoSourceTitle => 'Пока не из чего выбирать';
+
+  @override
+  String get matchNoSourceText =>
+      'Подборка опирается на последнюю запись. Создайте её — и здесь появятся подходящие мысли.';
+
+  @override
+  String get matchReadError =>
+      'Не удалось прочитать подборку. Попробуйте снова.';
+
+  @override
+  String get matchFootNote =>
+      'Мысли, которым не хватает данных для подбора, остаются в библиотеке.';
+
+  @override
+  String matchConditionInside(String name, int value, int from, int to) {
+    return '$name $value ($from–$to)';
+  }
+
+  @override
+  String matchConditionOutside(
+    String name,
+    int value,
+    int from,
+    int to,
+    int distance,
+  ) {
+    return '$name $value вне $from–$to · на $distance';
+  }
+
+  @override
+  String matchConditionMissing(String name) {
+    return '$name — нет оценки';
+  }
+
+  @override
+  String get matchDayToday => 'сегодня';
+
+  @override
+  String get matchDayYesterday => 'вчера';
 }

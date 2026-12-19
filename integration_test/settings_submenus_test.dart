@@ -97,6 +97,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('root-new-entry')));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('create-entry')));
+      await tester.pumpAndSettle();
       final formScroll = find
           .descendant(of: find.byType(Form), matching: find.byType(Scrollable))
           .first;

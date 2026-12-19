@@ -95,9 +95,8 @@ void main() {
         expect(Platform.isAndroid, isTrue);
         final today = DateTime(2026, 2, 20);
         DateTime now() => today;
-        final root = await Directory(await getDatabasesPath()).create(
-          recursive: true,
-        );
+        final root = await Directory(await getDatabasesPath())
+            .create(recursive: true);
         final temp = await root.createTemp('synthetic_flexible_statistics_');
         final databasePath = path.join(temp.path, 'entries.db');
         addTearDown(() async {
@@ -131,10 +130,8 @@ void main() {
         await tester.pumpWidget(
           GoodMoodApp(
             now: now,
-            openStore: () => EntryRepository.open(
-              databasePath: databasePath,
-              now: now,
-            ),
+            openStore: () =>
+                EntryRepository.open(databasePath: databasePath, now: now),
             preferencesStore: _Preferences(
               AppPreferences(language: language, theme: theme),
             ),
@@ -145,7 +142,7 @@ void main() {
           await tester.pumpAndSettle();
           final bar = find.byType(NavigationBar);
           final l = AppLocalizations.of(tester.element(bar))!;
-          await tap(find.descendant(of: bar, matching: find.text(l.statsTab)));
+          await tap(find.descendant(of: bar, matching: find.text(l.summary)));
           final screen = find.byType(SummaryScreen);
           final context = tester.element(screen);
           expect(Localizations.localeOf(context).languageCode, locale);

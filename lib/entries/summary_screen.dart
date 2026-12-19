@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:collection';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show Drag;
@@ -13,8 +12,6 @@ import '../scales/diary_scale.dart';
 import '../scales/diary_scale_presentation.dart';
 import 'entry_repository.dart';
 import 'history_summary.dart';
-import 'state_period.dart';
-import 'periods_screen.dart';
 
 part 'summary_day_table.dart';
 part 'summary_window_controls.dart';
@@ -94,10 +91,7 @@ class SummaryPreview extends StatelessWidget {
     Future<void> openSummary() async {
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => SummaryScreen(
-            store: store,
-            periodStore: store is PeriodStore ? store as PeriodStore : null,
-          ),
+          builder: (_) => SummaryScreen(store: store),
         ),
       );
       onReturn?.call();
@@ -213,11 +207,9 @@ class SummaryScreen extends StatefulWidget {
   const SummaryScreen({
     super.key,
     required this.store,
-    this.periodStore,
     this.now,
   });
   final EntryStore store;
-  final PeriodStore? periodStore;
   final DateTime Function()? now;
 
   @override
@@ -234,7 +226,6 @@ class _SummaryScreenState extends State<SummaryScreen>
   Set<String>? updatedHidden;
   ({String id, bool visible})? failedChange;
   bool savingVisibility = false;
-  Future<List<StatePeriod>>? periods;
 
   DateTime _readToday() => DateUtils.dateOnly((widget.now ?? DateTime.now)());
 
@@ -281,18 +272,11 @@ class _SummaryScreenState extends State<SummaryScreen>
     if (mounted && end != null) _select(days: _days, end: end);
   }
 
-  void _loadPeriods() {
-    final next = widget.periodStore?.readPeriods();
-    next?.ignore();
-    periods = next;
-  }
-
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _load();
-    _loadPeriods();
   }
 
   @override
@@ -397,26 +381,6 @@ class _SummaryScreenState extends State<SummaryScreen>
                                 ? () => _step(1)
                                 : null,
                           ),
-                          if (widget.periodStore != null)
-                            TextButton.icon(
-                              onPressed: () async {
-                                await Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => PeriodsScreen(
-                                      store: widget.periodStore!,
-                                    ),
-                                  ),
-                                );
-                                if (mounted) {
-                                  setState(() {
-                                    _loadPeriods();
-                                    if (_readToday() != _today) _load();
-                                  });
-                                }
-                              },
-                              icon: const Icon(Icons.date_range),
-                              label: Text(l.periods),
-                            ),
                           if (snapshot.connectionState != ConnectionState.done)
                             const Center(child: CircularProgressIndicator())
                           else if (snapshot.hasError)
@@ -499,25 +463,6 @@ class _SummaryScreenState extends State<SummaryScreen>
                     ),
                   ),
                 if (series.isNotEmpty) _Chart(data: data, series: series),
-                if (widget.periodStore != null)
-                  FutureBuilder<List<StatePeriod>>(
-                    future: periods,
-                    builder: (context, snapshot) {
-                      if (snapshot.connectionState != ConnectionState.done) {
-                        return const Center(child: CircularProgressIndicator());
-                      }
-                      if (snapshot.hasError) {
-                        return _SummaryError(
-                          message: l.periodsReadError,
-                          retry: () => setState(_loadPeriods),
-                        );
-                      }
-                      return PeriodBands(
-                        periods: snapshot.requireData,
-                        days: _SummaryDates(data.days),
-                      );
-                    },
-                  ),
                 if (series.isEmpty)
                   Text(available.isEmpty ? l.summaryEmpty : l.summarySelect)
                 else ...[
@@ -628,28 +573,6 @@ class _SummaryError extends StatelessWidget {
       ),
     ],
   );
-}
-
-// PeriodBands addresses only the ends and length. Keep its axis indexed without
-// materializing dates for days with no entries.
-class _SummaryDates extends ListBase<DateTime> {
-  _SummaryDates(this._days);
-
-  final List<SummaryDay> _days;
-
-  @override
-  int get length => _days.length;
-
-  @override
-  set length(int value) =>
-      throw UnsupportedError('Summary dates are read-only');
-
-  @override
-  void operator []=(int index, DateTime value) =>
-      throw UnsupportedError('Summary dates are read-only');
-
-  @override
-  DateTime operator [](int index) => _days[index].date;
 }
 
 class _SeriesChip extends StatelessWidget {

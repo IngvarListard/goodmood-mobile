@@ -24,7 +24,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('No entries yet.'), findsOneWidget);
-      await tester.tap(find.widgetWithText(FilledButton, 'New entry'));
+      await tester.tap(find.byKey(const ValueKey('root-new-entry')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('create-entry')));
       await tester.pumpAndSettle();
       final scroll = find
           .descendant(of: find.byType(Form), matching: find.byType(Scrollable))

@@ -80,6 +80,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(_key('root-new-entry'));
       await tester.pumpAndSettle();
+      await tester.tap(_key('create-entry'));
+      await tester.pumpAndSettle();
       expect(find.byType(Form), findsOneWidget);
       final formScroll = find
           .descendant(of: find.byType(Form), matching: find.byType(Scrollable))

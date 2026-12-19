@@ -241,6 +241,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('root-new-entry')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('create-entry')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('event-time')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('OK'));
@@ -295,6 +297,8 @@ void main() {
     // Вторая запись без активностей: форма → оценки → Next → Save с пустым
     // выбором, чтобы read доказал оба вида карточек.
     await tester.tap(find.byKey(const ValueKey('root-new-entry')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('create-entry')));
     await tester.pumpAndSettle();
     final secondScroll = find
         .descendant(of: find.byType(Form), matching: find.byType(Scrollable))

@@ -4,7 +4,7 @@
 /// добавляют свои таблицы, но номер схемы `entries.db` принадлежит всему
 /// хранилищу.
 abstract final class EntrySchema {
-  static const version = 15;
+  static const version = 16;
 
   static const dismissalsTable =
       'CREATE TABLE dismissals (day TEXT PRIMARY KEY NOT NULL)';

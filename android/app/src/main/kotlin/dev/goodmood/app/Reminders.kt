@@ -245,13 +245,19 @@ internal object Reminders {
         val index = intent.getIntExtra("slot", -1)
         val token = intent.getStringExtra("token") ?: return
         if (index !in 0..3 || token.isEmpty()) return
-        val config = configuration(context)
         val state = load(context)
         val item = slot(state, index)
         val time = item.optLong("alarmTime", -1)
+        if (time < 0 || token != item.optString("alarmToken", "")) return
+        val config = try {
+            configuration(context)
+        } catch (_: Exception) {
+            // A temporarily unavailable database must not lose the next alarm.
+            try { plan(context, index) } catch (_: Exception) { }
+            return
+        }
         val (minute, enabled) = config.slots[index]
-        if (!enabled || item.opt("minute") != minute || !item.optBoolean("enabled", false) ||
-            token != item.optString("alarmToken", "") || time < 0) return
+        if (!enabled || item.opt("minute") != minute || !item.optBoolean("enabled", false)) return
         val now = System.currentTimeMillis()
         val today = date(now)
         try {
@@ -259,7 +265,7 @@ internal object Reminders {
                 if (index == 3 || available(context)) {
                     state.getJSONObject("shown").put("$index:$today", true)
                     save(context, state)
-                    if (available(context) && (index != 3 || InsightReminderEligibility.hasMatch(context, today))) {
+                    if (available(context) && (index != 3 || InsightReminderEligibility.hasMatch(context, today, now))) {
                         try {
                             show(context, state, index, config.language)
                         } catch (_: SecurityException) {

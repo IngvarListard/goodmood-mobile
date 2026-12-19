@@ -116,6 +116,8 @@ void main() {
         // saved with the entry.
         await tester.tap(_key('root-new-entry'));
         await tester.pumpAndSettle();
+        await tester.tap(_key('create-entry'));
+        await tester.pumpAndSettle();
         expect(find.byType(Form), findsOneWidget);
         final formScroll = find
             .descendant(

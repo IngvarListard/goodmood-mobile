@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:goodmood_mobile/entries/entry.dart';
 import 'package:goodmood_mobile/entries/entry_repository.dart';
+import 'package:goodmood_mobile/entries/entry_schema.dart';
 import 'package:goodmood_mobile/portability/mobile_backup.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path/path.dart' as path;
@@ -115,6 +116,9 @@ void main() {
   });
 
   testWidgets('backup covers every persisted table and column', (_) async {
+    expect(MobileBackup.formatVersion, 6);
+    expect(MobileBackup.schemaVersion, EntrySchema.version);
+    expect(MobileBackup.schemaVersion, 16);
     final repo = await EntryRepository.open(databasePath: databasePath);
     await repo.importLegacyBatch([
       LegacyImportRow(

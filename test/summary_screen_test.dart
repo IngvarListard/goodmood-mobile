@@ -5,9 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:goodmood_mobile/entries/entry_repository.dart';
-import 'package:goodmood_mobile/entries/entry.dart';
 import 'package:goodmood_mobile/entries/history_summary.dart';
-import 'package:goodmood_mobile/entries/state_period.dart';
 import 'package:goodmood_mobile/entries/summary_screen.dart';
 import 'package:goodmood_mobile/l10n/app_localizations.dart';
 import 'package:goodmood_mobile/scales/diary_scale.dart';
@@ -119,20 +117,6 @@ class _Store implements EntryStore {
               ),
             ],
     );
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _PeriodStore implements PeriodStore {
-  final reads = <Completer<List<StatePeriod>>>[];
-
-  @override
-  Future<List<StatePeriod>> readPeriods() {
-    final completer = Completer<List<StatePeriod>>();
-    reads.add(completer);
-    return completer.future;
   }
 
   @override
@@ -657,55 +641,4 @@ void main() {
     expect(tester.getCenter(firstMetric).dx, lessThan(metricX));
   });
 
-  testWidgets('period band read failure retry keeps window filters and table', (
-    tester,
-  ) async {
-    final store = _Store();
-    final periods = _PeriodStore();
-    await tester.pumpWidget(
-      _app(SummaryScreen(store: store, periodStore: periods, now: _clock)),
-    );
-    await tester.pump();
-    await tester.pump();
-    expect(periods.reads, hasLength(1));
-
-    await tester.tap(find.text('30 days'));
-    await tester.pump();
-    await tester.pump();
-    await tester.tap(_chip('current'));
-    await tester.pump();
-    expect(tester.widget<FilterChip>(_chip('current')).selected, isFalse);
-    expect(find.byKey(const ValueKey('summary-chart')), findsOneWidget);
-    await _showAverages(tester);
-    expect(find.text('Historical scale: 9'), findsOneWidget);
-    await _showControls(tester);
-
-    periods.reads.single.completeError(StateError('synthetic periods failure'));
-    await tester.pumpAndSettle();
-    expect(find.text('Could not read periods.'), findsOneWidget);
-    expect(tester.widget<FilterChip>(_chip('current')).selected, isFalse);
-    await _showAverages(tester);
-    expect(find.text('Historical scale: 9'), findsOneWidget);
-    await _showControls(tester);
-
-    await tester.tap(find.text('Retry'));
-    await tester.pump();
-    expect(periods.reads, hasLength(2));
-    final today = _today;
-    periods.reads.last.complete([
-      StatePeriod(
-        id: 1,
-        start: DateTime(today.year, today.month, today.day - 10),
-        end: DateTime(today.year, today.month, today.day - 8),
-        label: StateLabel.low,
-      ),
-    ]);
-    await tester.pumpAndSettle();
-
-    expect(find.text('Could not read periods.'), findsNothing);
-    expect(find.byKey(const ValueKey('period-band-1')), findsOneWidget);
-    expect(tester.widget<FilterChip>(_chip('current')).selected, isFalse);
-    await _showAverages(tester);
-    expect(find.text('Historical scale: 9'), findsOneWidget);
-  });
 }

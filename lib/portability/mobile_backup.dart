@@ -51,7 +51,7 @@ class MobileBackup {
     _validate();
   }
 
-  static const formatVersion = 5;
+  static const formatVersion = 6;
   static const schemaVersion = EntrySchema.version;
   static const maxPlaintextSize = 32 * 1024 * 1024 - (8 + 1 + 32);
   // The fixed columns are part of the v1–v3 wire format, not the current catalog.
@@ -133,10 +133,28 @@ class MobileBackup {
     'entry_ratings': ['entry_id', 'scale_id', 'value'],
     'hidden_series': ['scale_id'],
   };
-  static const tableColumns = <String, List<String>>{
+  static const _v5TableColumns = <String, List<String>>{
     ..._v4TableColumns,
     'dismissals': ['day'],
   };
+  static final Map<String, List<String>> tableColumns =
+      Map<String, List<String>>.unmodifiable({
+        ..._v5TableColumns,
+        'insights': [
+          ..._baseTableColumns['insights']!,
+          'text',
+        ],
+        'insight_conditions': const [
+          'insight_id',
+          'scale_id',
+          'min_value',
+          'max_value',
+          'position',
+        ],
+        'insight_helped_events': const ['id', 'insight_id', 'helped_at'],
+        'insight_card_dismissals': const ['insight_id', 'day'],
+        'insight_rotation': const ['day', 'insight_id'],
+      });
   static const _integerColumns = <String, Set<String>>{
     'entries': {
       'id',
@@ -158,18 +176,20 @@ class MobileBackup {
     'entry_ratings': {'entry_id', 'value'},
     'hidden_series': {},
     'dismissals': {},
+    'insight_conditions': {
+      'insight_id',
+      'min_value',
+      'max_value',
+      'position',
+    },
+    'insight_helped_events': {'id', 'insight_id', 'helped_at'},
+    'insight_card_dismissals': {'insight_id'},
+    'insight_rotation': {'insight_id'},
   };
   static const _requiredColumns = <String, Set<String>>{
     'entries': {'id', 'date', 'stable_id'},
     'entry_tombstones': {'id', 'stable_id'},
-    'insights': {
-      'id',
-      'context',
-      'category',
-      'advice',
-      'created_at',
-      'updated_at',
-    },
+    'insights': {'id', 'created_at', 'updated_at'},
     'state_periods': {'id', 'start_date', 'state_label'},
     'preferences': {'id', 'language', 'theme'},
     'reminder_settings': {'slot', 'enabled'},
@@ -201,6 +221,16 @@ class MobileBackup {
     'entry_ratings': {'entry_id', 'scale_id', 'value'},
     'hidden_series': {'scale_id'},
     'dismissals': {'day'},
+    'insight_conditions': {
+      'insight_id',
+      'scale_id',
+      'min_value',
+      'max_value',
+      'position',
+    },
+    'insight_helped_events': {'id', 'insight_id', 'helped_at'},
+    'insight_card_dismissals': {'insight_id', 'day'},
+    'insight_rotation': {'day', 'insight_id'},
   };
 
   final Map<String, List<Map<String, Object?>>> tables;
@@ -248,6 +278,7 @@ class MobileBackup {
         (2, 11),
         (3, 12),
         (4, 14),
+        (5, 15),
         (formatVersion, schemaVersion),
       }.contains((root['version'], root['schemaVersion']))) {
         throw const MobileBackupException('version');
@@ -257,6 +288,7 @@ class MobileBackup {
         1 || 2 => _baseTableColumns,
         3 => _activityTableColumns,
         4 => _v4TableColumns,
+        5 => _v5TableColumns,
         _ => tableColumns,
       };
       final rawTables = root['tables'] as Map<String, dynamic>;
@@ -314,8 +346,17 @@ class MobileBackup {
         tables['entry_ratings'] = legacyRatings;
         tables['hidden_series'] = [];
       }
-      if (version < formatVersion) {
+      if (version < 5) {
         tables['dismissals'] = [];
+      }
+      if (version < formatVersion) {
+        tables['insight_conditions'] = [];
+        tables['insight_helped_events'] = [];
+        tables['insight_card_dismissals'] = [];
+        tables['insight_rotation'] = [];
+        for (final row in tables['insights']!) {
+          row['text'] = null;
+        }
       }
       final archive = (root['archive'] as List).map((item) {
         if (item is! Map<String, dynamic> ||
@@ -393,6 +434,9 @@ class MobileBackup {
           'hidden_series' => row['scale_id'],
           'dismissals' => row['day'],
           'entry_activities' => (row['entry_id'], row['activity_id']),
+          'insight_conditions' => (row['insight_id'], row['scale_id']),
+          'insight_card_dismissals' => (row['insight_id'], row['day']),
+          'insight_rotation' => row['day'],
           _ => row['id'],
         };
         if (!primary.add(id)) throw const MobileBackupException('invalid');
@@ -475,21 +519,80 @@ class MobileBackup {
         throw const MobileBackupException('invalid');
       }
     }
+    final insightIds = <int>{};
     for (final row in tables['insights']!) {
-      final advice = jsonDecode(row['advice'] as String);
-      final linkedId = row['entry_id'];
-      if ((row['id'] as int) < 1 ||
-          !categories.contains(row['category']) ||
-          advice is! List ||
-          advice.any((item) => item is! String) ||
+      final context = row['context'];
+      final category = row['category'];
+      final rawAdvice = row['advice'];
+      final text = row['text'];
+      final hasLegacy = context != null || category != null || rawAdvice != null;
+      if ((hasLegacy &&
+              (context == null || category == null || rawAdvice == null)) ||
+          (text != null && (text as String).trim().isEmpty) ||
+          (text == null && context == null)) {
+        throw const MobileBackupException('invalid');
+      }
+      if (rawAdvice != null) {
+        final Object? advice;
+        try {
+          advice = jsonDecode(rawAdvice as String);
+        } on FormatException {
+          throw const MobileBackupException('invalid');
+        }
+        if (advice is! List || advice.any((item) => item is! String)) {
+          throw const MobileBackupException('invalid');
+        }
+      }
+      final id = row['id'] as int;
+      if (id < 1 ||
+          (category != null && !categories.contains(category)) ||
           !validLabel(row['state_label']) ||
           !validLabel(row['period_label']) ||
           !validTime(row['created_at']) ||
           !validTime(row['updated_at']) ||
-          !validTime(row['deleted_at']) ||
-          (linkedId != null &&
-              !entriesById.containsKey(linkedId) &&
-              !tombstoneIds.contains(linkedId))) {
+          !validTime(row['deleted_at'])) {
+        throw const MobileBackupException('invalid');
+      }
+      insightIds.add(id);
+    }
+    final scaleIds = <String>{
+      for (final row in tables['diary_scales']!) row['id'] as String,
+    };
+    final conditionPositions = <int, Set<int>>{};
+    for (final row in tables['insight_conditions']!) {
+      final insightId = row['insight_id'] as int;
+      final scaleId = row['scale_id'] as String;
+      final min = row['min_value'] as int;
+      final max = row['max_value'] as int;
+      final position = row['position'] as int;
+      if (!insightIds.contains(insightId) ||
+          !scaleIds.contains(scaleId) ||
+          scaleId == summaryScaleId ||
+          min < 0 ||
+          min > 10 ||
+          max < 0 ||
+          max > 10 ||
+          min > max ||
+          position < 0 ||
+          !(conditionPositions[insightId] ??= <int>{}).add(position)) {
+        throw const MobileBackupException('invalid');
+      }
+    }
+    for (final row in tables['insight_helped_events']!) {
+      if (!insightIds.contains(row['insight_id'] as int) ||
+          !validTime(row['helped_at'])) {
+        throw const MobileBackupException('invalid');
+      }
+    }
+    for (final row in tables['insight_card_dismissals']!) {
+      if (!insightIds.contains(row['insight_id'] as int) ||
+          !EntrySchema.isValidDay(row['day'])) {
+        throw const MobileBackupException('invalid');
+      }
+    }
+    for (final row in tables['insight_rotation']!) {
+      if (!EntrySchema.isValidDay(row['day']) ||
+          !insightIds.contains(row['insight_id'] as int)) {
         throw const MobileBackupException('invalid');
       }
     }

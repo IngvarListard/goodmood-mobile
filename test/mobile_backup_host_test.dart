@@ -6,6 +6,7 @@ import 'package:goodmood_mobile/entries/entry.dart';
 import 'package:goodmood_mobile/entries/entry_repository.dart';
 import 'package:goodmood_mobile/insights/insight_repository.dart';
 import 'package:goodmood_mobile/portability/mobile_backup.dart';
+import 'package:goodmood_mobile/scales/diary_scale.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'support/host_sqlite.dart';
@@ -98,13 +99,7 @@ void main() {
         await db.dispose();
       });
       await importTwoDocs(repo);
-      await repo.createInsight(
-        const InsightDraft(
-          context: 'synthetic',
-          category: InsightCategory.general,
-          advice: ['synthetic advice'],
-        ),
-      );
+      await repo.createInsight(const InsightDraft(text: 'synthetic advice'));
       final valid = (await repo.createMobileBackup(openArchive: copyArchive))
           .encode();
 
@@ -128,7 +123,7 @@ void main() {
         throwsA(backupError('invalid')),
       );
 
-      for (final pair in [(5, 14), (4, 15), (1, 12)]) {
+      for (final pair in [(6, 15), (5, 16), (4, 15), (1, 12)]) {
         final root = jsonDecode(utf8.decode(valid)) as Map<String, dynamic>
           ..['version'] = pair.$1
           ..['schemaVersion'] = pair.$2;
@@ -332,4 +327,383 @@ void main() {
       expect(await target.readLegacyArchive(identity), isNotNull);
     },
   );
+
+  test(
+    'v6 roundtrips insight text, conditions, helped, hides and rotation',
+    () async {
+      final sourceDb = await HostDatabase.create('source.db');
+      final targetDb = await HostDatabase.create('target.db');
+      final now = DateTime.utc(2024, 3, 31, 12);
+      final source = await EntryRepository.open(
+        databasePath: sourceDb.path,
+        now: () => now,
+      );
+      final target = await EntryRepository.open(
+        databasePath: targetDb.path,
+        now: () => now,
+      );
+      addTearDown(() async {
+        await source.close();
+        await target.close();
+        await sourceDb.dispose();
+        await targetDb.dispose();
+      });
+      final entryId = await source.create(
+        Entry(
+          date: DateTime(2024, 3, 31),
+          ratings: {'mood': 2, 'energy': 7, 'anxiety': 4},
+        ),
+      );
+      final insight = await source.createInsight(
+        InsightDraft(
+          text: 'Synthetic first line\nSecond line',
+          conditions: const [
+            InsightCondition('mood', 0, 3),
+            InsightCondition('energy', 6, 10),
+          ],
+          entryId: entryId,
+        ),
+      );
+      await source.addHelpedEvent(insight.id);
+      await source.addHelpedEvent(insight.id);
+      await source.hide(DateTime(2024, 3, 31));
+      await source.hideCard(insight.id, DateTime(2024, 3, 31));
+      await source.recordInsightFirstShown(insight.id, DateTime(2024, 3, 31));
+      final raw = await openDatabase(sourceDb.path, singleInstance: false);
+      await raw.insert('insights', {
+        'id': 100,
+        'context': 'legacy context',
+        'category': 'general',
+        'advice': jsonEncode(['first advice', 'second advice']),
+        'identity': 'legacy identity',
+        'entry_id': 999,
+        'created_at': 1,
+        'updated_at': 2,
+        'deleted_at': null,
+        'state_label': 'neutral',
+        'period_label': 'low',
+        'text': null,
+      });
+      await raw.close();
+
+      final backup = await source.createMobileBackup(openArchive: copyArchive);
+      final decoded = MobileBackup.parse(backup.encode());
+      expect(decoded.tables['insight_conditions'], [
+        {
+          'insight_id': insight.id,
+          'scale_id': 'mood',
+          'min_value': 0,
+          'max_value': 3,
+          'position': 0,
+        },
+        {
+          'insight_id': insight.id,
+          'scale_id': 'energy',
+          'min_value': 6,
+          'max_value': 10,
+          'position': 1,
+        },
+      ]);
+      expect(
+        decoded.tables['insight_helped_events']!.map(
+          (row) => row['insight_id'],
+        ),
+        [insight.id, insight.id],
+      );
+      expect(decoded.tables['insight_card_dismissals'], [
+        {'insight_id': insight.id, 'day': '2024-03-31'},
+      ]);
+      expect(decoded.tables['insight_rotation'], [
+        {'day': '2024-03-31', 'insight_id': insight.id},
+      ]);
+      expect(decoded.tables['dismissals'], [
+        {'day': '2024-03-31'},
+      ]);
+      final legacyRow = decoded.tables['insights']!.singleWhere(
+        (row) => row['id'] == 100,
+      );
+      expect(legacyRow['text'], isNull);
+      expect(legacyRow['entry_id'], 999);
+
+      expect(
+        await target.restoreMobileBackup(decoded, sealArchive: copyArchive),
+        isTrue,
+      );
+      final restored = (await target.readInsightById(insight.id))!;
+      expect(restored.text, 'Synthetic first line\nSecond line');
+      expect(restored.conditions, const [
+        InsightCondition('mood', 0, 3),
+        InsightCondition('energy', 6, 10),
+      ]);
+      expect(restored.entryId, entryId);
+      expect(restored.helpedEvents, hasLength(2));
+      final legacy = (await target.readInsightById(100))!;
+      expect(legacy.text, isNull);
+      expect(legacy.context, 'legacy context');
+      expect(legacy.category, InsightCategory.general);
+      expect(legacy.advice, ['first advice', 'second advice']);
+      expect(legacy.identity, 'legacy identity');
+      expect(legacy.entryId, 999);
+      expect(legacy.stateLabel, StateLabel.neutral);
+      expect(legacy.periodLabel, StateLabel.low);
+      expect(legacy.conditions, isEmpty);
+      expect(legacy.helpedEvents, isEmpty);
+      expect(await target.isHidden(DateTime(2024, 3, 31)), isTrue);
+      expect(await target.isCardHidden(insight.id, DateTime(2024, 3, 31)), isTrue);
+      expect(await target.readHiddenCards(DateTime(2024, 3, 31)), {insight.id});
+      expect(await target.readFirstInsightId(DateTime(2024, 3, 31)), insight.id);
+      expect(await target.isHidden(DateTime(2024, 4)), isFalse);
+      expect(await target.readHiddenCards(DateTime(2024, 4)), isEmpty);
+      expect(await target.readFirstInsightId(DateTime(2024, 4)), isNull);
+
+      final roundtrip = await target.createMobileBackup(
+        openArchive: copyArchive,
+      );
+      expect(roundtrip.tables, decoded.tables);
+      expect(
+        roundtrip.archive.map((item) => item.toJson()),
+        decoded.archive.map((item) => item.toJson()),
+      );
+    },
+  );
+
+  test('v5 copy restores without v6 tables or invented associations', () async {
+    final sourceDb = await HostDatabase.create('source.db');
+    final targetDb = await HostDatabase.create('target.db');
+    final source = await EntryRepository.open(databasePath: sourceDb.path);
+    final target = await EntryRepository.open(databasePath: targetDb.path);
+    addTearDown(() async {
+      await source.close();
+      await target.close();
+      await sourceDb.dispose();
+      await targetDb.dispose();
+    });
+    final raw = await openDatabase(sourceDb.path, singleInstance: false);
+    await raw.insert('insights', {
+      'id': 1,
+      'context': 'legacy context',
+      'category': 'general',
+      'advice': jsonEncode(['first advice', 'second advice']),
+      'identity': null,
+      'entry_id': 999,
+      'created_at': 1,
+      'updated_at': 2,
+      'deleted_at': null,
+      'state_label': null,
+      'period_label': null,
+      'text': null,
+    });
+    await raw.close();
+    final backup = await source.createMobileBackup(openArchive: copyArchive);
+    final root =
+        jsonDecode(utf8.decode(backup.encode())) as Map<String, dynamic>
+          ..['version'] = 5
+          ..['schemaVersion'] = 15;
+    final tables = root['tables'] as Map<String, dynamic>;
+    for (final table in const [
+      'insight_conditions',
+      'insight_helped_events',
+      'insight_card_dismissals',
+      'insight_rotation',
+    ]) {
+      tables.remove(table);
+    }
+    for (final insight in tables['insights'] as List) {
+      (insight as Map<String, dynamic>).remove('text');
+    }
+    final old = MobileBackup.parse(
+      Uint8List.fromList(utf8.encode(jsonEncode(root))),
+    );
+    expect(old.tables['insight_conditions'], isEmpty);
+    expect(old.tables['insight_helped_events'], isEmpty);
+    expect(old.tables['insight_card_dismissals'], isEmpty);
+    expect(old.tables['insight_rotation'], isEmpty);
+    expect(old.tables['insights']!.single['text'], isNull);
+    expect(old.tables['insights']!.single['advice'], '["first advice","second advice"]');
+
+    expect(
+      await target.restoreMobileBackup(old, sealArchive: copyArchive),
+      isTrue,
+    );
+    final restored = (await target.readInsightById(1))!;
+    expect(restored.text, isNull);
+    expect(restored.context, 'legacy context');
+    expect(restored.category, InsightCategory.general);
+    expect(restored.advice, ['first advice', 'second advice']);
+    expect(restored.entryId, 999);
+    expect(restored.conditions, isEmpty);
+    expect(restored.helpedEvents, isEmpty);
+  });
+
+  test('rejects invalid v6 insight data before replacement', () async {
+    final db = await HostDatabase.create();
+    final repo = await EntryRepository.open(
+      databasePath: db.path,
+      now: () => DateTime.utc(2024, 3, 31, 12),
+    );
+    addTearDown(() async {
+      await repo.close();
+      await db.dispose();
+    });
+    final entryId = await repo.create(
+      Entry(
+        date: DateTime(2024, 3, 31),
+        ratings: {'mood': 2, 'energy': 7, 'anxiety': 4},
+      ),
+    );
+    final insight = await repo.createInsight(
+      InsightDraft(
+        text: 'Synthetic text',
+        conditions: const [
+          InsightCondition('mood', 0, 3),
+          InsightCondition('energy', 6, 10),
+        ],
+        entryId: entryId,
+      ),
+    );
+    await repo.addHelpedEvent(insight.id);
+    await repo.hide(DateTime(2024, 3, 31));
+    await repo.hideCard(insight.id, DateTime(2024, 3, 31));
+    await repo.recordInsightFirstShown(insight.id, DateTime(2024, 3, 31));
+    final backup = await repo.createMobileBackup(openArchive: copyArchive);
+    MobileBackup fresh() => MobileBackup.parse(backup.encode());
+    void expectInvalid(void Function(MobileBackup backup) mutate) {
+      final malformed = fresh();
+      mutate(malformed);
+      expect(
+        () => MobileBackup.parse(malformed.encode()),
+        throwsA(backupError('invalid')),
+      );
+    }
+
+    Map<String, Object?> legacyRow({
+      Object? category = 'general',
+      Object? advice = '["synthetic"]',
+    }) {
+      final row = Map<String, Object?>.of(
+        fresh().tables['insights']!.firstWhere((row) => row['text'] != null),
+      );
+      return {
+        ...row,
+        'id': 1000,
+        'context': 'legacy',
+        'category': category,
+        'advice': advice,
+        'text': null,
+      };
+    }
+
+    expectInvalid((b) => b.tables['insights']!.first['text'] = '   ');
+    expectInvalid((b) => b.tables['insights']!.first['text'] = null);
+    expectInvalid((b) => b.tables['insights']!.add(legacyRow(category: null)));
+    expectInvalid((b) => b.tables['insights']!.add(legacyRow(advice: null)));
+    expectInvalid((b) => b.tables['insights']!.add(legacyRow(advice: 'not json')));
+    expectInvalid((b) => b.tables['insights']!.add(legacyRow(advice: '[1]')));
+    expectInvalid((b) => b.tables['insights']!.add(legacyRow(advice: '{}')));
+    expectInvalid((b) => b.tables['insights']!.add(legacyRow(category: 'other')));
+
+    expectInvalid(
+      (b) => b.tables['insight_conditions']!.first['scale_id'] = 'missing',
+    );
+    expectInvalid(
+      (b) => b.tables['insight_conditions']!.first['scale_id'] = summaryScaleId,
+    );
+    expectInvalid(
+      (b) => b.tables['insight_conditions']!.first['min_value'] = -1,
+    );
+    expectInvalid(
+      (b) => b.tables['insight_conditions']!.first['max_value'] = 11,
+    );
+    expectInvalid(
+      (b) => b.tables['insight_conditions']!.first['min_value'] = 4,
+    );
+    expectInvalid(
+      (b) => b.tables['insight_conditions']!.first['position'] = -1,
+    );
+    expectInvalid(
+      (b) => b.tables['insight_conditions']!.last['position'] = 0,
+    );
+    expectInvalid(
+      (b) => b.tables['insight_conditions']!.first['insight_id'] = 999,
+    );
+    expectInvalid(
+      (b) => b.tables['insight_conditions']!.add({
+        ...b.tables['insight_conditions']!.first,
+      }),
+    );
+    expectInvalid(
+      (b) => b.tables['insight_helped_events']!.add({
+        ...b.tables['insight_helped_events']!.single,
+      }),
+    );
+    expectInvalid(
+      (b) => b.tables['insight_helped_events']!.single['insight_id'] = 999,
+    );
+    expectInvalid(
+      (b) => b.tables['insight_helped_events']!.single['helped_at'] =
+          8640000000000000001,
+    );
+    expectInvalid(
+      (b) => b.tables['insight_helped_events']!.single['helped_at'] = null,
+    );
+    expectInvalid(
+      (b) => b.tables['insight_card_dismissals']!.single['insight_id'] = 999,
+    );
+    expectInvalid(
+      (b) => b.tables['insight_card_dismissals']!.single['day'] = '2024-02-30',
+    );
+    expectInvalid(
+      (b) => b.tables['insight_rotation']!.single['insight_id'] = 999,
+    );
+    expectInvalid(
+      (b) => b.tables['insight_rotation']!.single['day'] = '2024-3-31',
+    );
+    expectInvalid(
+      (b) => b.tables['insight_card_dismissals']!.add({
+        'insight_id': insight.id,
+        'day': '2024-03-31',
+      }),
+    );
+    expectInvalid(
+      (b) => b.tables['insight_rotation']!.add({
+        'day': '2024-03-31',
+        'insight_id': insight.id,
+      }),
+    );
+    // Мягкая ссылка на отсутствующую запись и пропавшая цель не ошибка.
+    final dangling = fresh()..tables['insights']!.first['entry_id'] = 123456;
+    expect(dangling.tables['insights']!.first['entry_id'], 123456);
+    expect(() => MobileBackup.parse(dangling.encode()), returnsNormally);
+  });
+
+  test('condition change after a safety copy is detected as changed', () async {
+    final db = await HostDatabase.create();
+    final target = await EntryRepository.open(databasePath: db.path);
+    addTearDown(() async {
+      await target.close();
+      await db.dispose();
+    });
+    final insight = await target.createInsight(
+      const InsightDraft(
+        text: 'Synthetic',
+        conditions: [InsightCondition('mood', 0, 3)],
+      ),
+    );
+    final safety = await target.createMobileBackup(openArchive: copyArchive);
+    await target.updateInsightConditions(insight.id, const [
+      InsightCondition('mood', 0, 10),
+    ]);
+    await expectLater(
+      target.restoreMobileBackup(
+        safety,
+        safetyCopy: safety,
+        sealArchive: copyArchive,
+      ),
+      throwsA(backupError('changed')),
+    );
+    expect(
+      (await target.readInsightById(insight.id))!.conditions,
+      const [InsightCondition('mood', 0, 10)],
+    );
+  });
 }
