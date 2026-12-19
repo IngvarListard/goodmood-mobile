@@ -178,7 +178,7 @@ class SqliteDiaryScaleCatalog implements DiaryScaleCatalog {
   Future<void> setSeriesVisible(String id, bool visible) => _db.transaction((
     txn,
   ) async {
-    if (id != summaryScaleId) {
+    if (id != summaryScaleId && id != sleepSeriesId) {
       final matches = await txn.query(
         'diary_scales',
         columns: ['id'],

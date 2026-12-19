@@ -366,6 +366,32 @@ class AppLocalizationsEn extends AppLocalizations {
   String get summaryNoData => 'No data';
 
   @override
+  String get summarySleep => 'Sleep';
+
+  @override
+  String summarySleepDuration(int hours, String minutes) {
+    return '$hours h $minutes min';
+  }
+
+  @override
+  String get summarySleepMixedLegend =>
+      'Lines show scores; bars show sleep in hours. A dash at zero means 0 h.';
+
+  @override
+  String get summarySleepOnlyLegend =>
+      'Sleep in hours. A dash at zero means 0 h.';
+
+  @override
+  String summaryAxisRange(int maximum) {
+    return 'Axis: 0–$maximum.';
+  }
+
+  @override
+  String summarySelectedDay(String date) {
+    return 'Selected day: $date';
+  }
+
+  @override
   String summaryWindow(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

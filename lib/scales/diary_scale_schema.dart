@@ -155,7 +155,7 @@ abstract final class DiaryScaleSchema {
   static const hiddenSeriesTable =
       'CREATE TABLE hidden_series (scale_id TEXT PRIMARY KEY NOT NULL)';
 
-  static const hiddenSeriesInsertTrigger =
+  static const previousHiddenSeriesInsertTrigger =
       '''
     CREATE TRIGGER hidden_series_insert BEFORE INSERT ON hidden_series
     WHEN NEW.scale_id != '$summaryScaleId' AND NOT EXISTS (
@@ -165,11 +165,20 @@ abstract final class DiaryScaleSchema {
     END
   ''';
 
-  static const statements = [
+  static const hiddenSeriesInsertTrigger =
+      '''
+    CREATE TRIGGER hidden_series_insert BEFORE INSERT ON hidden_series
+    WHEN NEW.scale_id NOT IN ('$summaryScaleId', '$sleepSeriesId') AND NOT EXISTS (
+      SELECT 1 FROM diary_scales WHERE id = NEW.scale_id
+    ) BEGIN
+      SELECT RAISE(ABORT, 'Unknown series');
+    END
+  ''';
+
+  static const tableStatements = [
     diaryScalesTable,
     entryRatingsTable,
     entryRatingsIndex,
     hiddenSeriesTable,
-    hiddenSeriesInsertTrigger,
   ];
 }

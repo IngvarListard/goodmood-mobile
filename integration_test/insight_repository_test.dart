@@ -119,7 +119,7 @@ void main() {
     expect(await repo.readInsights(), isEmpty);
     await repo.close();
     db = await openDatabase(databasePath);
-    expect(await db.getVersion(), 16);
+    expect(await db.getVersion(), 17);
     for (final table in InsightSchema.tableNames) {
       expect(
         await db.query(
@@ -207,7 +207,7 @@ void main() {
     await repo.close();
 
     db = await openDatabase(databasePath, singleInstance: false);
-    expect(await db.getVersion(), 16);
+    expect(await db.getVersion(), 17);
     expect(
       (await db.query('insights')).single['text'],
       isNull,

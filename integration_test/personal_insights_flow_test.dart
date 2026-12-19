@@ -783,7 +783,7 @@ void main() {
         // мысль/условия/отметка/скрытие/ротация сохранены.
         final db = await openDatabase(databasePath, singleInstance: false);
         try {
-          expect(await db.getVersion(), 16);
+          expect(await db.getVersion(), 17);
           final periods = await db.query('state_periods');
           expect(periods, hasLength(1));
           expect(periods.single['end_date'], isNull);

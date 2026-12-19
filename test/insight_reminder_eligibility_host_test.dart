@@ -90,7 +90,7 @@ void main() {
     await repo.createInsight(const InsightDraft(text: 'Synthetic unassigned'));
 
     final raw = await openRaw(db);
-    expect((await raw.rawQuery('PRAGMA user_version')).single.values.first, 16);
+    expect((await raw.rawQuery('PRAGMA user_version')).single.values.first, 17);
     final now = await eventSeconds(raw, day, 600);
     // Android passes both binds as strings through rawQuery.
     expect(await match(raw, '2024-06-15', now), [exact.id]);

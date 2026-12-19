@@ -7,6 +7,7 @@ import 'package:goodmood_mobile/entries/entry.dart';
 import 'package:goodmood_mobile/entries/entry_repository.dart';
 import 'package:goodmood_mobile/entries/entry_schema.dart';
 import 'package:goodmood_mobile/portability/mobile_backup.dart';
+import 'package:goodmood_mobile/scales/diary_scale.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
@@ -116,9 +117,7 @@ void main() {
   });
 
   testWidgets('backup covers every persisted table and column', (_) async {
-    expect(MobileBackup.formatVersion, 6);
     expect(MobileBackup.schemaVersion, EntrySchema.version);
-    expect(MobileBackup.schemaVersion, 16);
     final repo = await EntryRepository.open(databasePath: databasePath);
     await repo.importLegacyBatch([
       LegacyImportRow(
@@ -127,11 +126,21 @@ void main() {
         entry: Entry(date: DateTime(2020, 1, 2), ratings: {'mood': 4}),
       ),
     ]);
+    await repo.scaleCatalog.setSeriesVisible(sleepSeriesId, false);
     final backup = await repo.createMobileBackup(openArchive: copyArchive);
+    final encoded = backup.encode();
+    final wire = jsonDecode(utf8.decode(encoded)) as Map<String, dynamic>;
+    expect((wire['version'], wire['schemaVersion']), (7, 17));
+    final decoded = MobileBackup.parse(encoded);
     await repo.close();
 
     final db = await openDatabase(databasePath, singleInstance: false);
     await expectBackupCoverage(db);
+    final hidden = await db.query('hidden_series');
+    expect(hidden, [
+      {'scale_id': sleepSeriesId},
+    ]);
+    expect(decoded.tables['hidden_series'], hidden);
     final archiveRows = Sqflite.firstIntValue(
       await db.rawQuery('SELECT COUNT(*) FROM legacy_archive'),
     );

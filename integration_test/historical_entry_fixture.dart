@@ -89,13 +89,19 @@ Future<void> restoreV13ScaleCatalog(Database db) async {
   await db.execute('DROP TABLE diary_scales_v14');
   await db.execute(DiaryScaleSchema.entryRatingsTable);
   await db.execute(DiaryScaleSchema.entryRatingsIndex);
-  await db.execute(DiaryScaleSchema.hiddenSeriesInsertTrigger);
+  await db.execute(DiaryScaleSchema.previousHiddenSeriesInsertTrigger);
   await db.execute('''
     INSERT INTO entry_ratings (entry_id, scale_id, value)
     SELECT entry_id, scale_id, value FROM saved_entry_ratings
   ''');
   await db.execute('DROP TABLE saved_entry_ratings');
   await db.setVersion(13);
+}
+
+Future<void> restoreV16HiddenSeriesTrigger(Database db) async {
+  await db.execute('DROP TRIGGER hidden_series_insert');
+  await db.execute(DiaryScaleSchema.previousHiddenSeriesInsertTrigger);
+  await db.setVersion(16);
 }
 
 Future<void> removeActivityCatalog(Database db) async {

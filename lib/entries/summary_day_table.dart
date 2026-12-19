@@ -5,10 +5,16 @@ class _DayTable extends StatefulWidget {
     required this.data,
     required this.series,
     required this.width,
+    required this.peakSleep,
+    required this.selectedIndex,
+    required this.onSelect,
   });
   final HistorySummary data;
   final List<_Series> series;
   final double width;
+  final int peakSleep;
+  final int selectedIndex;
+  final ValueChanged<int> onSelect;
 
   @override
   State<_DayTable> createState() => _DayTableState();
@@ -38,6 +44,7 @@ class _DayTableState extends State<_DayTable> {
     final singleYear = first.year == last.year;
     final compactDates = singleYear && first.month == last.month;
     final fullDates = DateFormat.yMMMd(l.localeName);
+    final keyDates = DateFormat('yyyy-MM-dd', 'en');
     final displayedDates = singleYear
         ? DateFormat.MMMd(l.localeName)
         : DateFormat.yMd(l.localeName);
@@ -48,6 +55,7 @@ class _DayTableState extends State<_DayTable> {
       color: colors.onSurface,
       fontSize: 10.5,
       height: 1.2,
+      fontFeatures: const [FontFeature.tabularFigures()],
     );
     final bold = digits.copyWith(fontWeight: FontWeight.w700);
     // Measure dates with the same resolved style Text will paint, including
@@ -71,7 +79,7 @@ class _DayTableState extends State<_DayTable> {
     }
 
     var dateWidth = math.max(
-      43.0,
+      48.0,
       measure(dateHeading, dateStyle, datePadding.horizontal),
     );
     if (!compactDates) {
@@ -114,8 +122,9 @@ class _DayTableState extends State<_DayTable> {
       );
     }
     painter.text = TextSpan(text: '0', style: dateStyle);
+    final headerHeight = math.max(18.0, painter.preferredLineHeight + 3);
     final rowHeight = math.max(
-      18.0,
+      48.0,
       painter.preferredLineHeight * (wrapDate ? 2 : 1) + 3,
     );
     final numericWidth = math.max(
@@ -127,7 +136,13 @@ class _DayTableState extends State<_DayTable> {
         math.max(
           44.0,
           math.max(
-            numericWidth,
+            item.id == sleepSeriesId
+                ? measure(
+                    l.summarySleepDuration(widget.peakSleep ~/ 60, '00'),
+                    digits,
+                    cellPadding.horizontal,
+                  )
+                : numericWidth,
             measure(item.name, bold, cellPadding.horizontal),
           ),
         ),
@@ -148,12 +163,14 @@ class _DayTableState extends State<_DayTable> {
       String label, {
       required bool header,
       bool date = false,
+      Key? textKey,
     }) => Container(
-      height: rowHeight,
+      height: header ? headerHeight : rowHeight,
       alignment: date ? AlignmentDirectional.centerStart : Alignment.center,
       padding: date ? datePadding : cellPadding,
       child: Text(
         value,
+        key: textKey,
         semanticsLabel: label,
         locale: locale,
         style: date
@@ -166,9 +183,29 @@ class _DayTableState extends State<_DayTable> {
       ),
     );
 
+    Widget metricCell(_Series series, SummaryDay? day, String date) {
+      if (day == null) {
+        return cell(
+          series.name,
+          series.name,
+          header: true,
+          textKey: series.id == sleepSeriesId
+              ? const ValueKey('summary-sleep-heading')
+              : null,
+        );
+      }
+      final value = _dayValue(l, number, series, day);
+      return cell(
+        value ?? '—',
+        '$date, ${series.name}: ${value ?? l.summaryNoData}',
+        header: false,
+      );
+    }
+
     Widget row(int row) {
       final header = row < 0;
-      final day = header ? null : days[days.length - 1 - row];
+      final index = days.length - 1 - row;
+      final day = header ? null : days[index];
       final semanticDate = day == null ? l.date : fullDates.format(day.date);
       final date = cell(
         day == null
@@ -187,14 +224,7 @@ class _DayTableState extends State<_DayTable> {
           for (var i = 0; i < series.length; i++)
             SizedBox(
               width: widths[i] + space,
-              child: _metricCell(
-                cell,
-                number,
-                series[i],
-                day,
-                semanticDate,
-                l.summaryNoData,
-              ),
+              child: metricCell(series[i], day, semanticDate),
             ),
         ],
       );
@@ -258,7 +288,27 @@ class _DayTableState extends State<_DayTable> {
           header: header,
           child: Row(
             children: [
-              SizedBox(width: scroll ? frozen : dateWidth, child: date),
+              SizedBox(
+                width: scroll ? frozen : dateWidth,
+                child: day == null
+                    ? date
+                    : Semantics(
+                        button: true,
+                        selected: index == widget.selectedIndex,
+                        child: Material(
+                          color: index == widget.selectedIndex
+                              ? colors.primaryContainer
+                              : Colors.transparent,
+                          child: InkWell(
+                            key: ValueKey(
+                              'summary-day-${keyDates.format(day.date)}',
+                            ),
+                            onTap: () => widget.onSelect(index),
+                            child: date,
+                          ),
+                        ),
+                      ),
+              ),
               Expanded(child: contents),
             ],
           ),
@@ -275,24 +325,6 @@ class _DayTableState extends State<_DayTable> {
           itemBuilder: (_, index) => row(index),
         ),
       ],
-    );
-  }
-
-  Widget _metricCell(
-    Widget Function(String, String, {required bool header, bool date}) cell,
-    NumberFormat number,
-    _Series series,
-    SummaryDay? day,
-    String date,
-    String noData,
-  ) {
-    if (day == null) return cell(series.name, series.name, header: true);
-    final value = day.values[series.id];
-    final display = value == null ? '—' : number.format(value);
-    return cell(
-      display,
-      '$date, ${series.name}: ${value == null ? noData : display}',
-      header: false,
     );
   }
 }

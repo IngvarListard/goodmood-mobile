@@ -81,6 +81,15 @@ void main() {
     expect(en.libraryUpdatedOn('Dec 19'), 'Updated Dec 19');
   });
 
+  test('summary sleep uses localized units and keeps zero-padded minutes', () {
+    expect(en.summarySleep, 'Sleep');
+    expect(ru.summarySleep, 'Сон');
+    expect(en.summarySleepDuration(7, '05'), '7 h 05 min');
+    expect(ru.summarySleepDuration(7, '05'), '7 ч 05 мин');
+    expect(en.summarySleepDuration(0, '00'), '0 h 00 min');
+    expect(ru.summarySleepDuration(0, '00'), '0 ч 00 мин');
+  });
+
   test('matching placeholders render reason and basis text', () {
     expect(en.carouselBasis('14:00'), 'Basis — latest entry: 14:00');
     expect(ru.matchBasisLatest('14:00'), 'Последняя запись · 14:00');

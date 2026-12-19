@@ -1,5 +1,8 @@
 const summaryScaleId = 'overall';
 
+/// Statistics visibility only; never a diary scale or rating ID.
+const sleepSeriesId = 'sleep';
+
 const builtinDiaryScaleIds = [
   'mood',
   'energy',

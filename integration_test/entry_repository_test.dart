@@ -97,7 +97,7 @@ void main() {
     expect(entry.entry.historicalEventPeriod, isNull);
     await repository.close();
     db = await openDatabase(testPath);
-    expect(await db.getVersion(), 16);
+    expect(await db.getVersion(), 17);
     expect((await db.query('entries')).single, {
       ...withoutFixedRatings(before),
       'event_minute_of_day': null,
@@ -202,7 +202,7 @@ void main() {
     expect((await repository.readById(id))!.entry.note, 'synthetic');
     await repository.close();
     db = await openDatabase(testPath);
-    expect(await db.getVersion(), 16);
+    expect(await db.getVersion(), 17);
     expect(await db.query('entry_tombstones'), [
       {'id': 99, 'stable_id': isA<String>()},
     ]);
@@ -261,7 +261,7 @@ void main() {
     repository = await EntryRepository.open(databasePath: testPath);
     await repository.close();
     db = await openDatabase(testPath);
-    expect(await db.getVersion(), 16);
+    expect(await db.getVersion(), 17);
     final entries = await db.query('entries', orderBy: 'id');
     final tombstones = await db.query('entry_tombstones', orderBy: 'id');
     final activeId = entries[0]['stable_id'] as String;
@@ -1018,7 +1018,7 @@ void main() {
     );
     await repository.close();
     db = await openDatabase(testPath);
-    expect(await db.getVersion(), 16);
+    expect(await db.getVersion(), 17);
     expect((await db.query('entries')).single['note'], legacyEntry['note']);
     expect((await db.query('insights')).single['entry_id'], 42);
     await db.close();
@@ -1576,7 +1576,7 @@ void main() {
     expect(await repository.readTrash(), isEmpty);
     await repository.close();
     db = await openDatabase(testPath);
-    expect(await db.getVersion(), 16);
+    expect(await db.getVersion(), 17);
     expect(await db.query('entries'), [
       {
         ...withoutFixedRatings(legacyEntry),
@@ -1873,7 +1873,7 @@ void main() {
     );
     await again.close();
     db = await openDatabase(testPath);
-    expect(await db.getVersion(), 16);
+    expect(await db.getVersion(), 17);
     expect(await db.query('diary_scales', orderBy: 'position'), [
       ...DiaryScaleSchema.starterRows,
       {

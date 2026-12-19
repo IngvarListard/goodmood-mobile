@@ -10,6 +10,7 @@ import 'package:goodmood_mobile/entries/summary_screen.dart';
 import 'package:goodmood_mobile/l10n/app_localizations.dart';
 import 'package:goodmood_mobile/scales/diary_scale.dart';
 import 'package:goodmood_mobile/scales/diary_scale_catalog.dart';
+import 'package:intl/intl.dart';
 
 const _historical = DiaryScale(
   id: 'historical',
@@ -85,6 +86,7 @@ class _Store implements EntryStore {
   bool failRead = false;
   DateTime? emptyBefore;
   final pending = <int, Completer<HistorySummary>>{};
+  final sleepByDaysAgo = <int, int>{};
 
   @override
   final _Catalog scaleCatalog = _Catalog();
@@ -100,6 +102,13 @@ class _Store implements EntryStore {
       days: days,
       through: through,
       scales: _scales,
+      sleepEntries: [
+        for (final episode in sleepByDaysAgo.entries)
+          (
+            date: DateTime(_today.year, _today.month, _today.day - episode.key),
+            sleepMinutes: episode.value,
+          ),
+      ],
       entries: through.isBefore(emptyBefore ?? through)
           ? const []
           : [
@@ -180,12 +189,8 @@ ScrollPosition _summaryPosition(WidgetTester tester) =>
     tester.state<ScrollableState>(find.byType(Scrollable).first).position;
 
 Future<void> _showAverages(WidgetTester tester) async {
-  await tester.scrollUntilVisible(
-    find.text(_l10n!.summaryAverage),
-    400,
-    scrollable: find.byType(Scrollable).first,
-  );
-  await tester.pump();
+  await _showControls(tester);
+  await _reveal(tester, find.text(_l10n!.summaryAverage));
 }
 
 Future<void> _showControls(WidgetTester tester) async {
@@ -197,7 +202,173 @@ Finder _tableCell(String label) => find.byWidgetPredicate(
   (widget) => widget is Text && widget.semanticsLabel == label,
 );
 
+String _text(WidgetTester tester, String control) =>
+    tester.widget<Text>(_control(control)).data!;
+
+String _sleepLabel(int hours, String minutes) =>
+    '${_l10n!.summarySleep}: ${_l10n!.summarySleepDuration(hours, minutes)}';
+
+Finder _sleepCell(int decemberDay, String label) {
+  final date = DateFormat.yMMMd(_l10n!.localeName).format(
+    DateTime(_today.year, _today.month, decemberDay),
+  );
+  return _tableCell('$date, $label');
+}
+
+Future<void> _reveal(WidgetTester tester, Finder target) async {
+  await tester.scrollUntilVisible(
+    target,
+    200,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  setUp(() => _l10n = null);
+
+  testWidgets('longer windows expand the axis only while sleep is shown', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final store = _Store()..sleepByDaysAgo.addAll({0: 435, 4: 660});
+    await tester.pumpWidget(_app(SummaryScreen(store: store, now: _clock)));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text(_l10n!.summaryWindow(3)));
+    expect(_text(tester, 'axis-max'), '10');
+    final sleep = _chip(sleepSeriesId);
+    expect(tester.widget<FilterChip>(sleep).selected, isTrue);
+
+    await _tap(tester, find.text(_l10n!.summaryWindow(7)));
+    expect(_text(tester, 'axis-max'), '12');
+    expect(_text(tester, 'selected-value-sleep'), _sleepLabel(7, '15'));
+    expect(
+      find.bySemanticsLabel(
+        RegExp(RegExp.escape(_l10n!.summaryAxisRange(12))),
+      ),
+      findsOneWidget,
+    );
+    await _reveal(tester, _control('sleep-heading'));
+    expect(_control('sleep-heading').hitTestable(), findsOneWidget);
+    await _showAverages(tester);
+    expect(_text(tester, 'average-sleep'), _sleepLabel(9, '08'));
+
+    await _showControls(tester);
+    await _tap(tester, sleep);
+    expect(_text(tester, 'axis-max'), '10');
+    expect(_control('chart'), findsOneWidget);
+    expect(_control('selected-value-sleep'), findsNothing);
+    expect(
+      find.bySemanticsLabel(
+        RegExp(RegExp.escape(_l10n!.summaryAxisRange(12))),
+      ),
+      findsNothing,
+    );
+    semantics.dispose();
+    await _reveal(tester, _tableCell(_l10n!.date));
+    expect(_control('sleep-heading'), findsNothing);
+    expect(_sleepCell(16, _sleepLabel(7, '15')), findsNothing);
+    await _showAverages(tester);
+    expect(_control('average-sleep'), findsNothing);
+  });
+
+  testWidgets('sleep alone distinguishes exact minutes, zero and missing', (
+    tester,
+  ) async {
+    final store = _Store(const [])..sleepByDaysAgo.addAll({1: 0, 3: 435});
+    final data = await store.readSummary(days: 7, through: _today);
+    await tester.pumpWidget(
+      _app(
+        Scaffold(
+          body: SummaryPreview(
+            store: store,
+            summary: Future.value(data),
+            retry: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(_control('preview-chart'), findsNothing);
+    expect(find.text(_l10n!.summaryNoData), findsOneWidget);
+
+    await tester.pumpWidget(_app(SummaryScreen(store: store, now: _clock)));
+    await tester.pumpAndSettle();
+    expect(_chip(summaryScaleId), findsNothing);
+    expect(tester.widget<FilterChip>(_chip(sleepSeriesId)).selected, isTrue);
+    await _tap(tester, _control('chart')); // Centre of seven days: Dec 13.
+    expect(_text(tester, 'selected-value-sleep'), _sleepLabel(7, '15'));
+    final missing = _sleepCell(
+      16,
+      '${_l10n!.summarySleep}: ${_l10n!.summaryNoData}',
+    );
+    await _reveal(tester, missing);
+    expect(tester.widget<Text>(missing).data, '—');
+    final zero = _sleepCell(15, _sleepLabel(0, '00'));
+    await _reveal(tester, zero);
+    expect(tester.widget<Text>(zero).data, _l10n!.summarySleepDuration(0, '00'));
+    final exact = _sleepCell(13, _sleepLabel(7, '15'));
+    await _reveal(tester, exact);
+    expect(tester.widget<Text>(exact).data, _l10n!.summarySleepDuration(7, '15'));
+    await _showAverages(tester);
+    expect(_text(tester, 'average-sleep'), _sleepLabel(3, '38'));
+
+    await _showControls(tester);
+    await _reveal(tester, _control('day-2026-12-15'));
+    await _tap(tester, _control('day-2026-12-15'));
+    await _showControls(tester);
+    expect(_text(tester, 'selected-value-sleep'), _sleepLabel(0, '00'));
+
+    await _tap(tester, _chip(sleepSeriesId));
+    expect(tester.widget<FilterChip>(_chip(sleepSeriesId)).selected, isFalse);
+    expect(find.text(_l10n!.summarySelect), findsOneWidget);
+    expect(_control('chart'), findsNothing);
+    expect(_control('selected-day'), findsNothing);
+    expect(find.text(_l10n!.summaryAverage), findsNothing);
+    expect(_control('sleep-heading'), findsNothing);
+  });
+
+  testWidgets('sleep visibility can be retried and survives an absent window', (
+    tester,
+  ) async {
+    final store = _Store()..sleepByDaysAgo[4] = 660;
+    await tester.pumpWidget(_app(SummaryScreen(store: store, now: _clock)));
+    await tester.pumpAndSettle();
+    final sleep = _chip(sleepSeriesId);
+    store.scaleCatalog.failWrite = true;
+    await _tap(tester, sleep);
+    expect(find.text(_l10n!.summaryVisibilityError), findsOneWidget);
+    expect(tester.widget<FilterChip>(sleep).selected, isTrue);
+    expect(_text(tester, 'axis-max'), '12');
+    store.scaleCatalog.failWrite = false;
+    await _tap(tester, find.text(_l10n!.retry));
+    expect(tester.widget<FilterChip>(sleep).selected, isFalse);
+    expect(_text(tester, 'axis-max'), '10');
+
+    await _tap(tester, find.text(_l10n!.summaryWindow(3)));
+    expect(sleep, findsNothing);
+    store.failRead = true;
+    await _tap(tester, find.text(_l10n!.summaryWindow(7)));
+    final failedRange = _visibleRange(tester);
+    expect(find.text(_l10n!.summaryError), findsOneWidget);
+    expect(_control('chart'), findsNothing);
+    expect(_control('average-sleep'), findsNothing);
+    store.failRead = false;
+    await _tap(tester, find.text(_l10n!.retry));
+    expect(_visibleRange(tester), failedRange);
+    expect(tester.widget<FilterChip>(sleep).selected, isFalse);
+
+    await tester.pumpWidget(
+      _app(
+        SummaryScreen(key: const ValueKey('reopened'), store: store, now: _clock),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilterChip>(sleep).selected, isFalse);
+    await _tap(tester, sleep);
+    expect(_text(tester, 'axis-max'), '12');
+  });
+
   testWidgets(
     'defaults to seven days; presets and a custom duration apply explicitly',
     (tester) async {
@@ -395,7 +566,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a cross-year date fits in the pinned column at 360dp', (
+  testWidgets('large text keeps sleep and the pinned date usable across years', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(360, 800);
@@ -404,11 +575,14 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       _app(
-        SummaryScreen(store: _Store(), now: _clock),
-        locale: const Locale('ru'),
-        theme: ThemeData(
-          textTheme: const TextTheme(bodyMedium: TextStyle(letterSpacing: 1.8)),
+        SummaryScreen(
+          store: _Store(_wideScales.take(6).toList())
+            ..sleepByDaysAgo.addAll({0: 435, 364: 660}),
+          now: _clock,
         ),
+        locale: const Locale('ru'),
+        theme: ThemeData.dark(),
+        scaler: const TextScaler.linear(2),
       ),
     );
     await tester.pumpAndSettle();
@@ -416,13 +590,15 @@ void main() {
     await _tap(tester, _control('preset-365'));
     await _tap(tester, _control('apply'));
 
-    final date = _tableCell('16 дек. 2026\u202fг.');
-    await tester.scrollUntilVisible(
-      date,
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
+    await _reveal(tester, _control('axis-max'));
+    expect(_text(tester, 'axis-max'), '12');
+    final date = _tableCell(DateFormat.yMMMd('ru').format(_today));
+    final metrics = _control('metrics-scroll');
+    await _reveal(tester, metrics);
+    final horizontal = tester
+        .widget<SingleChildScrollView>(metrics)
+        .controller!;
+    await _reveal(tester, date);
     expect(tester.widget<Text>(date).data, '16.12.2026');
     expect(date.hitTestable(), findsOneWidget);
     final paragraph = find.descendant(of: date, matching: find.byType(RichText));
@@ -430,6 +606,30 @@ void main() {
       tester.renderObject<RenderParagraph>(paragraph).didExceedMaxLines,
       isFalse,
     );
+    final datePosition = tester.getCenter(date);
+    horizontal.jumpTo(horizontal.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(date), datePosition);
+    final sleep = _sleepCell(16, _sleepLabel(7, '15'));
+    expect(sleep, findsOneWidget);
+    expect(
+      sleep.hitTestable(at: const Alignment(0.9, 0)),
+      findsOneWidget,
+    );
+    expect(tester.widget<Text>(sleep).data, _l10n!.summarySleepDuration(7, '15'));
+
+    final position = _summaryPosition(tester);
+    position.jumpTo(position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    final oldest = DateFormat.yMMMd('ru').format(DateTime(2025, 12, 17));
+    expect(_tableCell(oldest).hitTestable(), findsOneWidget);
+    expect(
+      _tableCell(
+        '$oldest, ${_sleepLabel(11, '00')}',
+      ).hitTestable(at: const Alignment(0.9, 0)),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(

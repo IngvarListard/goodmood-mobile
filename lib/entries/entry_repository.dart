@@ -1196,10 +1196,14 @@ class EntryRepository
       await ActivitySchema.seedStarterCatalog(db);
     }
 
-    Future<void> installRatingTables(DatabaseExecutor db) async {
-      for (final statement in DiaryScaleSchema.statements) {
+    Future<void> installRatingTables(
+      DatabaseExecutor db, {
+      required String hiddenSeriesInsertTrigger,
+    }) async {
+      for (final statement in DiaryScaleSchema.tableStatements) {
         await db.execute(statement);
       }
+      await db.execute(hiddenSeriesInsertTrigger);
       for (final row in DiaryScaleSchema.starterRows) {
         await db.insert('diary_scales', row);
       }
@@ -1237,7 +1241,7 @@ class EntryRepository
       await db.execute('DROP TABLE diary_scales_v13');
       await db.execute(DiaryScaleSchema.entryRatingsTable);
       await db.execute(DiaryScaleSchema.entryRatingsIndex);
-      await db.execute(DiaryScaleSchema.hiddenSeriesInsertTrigger);
+      await db.execute(DiaryScaleSchema.previousHiddenSeriesInsertTrigger);
       await db.execute('''
         INSERT INTO entry_ratings (entry_id, scale_id, value)
         SELECT entry_id, scale_id, value FROM saved_entry_ratings
@@ -1278,7 +1282,11 @@ class EntryRepository
         INSERT INTO entries ($entryColumns)
         SELECT $entryColumns FROM entries_fixed_ratings
       ''');
-      await installRatingTables(db);
+      await installRatingTables(
+        db,
+        hiddenSeriesInsertTrigger:
+            DiaryScaleSchema.previousHiddenSeriesInsertTrigger,
+      );
       for (final id in builtinDiaryScaleIds) {
         await db.rawInsert(
           '''
@@ -1365,6 +1373,7 @@ class EntryRepository
     }
 
     final legacyDismissals = await readLegacyDismissals();
+    var schemaValidated = false;
     final db = await openDatabase(
       databaseFilePath,
       version: EntrySchema.version,
@@ -1390,10 +1399,14 @@ class EntryRepository
         await createLegacyTables(db);
         await installStableIdentityObjects(db);
         await installActivitySchema(db);
-        await installRatingTables(db);
+        await installRatingTables(
+          db,
+          hiddenSeriesInsertTrigger: DiaryScaleSchema.hiddenSeriesInsertTrigger,
+        );
         await installInsightSchema(db);
         await installDismissals(db, legacyDismissals);
         await validateCurrentSchema(db);
+        schemaValidated = true;
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 11) {
@@ -1518,12 +1531,19 @@ class EntryRepository
         if (oldVersion < 16) {
           await upgradeInsightsV16(db);
         }
+        if (oldVersion < 17) {
+          await db.execute('DROP TRIGGER hidden_series_insert');
+          await db.execute(DiaryScaleSchema.hiddenSeriesInsertTrigger);
+        }
+        // Validate before sqflite commits the upgrade and its user_version.
+        await validateCurrentSchema(db);
+        schemaValidated = true;
       },
       onDowngrade: (db, oldVersion, newVersion) async {
         throw StateError('Unsupported entries schema version: $oldVersion');
       },
       onOpen: (db) async {
-        await validateCurrentSchema(db);
+        if (!schemaValidated) await validateCurrentSchema(db);
       },
     );
     if (databasePath == null &&
@@ -2150,30 +2170,40 @@ class EntryRepository
       final scales = await SqliteDiaryScaleCatalog.readDefinitions(txn);
       final rows = await txn.rawQuery(
         '''
-        SELECT e.id, e.date, r.scale_id, r.value
-        FROM entries e JOIN entry_ratings r ON r.entry_id = e.id
-        WHERE e.deleted_at IS NULL AND e.date >= ? AND e.date <= ?
+         SELECT e.id, e.date, e.sleep_minutes, r.scale_id, r.value
+         FROM entries e LEFT JOIN entry_ratings r ON r.entry_id = e.id
+         WHERE e.deleted_at IS NULL AND e.date >= ? AND e.date <= ?
+           AND (e.sleep_minutes IS NOT NULL OR r.scale_id IS NOT NULL)
       ''',
         [_calendarDate(window.start), _calendarDate(window.through)],
       );
       return (scales: scales, rows: rows);
     });
-    final byEntry = <int, ({DateTime date, Map<String, int> ratings})>{};
-    for (final row in snapshot.rows) {
-      final reading = byEntry.putIfAbsent(
-        row['id'] as int,
-        () => (
-          date: DateTime.parse('${row['date']}T00:00:00Z'),
-          ratings: <String, int>{},
-        ),
-      );
-      reading.ratings[row['scale_id'] as String] = row['value'] as int;
-    }
-    return HistorySummary.fromWindow(
-      window: window,
-      entries: byEntry.values,
-      scales: snapshot.scales,
-    );
+     final byEntry =
+         <int, ({DateTime date, Map<String, int> ratings, int? sleepMinutes})>{};
+     for (final row in snapshot.rows) {
+       final scaleId = row['scale_id'] as String?;
+       final reading = byEntry.putIfAbsent(
+         row['id'] as int,
+         () => (
+           date: DateTime.parse('${row['date']}T00:00:00Z'),
+           ratings: scaleId == null ? const <String, int>{} : <String, int>{},
+           sleepMinutes: row['sleep_minutes'] as int?,
+         ),
+       );
+       if (scaleId != null) reading.ratings[scaleId] = row['value'] as int;
+     }
+     final entries = byEntry.values;
+     return HistorySummary.fromWindow(
+       window: window,
+       entries: entries.where((entry) => entry.ratings.isNotEmpty).map(
+         (entry) => (date: entry.date, ratings: entry.ratings),
+       ),
+       scales: snapshot.scales,
+       sleepEntries: entries.where((entry) => entry.sleepMinutes != null).map(
+         (entry) => (date: entry.date, sleepMinutes: entry.sleepMinutes!),
+       ),
+     );
   }
 
   int get _utcNow => _now().toUtc().microsecondsSinceEpoch;

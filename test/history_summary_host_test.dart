@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:goodmood_mobile/entries/entry.dart';
 import 'package:goodmood_mobile/entries/entry_repository.dart';
+ import 'package:goodmood_mobile/scales/diary_scale.dart';
 
 import 'support/host_sqlite.dart';
 
@@ -58,6 +59,83 @@ void main() {
     });
   }
 
+   test('totals sleep once per active entry on its recorded date', () async {
+     for (final scale in await repository.scaleCatalog.readAll()) {
+       if (!scale.isRequired) continue;
+       await repository.scaleCatalog.update(
+         scale.id,
+         DiaryScaleDraft(
+           name: scale.name,
+           isRequired: false,
+           color: scale.color,
+           marker: scale.marker,
+           contribution: scale.contribution,
+         ),
+       );
+     }
+     final first = DateTime(2024, 3, 10);
+     final middle = DateTime(2024, 3, 11);
+     await repository.create(
+       Entry(
+         date: first,
+         sleepMinutes: 540,
+         ratings: const {'mood': 8, 'energy': 4, 'anxiety': 4},
+       ),
+     );
+     Future<int> addSleep(DateTime date, int minutes) => repository.create(
+       Entry(date: date, ratings: const {}, sleepMinutes: minutes),
+     );
+     await addSleep(first, 120);
+     await repository.moveToTrash(await addSleep(first, 60));
+     await addSleep(DateTime(2024, 3, 9), 70);
+     await addSleep(DateTime(2024, 3, 13), 80);
+     await repository.create(
+       Entry(date: middle, ratings: const {}, note: 'Synthetic note'),
+     );
+     await addSleep(last, 1440);
+     await addSleep(last, 61);
+ 
+     final summary = await repository.readSummary(days: 3, through: last);
+     expect(summary.days.map((day) => day.sleepMinutes), [660, null, 1501]);
+     expect(summary.recordedDays.map((day) => day.date), [first, last]);
+     expect(summary.averageSleepMinutes, 1081);
+     expect(summary.days.first.values, {
+       'mood': 8,
+       'energy': 4,
+       'anxiety': 4,
+       summaryScaleId: 6,
+     });
+     expect(summary.days.last.values, isEmpty);
+     expect(summary.average(summaryScaleId), 6);
+   });
+ 
+   test('sleep averages include observed zero but exclude missing sleep', () async {
+     await repository.create(
+       Entry(
+         date: DateTime(2024, 3, 10),
+         sleepMinutes: 435,
+         ratings: const {'mood': 6, 'energy': 4, 'anxiety': 4},
+       ),
+     );
+     final missing = DateTime(2024, 3, 11);
+     await add(missing, 6);
+     await repository.create(
+       Entry(
+         date: last,
+         sleepMinutes: 0,
+         ratings: const {'mood': 6, 'energy': 4, 'anxiety': 4},
+       ),
+     );
+ 
+     final summary = await repository.readSummary(days: 3, through: last);
+     expect(summary.days.map((day) => day.sleepMinutes), [435, null, 0]);
+     expect(summary.averageSleepMinutes, 218);
+     final zeroOnly = await repository.readSummary(days: 1, through: last);
+     expect(zeroOnly.averageSleepMinutes, 0);
+     final noSleep = await repository.readSummary(days: 1, through: missing);
+     expect(noSleep.averageSleepMinutes, isNull);
+   });
+ 
   test('one-day reads distinguish an observed zero from an empty day', () async {
     await add(leap, 6);
     await add(last, 0);

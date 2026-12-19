@@ -369,6 +369,31 @@ class AppLocalizationsRu extends AppLocalizations {
   String get summaryNoData => 'Нет данных';
 
   @override
+  String get summarySleep => 'Сон';
+
+  @override
+  String summarySleepDuration(int hours, String minutes) {
+    return '$hours ч $minutes мин';
+  }
+
+  @override
+  String get summarySleepMixedLegend =>
+      'Линии — баллы, столбики — сон в часах. Черта на нуле — 0 ч.';
+
+  @override
+  String get summarySleepOnlyLegend => 'Сон в часах. Черта на нуле — 0 ч.';
+
+  @override
+  String summaryAxisRange(int maximum) {
+    return 'Ось: 0–$maximum.';
+  }
+
+  @override
+  String summarySelectedDay(String date) {
+    return 'Выбран день: $date';
+  }
+
+  @override
   String summaryWindow(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

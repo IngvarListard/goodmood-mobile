@@ -20,7 +20,7 @@ typedef _Series = ({
   String id,
   String name,
   Color ink,
-  ScaleMarker marker,
+  ScaleMarker? marker,
   bool enabled,
 });
 
@@ -39,6 +39,36 @@ Color _seriesInk(Color chosen, ColorScheme colors) {
 }
 
 const _stateDefaultColor = 0xff315c39;
+
+_Series _sleepSeries(AppLocalizations l, ColorScheme colors) => (
+  id: sleepSeriesId,
+  name: l.summarySleep,
+  ink: _seriesInk(
+    colors.brightness == Brightness.dark
+        ? const Color(0xffd4beff)
+        : const Color(0xff71539c),
+    colors,
+  ),
+  marker: null,
+  enabled: true,
+);
+
+String _sleepDuration(AppLocalizations l, int minutes) =>
+    l.summarySleepDuration(minutes ~/ 60, '${minutes % 60}'.padLeft(2, '0'));
+
+String? _dayValue(
+  AppLocalizations l,
+  NumberFormat number,
+  _Series series,
+  SummaryDay day,
+) {
+  if (series.id == sleepSeriesId) {
+    final minutes = day.sleepMinutes;
+    return minutes == null ? null : _sleepDuration(l, minutes);
+  }
+  final score = day.values[series.id];
+  return score == null ? null : number.format(score);
+}
 
 _Series _scaleSeries(
   AppLocalizations l,
@@ -222,6 +252,7 @@ class _SummaryScreenState extends State<SummaryScreen>
   DateTime? _pinnedEnd;
   late DateTime _today;
   late SummaryWindow _range;
+  DateTime? _selectedDate;
   late Future<(HistorySummary, Set<String>)> summary;
   Set<String>? updatedHidden;
   ({String id, bool visible})? failedChange;
@@ -298,6 +329,9 @@ class _SummaryScreenState extends State<SummaryScreen>
       _pinnedEnd = null;
     }
     _range = SummaryWindow(days: _days, through: _pinnedEnd ?? _today);
+    if (_selectedDate case final date? when _range.indexOf(date) < 0) {
+      _selectedDate = null;
+    }
     updatedHidden = null;
     final next = (
       widget.store.readSummary(days: _range.days, through: _range.through),
@@ -407,6 +441,13 @@ class _SummaryScreenState extends State<SummaryScreen>
     );
   }
 
+  void _selectDay(int index) {
+    final date = _range.dateAt(index);
+    if (date != (_selectedDate ?? _range.through)) {
+      setState(() => _selectedDate = date);
+    }
+  }
+
   Widget _results(
     BuildContext context,
     (HistorySummary, Set<String>) result,
@@ -425,11 +466,23 @@ class _SummaryScreenState extends State<SummaryScreen>
       for (final scale in data.scales)
         if (scale.id != summaryScaleId && availableIds.contains(scale.id))
           _scaleSeries(l, colors, scale),
+      if (data.averageSleepMinutes != null) _sleepSeries(l, colors),
     ];
     final series = [
       for (final item in available)
         if (!hidden.contains(item.id)) item,
     ];
+    // Sleep is appended to the legend and is not a diary scale.
+    final sleep = series.isNotEmpty && series.last.id == sleepSeriesId
+        ? series.last
+        : null;
+    var peakSleep = 0;
+    if (sleep != null) {
+      for (final day in data.recordedDays) {
+        peakSleep = math.max(peakSleep, day.sleepMinutes ?? 0);
+      }
+    }
+    final selectedIndex = _range.indexOf(_selectedDate ?? _range.through);
     final number = NumberFormat('0.##', l.localeName);
     return SliverPadding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -462,10 +515,47 @@ class _SummaryScreenState extends State<SummaryScreen>
                       _setVisible(change.id, change.visible, hidden),
                     ),
                   ),
-                if (series.isNotEmpty) _Chart(data: data, series: series),
                 if (series.isEmpty)
-                  Text(available.isEmpty ? l.summaryEmpty : l.summarySelect)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      available.isEmpty ? l.summaryEmpty : l.summarySelect,
+                    ),
+                  )
                 else ...[
+                  _Chart(
+                    data: data,
+                    series: series,
+                    sleep: sleep,
+                    peakSleep: peakSleep,
+                    selectedIndex: selectedIndex,
+                    onSelect: _selectDay,
+                  ),
+                  const SizedBox(height: 8),
+                  _SelectedDay(
+                    day: data.days[selectedIndex],
+                    series: series,
+                    number: number,
+                  ),
+                  const SizedBox(height: 10),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      l.summaryAverage,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 2,
+                    children: [
+                      for (final item in series)
+                        _average(context, l, number, item, data),
+                    ],
+                  ),
                   const SizedBox(height: 14),
                   DecoratedBox(
                     decoration: BoxDecoration(
@@ -493,53 +583,136 @@ class _SummaryScreenState extends State<SummaryScreen>
             ),
           ),
           if (series.isNotEmpty) ...[
-            _DayTable(data: data, series: series, width: width),
-            SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+            _DayTable(
+              data: data,
+              series: series,
+              width: width,
+              peakSleep: peakSleep,
+              selectedIndex: selectedIndex,
+              onSelect: _selectDay,
+            ),
+            if (data.recordedDays.length != data.days.length ||
+                data.recordedDays.any(
+                  (day) => series.any(
+                    (item) => item.id == sleepSeriesId
+                        ? day.sleepMinutes == null
+                        : !day.values.containsKey(item.id),
+                  ),
+                ))
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    '— ${l.summaryNoData.toLowerCase()}',
+                    style: TextStyle(
+                      color: colors.onSurfaceVariant,
+                      fontSize: 10,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+Widget _average(
+  BuildContext context,
+  AppLocalizations l,
+  NumberFormat number,
+  _Series item,
+  HistorySummary data,
+) {
+  final display = item.id == sleepSeriesId
+      ? _sleepDuration(l, data.averageSleepMinutes!)
+      : number.format(data.average(item.id)!);
+  return Text(
+    '${item.name}: $display',
+    key: ValueKey('summary-average-${item.id}'),
+    style: TextStyle(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+      fontSize: 10,
+    ),
+  );
+}
+
+class _SelectedDay extends StatelessWidget {
+  const _SelectedDay({
+    required this.day,
+    required this.series,
+    required this.number,
+  });
+
+  final SummaryDay day;
+  final List<_Series> series;
+  final NumberFormat number;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      key: const ValueKey('summary-selected-day'),
+      container: true,
+      liveRegion: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.surface,
+          border: Border.all(color: colors.outlineVariant),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  l.summarySelectedDay(
+                    DateFormat.yMMMd(l.localeName).format(day.date),
+                  ),
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+              ),
+              Wrap(
+                spacing: 14,
+                runSpacing: 4,
                 children: [
-                  if (data.recordedDays.length != data.days.length ||
-                      data.recordedDays.any(
-                        (day) => series.any(
-                          (item) => !day.values.containsKey(item.id),
-                        ),
-                      )) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      '— ${l.summaryNoData.toLowerCase()}',
-                      style: TextStyle(
-                        color: colors.onSurfaceVariant,
-                        fontSize: 10,
-                        fontStyle: FontStyle.italic,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 10),
-                  Text(
-                    l.summaryAverage,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 2,
-                    children: [
-                      for (final item in series)
-                        Text(
-                          '${item.name}: ${number.format(data.average(item.id)!)}',
-                          style: TextStyle(
-                            color: colors.onSurfaceVariant,
-                            fontSize: 10,
-                          ),
-                        ),
-                    ],
-                  ),
+                  for (final item in series) _value(context, l, item),
                 ],
               ),
-            ),
-          ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _value(BuildContext context, AppLocalizations l, _Series item) {
+    final value = _dayValue(l, number, item, day);
+    final style = Theme.of(context).textTheme.bodySmall;
+    final key = ValueKey('summary-selected-value-${item.id}');
+    if (item.id == sleepSeriesId) {
+      return Text(
+        '${item.name}: ${value ?? '—'}',
+        key: key,
+        semanticsLabel: '${item.name}: ${value ?? l.summaryNoData}',
+        style: style,
+      );
+    }
+    return Semantics(
+      key: key,
+      label: '${item.name}: ${value ?? l.summaryNoData}',
+      excludeSemantics: true,
+      child: Wrap(
+        spacing: 4,
+        children: [
+          Text('${item.name}:', style: style),
+          Text(value ?? '—', style: style),
         ],
       ),
     );
@@ -566,7 +739,7 @@ class _SummaryError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      Text(message),
+      Semantics(liveRegion: true, child: Text(message)),
       TextButton(
         onPressed: retry,
         child: Text(AppLocalizations.of(context)!.retry),
@@ -605,11 +778,25 @@ class _SeriesChip extends StatelessWidget {
         fontWeight: FontWeight.w600,
         letterSpacing: 0,
       ),
-      avatar: DiaryScaleMarker(
-        marker: series.marker,
-        color: ink.toARGB32(),
-        size: 14,
-      ),
+      avatar: switch (series.marker) {
+        final marker? => DiaryScaleMarker(
+          marker: marker,
+          color: ink.toARGB32(),
+          size: 14,
+        ),
+        null => Center(
+          child: Container(
+            width: 7,
+            height: 12,
+            decoration: BoxDecoration(
+              color: ink,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(2),
+              ),
+            ),
+          ),
+        ),
+      },
       selected: selected,
       selectedColor: Color.alphaBlend(
         ink.withValues(alpha: .15),
@@ -631,72 +818,166 @@ class _SeriesChip extends StatelessWidget {
   }
 }
 
-double _plotX(double width, double inset, int i, int length) =>
-    length == 1 ? width / 2 : inset + i * (width - 2 * inset) / (length - 1);
+double _plotX(double width, double inset, int i, int length) {
+  final margin = math.min(inset, width / 2);
+  return length == 1
+      ? width / 2
+      : margin + i * (width - 2 * margin) / (length - 1);
+}
 
 int _tickCount(int days, double width, double labelWidth) =>
     math.min(days > 7 ? 5 : days, math.max(2, (width / labelWidth).floor()));
 
 class _Chart extends StatelessWidget {
-  const _Chart({required this.data, required this.series});
+  const _Chart({
+    required this.data,
+    required this.series,
+    required this.sleep,
+    required this.peakSleep,
+    required this.selectedIndex,
+    required this.onSelect,
+  });
+
   final HistorySummary data;
   final List<_Series> series;
+  final _Series? sleep;
+  final int peakSleep;
+  final int selectedIndex;
+  final ValueChanged<int> onSelect;
 
   @override
   Widget build(BuildContext context) {
     final days = data.days;
+    final l = AppLocalizations.of(context)!;
     final colors = Theme.of(context).colorScheme;
     final textScaler = MediaQuery.textScalerOf(context);
     final labelHeight = textScaler.scale(10) * 1.2;
     final labelWidth = textScaler.scale(10) * 1.6;
-    final gutter = labelWidth + 3;
-    final inset = math.max(13.0, labelWidth / 2);
-    final tickWidth = days.length > 7 ? textScaler.scale(10) * 5 : labelWidth;
-    final dateFormat = DateFormat.MMMd(
-      AppLocalizations.of(context)!.localeName,
+    final maximum = math.max(10, ((peakSleep + 119) ~/ 120) * 2);
+    final half = maximum ~/ 2;
+    final intervals = math.min(6, half);
+    final ticks = [
+      for (var i = 0; i <= intervals; i++)
+        2 * ((intervals - i) * half / intervals).round(),
+    ];
+    final gutter = math.max(
+      labelWidth + 3,
+      textScaler.scale(10) * ('$maximum'.length * .7) + 8,
     );
+    // Tick values stay even on large scales; fit the closest pair of labels.
+    final minimumTickGap = 2 * (half ~/ intervals);
+    final plotHeight = math.max(
+      102.0,
+      labelHeight * maximum / minimumTickGap,
+    );
+    final inset = math.max(14.0, labelWidth / 2);
+    final tickWidth = days.length > 7 ? textScaler.scale(10) * 5 : labelWidth;
+    final dateFormat = DateFormat.MMMd(l.localeName);
     final style = TextStyle(color: colors.onSurface, fontSize: 10, height: 1.2);
+    final legend = sleep == null
+        ? null
+        : series.length == 1
+        ? l.summarySleepOnlyLegend
+        : l.summarySleepMixedLegend;
+    final seriesNames = series.map((item) => item.name).join(', ');
+    final fullDate = DateFormat.yMMMd(l.localeName);
+    String dateDescription(int index) =>
+        l.summarySelectedDay(fullDate.format(days[index].date));
+    final canDecrease = selectedIndex > 0;
+    final canIncrease = selectedIndex + 1 < days.length;
     return Column(
       children: [
         SizedBox(
-          height: math.max(102.0, labelHeight * 5) + labelHeight,
+          height: plotHeight + labelHeight,
           child: Row(
             children: [
               SizedBox(
                 width: gutter,
                 child: Padding(
                   padding: const EdgeInsets.only(right: 7),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      for (final n in [10, 8, 6, 4, 2, 0])
-                        SizedBox(
-                          height: labelHeight,
-                          child: Text('$n', style: style),
-                        ),
-                    ],
+                  child: ExcludeSemantics(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        for (final n in ticks)
+                          Positioned(
+                            top: plotHeight * (1 - n / maximum),
+                            right: 0,
+                            child: SizedBox(
+                              height: labelHeight,
+                              child: Text(
+                                '$n',
+                                key: n == maximum
+                                    ? const ValueKey('summary-axis-max')
+                                    : null,
+                                style: style,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
               Expanded(
                 child: Padding(
                   padding: EdgeInsets.symmetric(vertical: labelHeight / 2),
-                  child: Semantics(
-                    image: true,
-                    label: series.map((item) => item.name).join(', '),
-                    child: CustomPaint(
-                      key: const ValueKey('summary-chart'),
-                      size: Size.infinite,
-                      painter: _ChartPainter(
-                        data,
-                        series,
-                        surface: colors.surface,
-                        grid: colors.outlineVariant,
-                        inset: inset,
-                        tickWidth: tickWidth,
-                      ),
-                    ),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final width = constraints.maxWidth;
+                      final margin = math.min(inset, width / 2);
+                      final span = width - 2 * margin;
+                      void selectFromPlot(TapUpDetails details) {
+                        if (span <= 0) return;
+                        final fraction =
+                            ((details.localPosition.dx - margin) / span).clamp(
+                              0.0,
+                              1.0,
+                            );
+                        onSelect((fraction * (days.length - 1)).round());
+                      }
+
+                      return Semantics(
+                        image: true,
+                        label: '$seriesNames. ${l.summaryAxisRange(maximum)}'
+                            '${legend == null ? '' : ' $legend'}',
+                        value: dateDescription(selectedIndex),
+                        decreasedValue: canDecrease
+                            ? dateDescription(selectedIndex - 1)
+                            : null,
+                        onDecrease: canDecrease
+                            ? () => onSelect(selectedIndex - 1)
+                            : null,
+                        increasedValue: canIncrease
+                            ? dateDescription(selectedIndex + 1)
+                            : null,
+                        onIncrease: canIncrease
+                            ? () => onSelect(selectedIndex + 1)
+                            : null,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          excludeFromSemantics: true,
+                          onTapUp: selectFromPlot,
+                          child: CustomPaint(
+                            key: const ValueKey('summary-chart'),
+                            size: Size.infinite,
+                            painter: _ChartPainter(
+                              data,
+                              series,
+                              surface: colors.surface,
+                              grid: colors.outlineVariant,
+                              inset: inset,
+                              tickWidth: tickWidth,
+                              axisMaximum: maximum,
+                              axisTicks: ticks,
+                              sleepInk: sleep?.ink,
+                              selectedIndex: selectedIndex,
+                              selectionInk: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ),
               ),
@@ -742,6 +1023,18 @@ class _Chart extends StatelessWidget {
             ),
           ),
         ),
+        if (legend != null)
+          ExcludeSemantics(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                legend,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -755,6 +1048,11 @@ class _ChartPainter extends CustomPainter {
     required this.inset,
     this.grid,
     this.tickWidth = 1,
+    this.axisMaximum = 10,
+    this.axisTicks = const [],
+    this.sleepInk,
+    this.selectedIndex,
+    this.selectionInk,
   });
   final HistorySummary data;
   final List<_Series> series;
@@ -762,6 +1060,11 @@ class _ChartPainter extends CustomPainter {
   final double inset;
   final double tickWidth;
   final Color? grid;
+  final int axisMaximum;
+  final List<int> axisTicks;
+  final Color? sleepInk;
+  final int? selectedIndex;
+  final Color? selectionInk;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -769,8 +1072,8 @@ class _ChartPainter extends CustomPainter {
       final paint = Paint()
         ..color = gridColor
         ..strokeWidth = .65;
-      for (var i = 0; i <= 5; i++) {
-        final y = size.height * i / 5;
+      for (final n in axisTicks) {
+        final y = size.height * (1 - n / axisMaximum);
         canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
       }
       canvas.drawLine(Offset.zero, Offset(0, size.height), paint);
@@ -785,6 +1088,19 @@ class _ChartPainter extends CustomPainter {
         );
       }
     }
+    if (selectedIndex case final index?) {
+      final x = _plotX(size.width, inset, index, data.days.length);
+      final guide = Paint()
+        ..color = selectionInk!.withValues(alpha: .65)
+        ..strokeWidth = 1;
+      for (var y = 0.0; y < size.height; y += 6) {
+        canvas.drawLine(
+          Offset(x, y),
+          Offset(x, math.min(y + 3, size.height)),
+          guide,
+        );
+      }
+    }
     final fill = Paint()..color = surface;
     final paint = Paint()
       ..strokeWidth = grid == null ? 1.6 : 1.45
@@ -795,7 +1111,49 @@ class _ChartPainter extends CustomPainter {
       days: data.days.length,
       through: data.days.last.date,
     );
+    if (sleepInk case final ink?) {
+      final barWidth = math.min(
+        series.length == 1 ? 28.0 : 18.0,
+        math.max(1.0, size.width * .6 / window.days),
+      );
+      final barFill = Paint()..color = ink.withValues(alpha: .38);
+      final outline = Paint()
+        ..color = ink
+        ..style = PaintingStyle.stroke;
+      for (final day in data.recordedDays) {
+        final minutes = day.sleepMinutes;
+        if (minutes == null) continue;
+        final index = window.indexOf(day.date);
+        final x = _plotX(size.width, inset, index, window.days);
+        final selected = index == selectedIndex;
+        if (minutes == 0) {
+          outline.strokeWidth = selected ? 2 : 1;
+          canvas.drawLine(
+            Offset(x - barWidth / 2, size.height),
+            Offset(x + barWidth / 2, size.height),
+            outline,
+          );
+        } else {
+          final height = math.max(
+            1.0,
+            size.height * (minutes / 60) / axisMaximum,
+          );
+          final rect = Rect.fromLTWH(
+            x - barWidth / 2,
+            size.height - height,
+            barWidth,
+            height,
+          );
+          canvas.drawRect(rect, barFill);
+          outline.strokeWidth = selected ? 1.4 : .65;
+          canvas.drawRect(rect, outline);
+        }
+      }
+    }
+
     for (final item in series) {
+      final marker = item.marker;
+      if (marker == null) continue;
       paint.color = item.ink;
       Offset? previous;
       var previousIndex = -2;
@@ -805,19 +1163,19 @@ class _ChartPainter extends CustomPainter {
         final i = window.indexOf(day.date);
         final point = Offset(
           _plotX(size.width, inset, i, window.days),
-          size.height * (1 - value / 10),
+          size.height * (1 - value / axisMaximum),
         );
         if (previous case final markerPoint?) {
           if (i == previousIndex + 1) {
             canvas.drawLine(markerPoint, point, paint);
           }
-          _drawMarker(canvas, markerPoint, item.marker, paint, radius, fill);
+          _drawMarker(canvas, markerPoint, marker, paint, radius, fill);
         }
         previous = point;
         previousIndex = i;
       }
       if (previous case final markerPoint?) {
-        _drawMarker(canvas, markerPoint, item.marker, paint, radius, fill);
+        _drawMarker(canvas, markerPoint, marker, paint, radius, fill);
       }
     }
   }
@@ -829,6 +1187,11 @@ class _ChartPainter extends CustomPainter {
       oldDelegate.tickWidth != tickWidth ||
       oldDelegate.grid != grid ||
       oldDelegate.surface != surface ||
+      oldDelegate.axisMaximum != axisMaximum ||
+      !listEquals(oldDelegate.axisTicks, axisTicks) ||
+      oldDelegate.sleepInk != sleepInk ||
+      oldDelegate.selectedIndex != selectedIndex ||
+      oldDelegate.selectionInk != selectionInk ||
       !listEquals(oldDelegate.series, series);
 }
 

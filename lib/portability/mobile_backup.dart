@@ -47,11 +47,20 @@ class MobileRestorePreview {
 }
 
 class MobileBackup {
-  MobileBackup({required this.tables, required this.archive}) {
-    _validate();
+  MobileBackup({
+    required Map<String, List<Map<String, Object?>>> tables,
+    required List<MobileBackupArchive> archive,
+  }) : this._(tables: tables, archive: archive, allowHiddenSleep: true);
+
+  MobileBackup._({
+    required this.tables,
+    required this.archive,
+    required bool allowHiddenSleep,
+  }) {
+    _validate(allowHiddenSleep: allowHiddenSleep);
   }
 
-  static const formatVersion = 6;
+  static const formatVersion = 7;
   static const schemaVersion = EntrySchema.version;
   static const maxPlaintextSize = 32 * 1024 * 1024 - (8 + 1 + 32);
   // The fixed columns are part of the v1–v3 wire format, not the current catalog.
@@ -279,6 +288,7 @@ class MobileBackup {
         (3, 12),
         (4, 14),
         (5, 15),
+        (6, 16),
         (formatVersion, schemaVersion),
       }.contains((root['version'], root['schemaVersion']))) {
         throw const MobileBackupException('version');
@@ -349,7 +359,7 @@ class MobileBackup {
       if (version < 5) {
         tables['dismissals'] = [];
       }
-      if (version < formatVersion) {
+      if (version < 6) {
         tables['insight_conditions'] = [];
         tables['insight_helped_events'] = [];
         tables['insight_card_dismissals'] = [];
@@ -376,7 +386,11 @@ class MobileBackup {
           document: Map<String, Object?>.from(item['document'] as Map),
         );
       }).toList();
-      return MobileBackup(tables: tables, archive: archive);
+      return MobileBackup._(
+        tables: tables,
+        archive: archive,
+        allowHiddenSleep: version >= 7,
+      );
     } on MobileBackupException {
       rethrow;
     } on FormatException {
@@ -400,7 +414,7 @@ class MobileBackup {
     }
   }
 
-  void _validate() {
+  void _validate({required bool allowHiddenSleep}) {
     if (tables.length != tableColumns.length ||
         !tableColumns.keys.every(tables.containsKey)) {
       throw const MobileBackupException('invalid');
@@ -490,7 +504,7 @@ class MobileBackup {
       }
     }
     _validateActivityCatalog(entriesById);
-    _validateDiaryScales(entriesById);
+    _validateDiaryScales(entriesById, allowHiddenSleep: allowHiddenSleep);
     final tombstoneIds = <Object?>{};
     for (final row in tables['entry_tombstones']!) {
       if ((row['id'] as int) < 1 ||
@@ -846,7 +860,10 @@ class MobileBackup {
     }
   }
 
-  void _validateDiaryScales(Map<int, Map<String, Object?>> entriesById) {
+  void _validateDiaryScales(
+    Map<int, Map<String, Object?>> entriesById, {
+    required bool allowHiddenSleep,
+  }) {
     final scaleIds = <String>{};
     var summaryRows = 0;
     for (final row in tables['diary_scales']!) {
@@ -872,7 +889,7 @@ class MobileBackup {
     }
     for (final row in tables['hidden_series']!) {
       final id = row['scale_id'];
-      if (id != summaryScaleId && !scaleIds.contains(id)) {
+      if (!scaleIds.contains(id) && !(allowHiddenSleep && id == sleepSeriesId)) {
         throw const MobileBackupException('invalid');
       }
     }

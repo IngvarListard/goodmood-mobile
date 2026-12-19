@@ -23,13 +23,15 @@ void main() {
     try {
       final id = await repository.create(
         Entry(
-          date: date,
-          ratings: const {'mood': 0, 'energy': 6, 'anxiety': 8},
+           date: date,
+           ratings: const {'mood': 0, 'energy': 6, 'anxiety': 8},
+           sleepMinutes: 435,
         ),
       );
       var summary = await repository.readSummary(days: 7, through: date);
-      expect(summary.average('mood'), 0);
-      // Строка «Состояние» — реальная строка diary_scales с настройками
+       expect(summary.average('mood'), 0);
+       expect(summary.averageSleepMinutes, 435);
+       // Строка «Состояние» — реальная строка diary_scales с настройками
       // по умолчанию, идущая в определениях первой.
       final state = summary.scales.first;
       expect(state.id, summaryScaleId);
@@ -40,8 +42,10 @@ void main() {
       expect(state.isEnabled, isTrue);
       await repository.moveToTrash(id);
       summary = await repository.readSummary(days: 7, through: date);
-      expect(summary.days.every((day) => day.values.isEmpty), isTrue);
-      await repository.restoreFromTrash(id);
+       expect(summary.days.every((day) => day.values.isEmpty), isTrue);
+       expect(summary.days.last.sleepMinutes, isNull);
+       expect(summary.averageSleepMinutes, isNull);
+       await repository.restoreFromTrash(id);
       await repository.scaleCatalog.setSeriesVisible(summaryScaleId, false);
       // Внешний вид «Состояния» настраивается только по цвету и маркеру;
       // строка overall хранит эти настройки как обычная строка каталога.
@@ -66,6 +70,8 @@ void main() {
       final summary = await repository.readSummary(days: 7, through: date);
       expect(summary.average('mood'), 0);
       expect(summary.average(summaryScaleId), closeTo(8 / 3, 1e-10));
+       expect(summary.recordedDays.single.sleepMinutes, 435);
+       expect(summary.averageSleepMinutes, 435);
       // Обновлённый вид «Состояния» сохраняется между перезапусками.
       final state = summary.scales.first;
       expect(state.id, summaryScaleId);

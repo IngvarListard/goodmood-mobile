@@ -19,7 +19,7 @@ Future<void> downgradeToV15(Database db) async {
 void main() {
   setUpAll(initHostSqlite);
 
-  test('empty database creates schema v16 and preserves text and conditions', () async {
+  test('empty database preserves insight text and conditions', () async {
     final db = await HostDatabase.create();
     final repo = await EntryRepository.open(databasePath: db.path);
     addTearDown(() async {
@@ -48,7 +48,7 @@ void main() {
     expect(first.helpedEvents, isEmpty);
 
     final raw = await openDatabase(db.path, singleInstance: false);
-    expect(await raw.getVersion(), 16);
+    expect(await raw.getVersion(), 17);
     expect(await raw.query('insight_conditions', orderBy: 'position'), [
       {
         'insight_id': first.id,
@@ -198,7 +198,7 @@ void main() {
     expect(edited.entryId, entryId);
 
     raw = await openDatabase(db.path, singleInstance: false);
-    expect(await raw.getVersion(), 16);
+    expect(await raw.getVersion(), 17);
     expect(await raw.query('insights', orderBy: 'id'), hasLength(2));
     final rawLegacy = (await raw.query('insights', where: 'id = 7')).single;
     expect(rawLegacy['text'], 'Synthetic first edit');

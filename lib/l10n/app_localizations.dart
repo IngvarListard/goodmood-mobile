@@ -758,6 +758,42 @@ abstract class AppLocalizations {
   /// **'No data'**
   String get summaryNoData;
 
+  /// No description provided for @summarySleep.
+  ///
+  /// In en, this message translates to:
+  /// **'Sleep'**
+  String get summarySleep;
+
+  /// No description provided for @summarySleepDuration.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours} h {minutes} min'**
+  String summarySleepDuration(int hours, String minutes);
+
+  /// No description provided for @summarySleepMixedLegend.
+  ///
+  /// In en, this message translates to:
+  /// **'Lines show scores; bars show sleep in hours. A dash at zero means 0 h.'**
+  String get summarySleepMixedLegend;
+
+  /// No description provided for @summarySleepOnlyLegend.
+  ///
+  /// In en, this message translates to:
+  /// **'Sleep in hours. A dash at zero means 0 h.'**
+  String get summarySleepOnlyLegend;
+
+  /// No description provided for @summaryAxisRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Axis: 0–{maximum}.'**
+  String summaryAxisRange(int maximum);
+
+  /// No description provided for @summarySelectedDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected day: {date}'**
+  String summarySelectedDay(String date);
+
   /// No description provided for @summaryWindow.
   ///
   /// In en, this message translates to:

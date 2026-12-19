@@ -427,6 +427,7 @@ void main() {
             entry: Entry(
               date: DateTime(2020),
               ratings: {'mood': 4, 'energy': 0, 'anxiety': 4},
+              sleepMinutes: 435,
               eventMinuteOfDay: 600,
               historicalEventPeriod: 'day',
             ),
@@ -487,6 +488,7 @@ void main() {
           version == 1 ? null : 'day',
         );
         expect(restored.entry.ratings, {'mood': 4, 'energy': 0, 'anxiety': 4});
+        expect(restored.entry.sleepMinutes, 435);
         expect(
           restored.activities.map((activity) => activity.id),
           version == 3 ? [1] : [],
@@ -652,12 +654,26 @@ void main() {
     ]);
   });
 
-  testWidgets('v6 insight data survives manual and safety copy restores', (
+  testWidgets('v7 visibility and insights survive both backup restores', (
     _,
   ) async {
     final entryId = await source.create(
       Entry(
         date: DateTime(2024, 3, 31),
+        ratings: {'mood': 2, 'energy': 7, 'anxiety': 4},
+        sleepMinutes: 435,
+      ),
+    );
+    final zeroId = await source.create(
+      Entry(
+        date: DateTime(2024, 4),
+        ratings: {'mood': 2, 'energy': 7, 'anxiety': 4},
+        sleepMinutes: 0,
+      ),
+    );
+    final missingId = await source.create(
+      Entry(
+        date: DateTime(2024, 4, 2),
         ratings: {'mood': 2, 'energy': 7, 'anxiety': 4},
       ),
     );
@@ -675,9 +691,13 @@ void main() {
     await source.hide(DateTime(2024, 3, 31));
     await source.hideCard(insight.id, DateTime(2024, 3, 31));
     await source.recordInsightFirstShown(insight.id, DateTime(2024, 3, 31));
+    await source.scaleCatalog.setSeriesVisible(sleepSeriesId, false);
     final manual = MobileBackup.parse(
       (await source.createMobileBackup(openArchive: copyArchive)).encode(),
     );
+    await target.scaleCatalog.setSeriesVisible(sleepSeriesId, false);
+    await target.scaleCatalog.setSeriesVisible('mood', false);
+    expect((await target.previewMobileRestore(manual)).hasUserData, isTrue);
     final safety = MobileBackup.parse(
       (await target.createMobileBackup(openArchive: copyArchive)).encode(),
     );
@@ -697,11 +717,16 @@ void main() {
     ]);
     expect(restored.entryId, entryId);
     expect(restored.helpedEvents, hasLength(1));
+    expect((await target.readById(entryId))!.entry.sleepMinutes, 435);
+    expect((await target.readById(zeroId))!.entry.sleepMinutes, 0);
+    expect((await target.readById(missingId))!.entry.sleepMinutes, isNull);
+    expect(await target.scaleCatalog.readHiddenSeries(), {sleepSeriesId});
     expect(await target.isHidden(DateTime(2024, 3, 31)), isTrue);
     expect(await target.isCardHidden(insight.id, DateTime(2024, 3, 31)), isTrue);
     expect(await target.readHiddenCards(DateTime(2024, 3, 31)), {insight.id});
     expect(await target.readFirstInsightId(DateTime(2024, 3, 31)), insight.id);
     expect(await target.isHidden(DateTime(2024, 4)), isFalse);
+    await target.scaleCatalog.setSeriesVisible(sleepSeriesId, true);
     final safetyBeforeReverse = MobileBackup.parse(
       (await target.createMobileBackup(openArchive: copyArchive)).encode(),
     );
@@ -717,18 +742,30 @@ void main() {
       openArchive: copyArchive,
     );
     expect(restoredSafety.tables, safety.tables);
+    expect(await target.scaleCatalog.readHiddenSeries(), {sleepSeriesId, 'mood'});
     expect(await target.readInsightById(insight.id), isNull);
     expect(await target.isHidden(DateTime(2024, 3, 31)), isFalse);
   });
 
-  testWidgets('a lone dismissal needs no safety copy but is replaced', (
+  testWidgets('a lone dismissal needs a safety copy and is replaced', (
     _,
   ) async {
     await target.hide(DateTime(2024, 3, 31));
     final incoming = await source.createMobileBackup(openArchive: copyArchive);
-    expect((await target.previewMobileRestore(incoming)).hasUserData, isFalse);
+    expect((await target.previewMobileRestore(incoming)).hasUserData, isTrue);
+    await expectLater(
+      target.restoreMobileBackup(incoming, sealArchive: copyArchive),
+      throwsA(_backupError('changed')),
+    );
+    final safety = MobileBackup.parse(
+      (await target.createMobileBackup(openArchive: copyArchive)).encode(),
+    );
     expect(
-      await target.restoreMobileBackup(incoming, sealArchive: copyArchive),
+      await target.restoreMobileBackup(
+        incoming,
+        safetyCopy: safety,
+        sealArchive: copyArchive,
+      ),
       isTrue,
     );
     final restored = await target.createMobileBackup(openArchive: copyArchive);
@@ -849,6 +886,7 @@ void main() {
       () => catalog.setArchived(1, archived: true),
       () => target.scaleCatalog.setEnabled('focus', false),
       () => target.scaleCatalog.setSeriesVisible(summaryScaleId, false),
+      () => target.scaleCatalog.setSeriesVisible(sleepSeriesId, false),
     ]) {
       expect((await target.previewMobileRestore(starter)).hasUserData, isFalse);
       final stale = MobileBackup.parse(
@@ -899,6 +937,7 @@ void main() {
         activityIds: {2},
       );
       await target.activityCatalog.renameGroup(1, 'Synthetic target group');
+      await target.scaleCatalog.setSeriesVisible(sleepSeriesId, false);
       final safety = MobileBackup.parse(
         (await target.createMobileBackup(openArchive: copyArchive)).encode(),
       );
@@ -913,6 +952,10 @@ void main() {
         (backup) => backup.tables['entry_ratings']!.first['value'] = -1,
         (backup) =>
             backup.tables['entry_ratings']!.first['scale_id'] = summaryScaleId,
+        (backup) =>
+            backup.tables['entry_ratings']!.first['scale_id'] = sleepSeriesId,
+        (backup) =>
+            backup.tables['diary_scales']!.first['id'] = sleepSeriesId,
         (backup) => backup.tables['diary_scales']!.first['marker'] = 'unknown',
         (backup) =>
             backup.tables['diary_scales']!.first['contribution'] = 'unknown',

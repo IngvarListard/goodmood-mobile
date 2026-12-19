@@ -123,7 +123,15 @@ void main() {
         throwsA(backupError('invalid')),
       );
 
-      for (final pair in [(6, 15), (5, 16), (4, 15), (1, 12)]) {
+      for (final pair in [
+        (8, 17),
+        (7, 16),
+        (6, 17),
+        (6, 15),
+        (5, 16),
+        (4, 15),
+        (1, 12),
+      ]) {
         final root = jsonDecode(utf8.decode(valid)) as Map<String, dynamic>
           ..['version'] = pair.$1
           ..['schemaVersion'] = pair.$2;
@@ -329,7 +337,7 @@ void main() {
   );
 
   test(
-    'v6 roundtrips insight text, conditions, helped, hides and rotation',
+    'v7 roundtrips sleep visibility, insights and related data',
     () async {
       final sourceDb = await HostDatabase.create('source.db');
       final targetDb = await HostDatabase.create('target.db');
@@ -369,6 +377,7 @@ void main() {
       await source.hide(DateTime(2024, 3, 31));
       await source.hideCard(insight.id, DateTime(2024, 3, 31));
       await source.recordInsightFirstShown(insight.id, DateTime(2024, 3, 31));
+      await source.scaleCatalog.setSeriesVisible(sleepSeriesId, false);
       final raw = await openDatabase(sourceDb.path, singleInstance: false);
       await raw.insert('insights', {
         'id': 100,
@@ -429,6 +438,7 @@ void main() {
         await target.restoreMobileBackup(decoded, sealArchive: copyArchive),
         isTrue,
       );
+      expect(await target.scaleCatalog.readHiddenSeries(), {sleepSeriesId});
       final restored = (await target.readInsightById(insight.id))!;
       expect(restored.text, 'Synthetic first line\nSecond line');
       expect(restored.conditions, const [
@@ -535,7 +545,60 @@ void main() {
     expect(restored.helpedEvents, isEmpty);
   });
 
-  test('rejects invalid v6 insight data before replacement', () async {
+  test('v6 preserves sleep minutes, but sleep is visible', () async {
+    final db = await HostDatabase.create();
+    final repo = await EntryRepository.open(
+      databasePath: db.path,
+      now: () => DateTime.utc(2024, 3, 31, 12),
+    );
+    addTearDown(() async {
+      await repo.close();
+      await db.dispose();
+    });
+    final entryId = await repo.create(
+      Entry(
+        date: DateTime(2024, 3, 31),
+        ratings: {'mood': 2, 'energy': 7, 'anxiety': 4},
+        sleepMinutes: 435,
+      ),
+    );
+    final insight = await repo.createInsight(
+      const InsightDraft(
+        text: 'Synthetic v6 advice',
+        conditions: [InsightCondition('mood', 0, 3)],
+      ),
+    );
+    await repo.addHelpedEvent(insight.id);
+    await repo.scaleCatalog.setSeriesVisible('mood', false);
+    final safety = await repo.createMobileBackup(openArchive: copyArchive);
+    final wire = jsonDecode(utf8.decode(safety.encode())) as Map<String, dynamic>
+      ..['version'] = 6
+      ..['schemaVersion'] = 16;
+    Uint8List payload() => Uint8List.fromList(utf8.encode(jsonEncode(wire)));
+
+    final old = MobileBackup.parse(payload());
+    final tables = wire['tables'] as Map<String, dynamic>;
+    final hidden = tables['hidden_series'] as List;
+    hidden.single['scale_id'] = sleepSeriesId;
+    expect(() => MobileBackup.parse(payload()), throwsA(backupError('invalid')));
+
+    expect(
+      await repo.restoreMobileBackup(
+        old,
+        safetyCopy: safety,
+        sealArchive: copyArchive,
+      ),
+      isTrue,
+    );
+    expect((await repo.readById(entryId))!.entry.sleepMinutes, 435);
+    expect(await repo.scaleCatalog.readHiddenSeries(), {'mood'});
+    final restored = (await repo.readInsightById(insight.id))!;
+    expect(restored.text, 'Synthetic v6 advice');
+    expect(restored.conditions, [const InsightCondition('mood', 0, 3)]);
+    expect(restored.helpedEvents, hasLength(1));
+  });
+
+  test('rejects invalid insight data before replacement', () async {
     final db = await HostDatabase.create();
     final repo = await EntryRepository.open(
       databasePath: db.path,
@@ -607,6 +670,9 @@ void main() {
     );
     expectInvalid(
       (b) => b.tables['insight_conditions']!.first['scale_id'] = summaryScaleId,
+    );
+    expectInvalid(
+      (b) => b.tables['insight_conditions']!.first['scale_id'] = sleepSeriesId,
     );
     expectInvalid(
       (b) => b.tables['insight_conditions']!.first['min_value'] = -1,

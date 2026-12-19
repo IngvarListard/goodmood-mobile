@@ -419,7 +419,7 @@ Future<void> _openAndCloseRepository(String dbPath) async {
 }
 
 Future<void> _expectStarterCatalog(Database db) async {
-  expect(await db.getVersion(), 16);
+  expect(await db.getVersion(), 17);
   expect(await db.query('activity_groups', orderBy: 'id'), [
     for (final (index, key) in _groupKeys.indexed)
       {'id': index + 1, 'name': null, 'name_key': key, 'position': index},
