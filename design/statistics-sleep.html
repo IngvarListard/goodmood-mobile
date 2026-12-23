@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GoodMood — сон в статистике</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --background:#fdf6f0;--surface:#fff;--container:#f3ece4;--ink:#242423;
+  --muted:#535a53;--primary:#315c39;--selected:#285631;--on-primary:#fff;--soft:#e6e7d3;
+  --outline:#e5ddd4;--state:#315c39;--mood:#865685;--energy:#80531f;
+  --sleep:#71539c;--sleep-fill:#b097d9;
+  font:100%/1.45 system-ui,sans-serif;
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --background:#171c18;--surface:#222a24;--container:#2a322b;--ink:#f0f2ea;
+    --muted:#bfc8bc;--primary:#b1d1ae;--selected:#b1d1ae;--on-primary:#16331c;--soft:#344632;
+    --outline:#475249;--state:#b1d1ae;--mood:#e0b5de;--energy:#edc196;
+    --sleep:#d4beff;--sleep-fill:#ac8cde;
+  }
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--background);color:var(--ink)}
+main{max-inline-size:34rem;margin:auto;padding:0 16px 24px}
+h1,h2,p{margin:0}
+.app-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px}
+h1{font-size:1.1875rem;font-weight:600;line-height:1.2}
+h2{font-size:1.25rem;font-weight:600}
+button,input{color:inherit;font:inherit}
+button{min-block-size:48px;min-inline-size:48px;border:0;border-radius:24px;padding:4px 12px;background:none;font-weight:600}
+button:not(:disabled){cursor:pointer}
+button:disabled{opacity:.42}
+button:not(:disabled):hover{background-color:color-mix(in srgb,currentColor 8%,transparent)}
+:is(a,button,input,.day-table):focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.variant{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:3px;margin-block:4px 12px;background:var(--container);border:1px solid var(--outline);border-radius:8px}
+.variant a{display:grid;place-items:center;min-block-size:44px;padding:4px;text-align:center;text-decoration:none;color:var(--primary);border-radius:6px;font-size:.8125rem;font-weight:600}
+.variant a[aria-current]{background:var(--selected);color:var(--on-primary)}
+.period{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.35fr);margin-block:4px 8px;background:var(--container);border:1px solid var(--outline);border-radius:8px}
+.period button{min-inline-size:0;padding-inline:4px;border-radius:7px;font-size:.875rem;overflow-wrap:anywhere}
+.period [aria-pressed=true],button.filled{background:var(--selected);color:var(--on-primary)}
+.period [aria-pressed=true]:hover,button.filled:hover{background:color-mix(in srgb,var(--selected) 88%,var(--on-primary))}
+.date-controls{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;align-items:center;gap:4px;margin-block-end:8px}
+.date-controls button{color:var(--primary)}
+.date-controls .icon{display:grid;place-items:center;padding:0}
+.range{background:var(--soft);font-size:.875rem;overflow-wrap:anywhere}
+.range:not(:disabled):hover{background:color-mix(in srgb,var(--soft) 86%,var(--primary))}
+.range .icon-svg{vertical-align:middle;margin-inline:4px 6px}
+.today{color:var(--primary);font-size:.875rem}
+.today:disabled{visibility:hidden}
+.icon-svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.series{display:flex;flex-wrap:wrap;gap:0 8px;margin-block-end:8px}
+.series button{display:inline-flex;align-items:center;justify-content:center;gap:7px;position:relative;isolation:isolate;border-radius:8px;font-size:.8125rem}
+.series button::before{content:"";position:absolute;inset:7px 0;z-index:-1;background:var(--surface);border:1px solid var(--outline);border-radius:8px}
+.series button[aria-pressed=true]::before{background:color-mix(in srgb,var(--series-ink) 15%,var(--surface));border-color:var(--series-ink)}
+.marker{display:inline-block;width:9px;height:9px;background:var(--series-ink)}
+.marker.round{border-radius:50%}
+.marker.diamond{transform:rotate(45deg) scale(.8)}
+.marker.bar{width:7px;height:12px;border-radius:2px 2px 0 0}
+.plot{display:block;width:100%;height:auto;cursor:crosshair}
+.sleep-bar{fill:var(--sleep-fill);stroke:var(--sleep);stroke-width:.7}
+.plot[data-layout=overlay] .sleep-bar{fill-opacity:.48}
+.sleep-bar[data-selected]{stroke-width:1.4}
+.active-date{stroke:var(--muted);stroke-dasharray:3 3;opacity:.65}
+.plot-note{margin-block:0 6px}
+.day-detail{padding:10px 12px;margin-block-start:8px;border:1px solid var(--outline);border-radius:8px;background:var(--surface)}
+.day-detail h2{font-size:.875rem;margin-block-end:3px}
+.day-detail .averages dd{white-space:nowrap}
+.day-table .select-day{min-block-size:44px;padding:2px 6px;color:var(--primary);border-radius:6px;font-size:inherit;text-align:start}
+.day-table .select-day:focus-visible{outline-offset:-2px}
+.day-table .select-day[aria-current]{background:var(--soft)}
+.empty{padding:16px;border:1px solid var(--outline);border-radius:16px;background:var(--surface)}
+.days-heading{margin-block:14px 6px;padding:4px 8px;background:var(--soft);border-radius:8px;font-size:.875rem;font-weight:700}
+.day-table{overflow:auto;max-inline-size:100%;max-block-size:17rem;border:1px solid var(--outline);border-radius:8px}
+table{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0;font-size:.8125rem;font-variant-numeric:tabular-nums;background:var(--surface)}
+th,td{text-align:center;padding:4px 6px}
+th:first-child{position:sticky;inset-inline-start:0;text-align:start}
+thead th{position:sticky;top:0;z-index:2;background:var(--container)}
+thead th,td[data-series=sleep]{white-space:nowrap}
+tbody tr:nth-child(even){background:var(--container)}
+tbody th{z-index:1;background:var(--surface)}
+tbody tr:nth-child(even) th{background:var(--container)}
+thead th:first-child{z-index:3}
+.hint,.note,.averages{font-size:.8125rem;color:var(--muted)}
+.note{margin-block-start:6px}
+.average-heading{font-size:.875rem;margin-block:12px 4px}
+.averages{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0}
+.averages div{display:flex;align-items:baseline;gap:4px}
+.averages dd{margin:0;color:var(--ink);font-weight:600}
+.sample{margin-block-start:24px}
+dialog{width:min(380px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;padding:24px;border:0;border-radius:28px;background:var(--container);color:var(--ink)}
+dialog::backdrop{background:#12161166}
+dialog h2{margin-block-end:12px}
+dialog .hint{margin-block:8px 12px}
+footer{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-block-start:12px}
+footer button{color:var(--primary)}
+.duration-options{display:flex;gap:8px;flex-wrap:wrap;margin-block:12px 16px}
+.duration-options button{background:var(--surface);border:1px solid var(--outline)}
+.duration-options [aria-pressed=true],.duration-options [aria-pressed=true]:hover{border-color:var(--primary);background:var(--soft);color:var(--ink)}
+.duration-input{display:grid;gap:6px;font-size:.875rem;font-weight:600}
+.duration-input input{width:100%;min-width:0;min-height:48px;padding:8px 12px;border:1px solid var(--muted);border-radius:8px;background:var(--surface);font-size:1rem}
+@media(max-width:370px){
+  .series{gap:0 6px}
+  .series button{padding-inline:8px}
+}
+@media(forced-colors:active){
+  button[aria-pressed=true],.series button[aria-pressed=true],.variant a[aria-current],.select-day[aria-current]{outline:2px solid SelectedItem;outline-offset:-3px}
+  .marker{border:2px solid ButtonText}
+}
+</style>
+</head>
+<body>
+<main>
+<header class="app-bar">
+  <h1 id="stats">Статистика</h1>
+  <button id="today" class="today" disabled>К сегодня</button>
+</header>
+<nav class="variant" aria-label="Вариант графика">
+  <a id="variant-a" href="#a">А · Общая шкала</a>
+  <a id="variant-b" href="#b">Б · Отдельная шкала</a>
+</nav>
+<div class="period" role="group" aria-label="Длительность">
+  <button data-days="3">3 дня</button><button data-days="7">7 дней</button><button data-days="30">30 дней</button>
+  <button id="open-duration" aria-haspopup="dialog">Ещё ▾</button>
+</div>
+<div class="date-controls" role="group" aria-label="Диапазон дат">
+  <button id="previous" class="icon" aria-label="Предыдущий диапазон"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+  <button id="open-date" class="range" aria-haspopup="dialog"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></svg><span id="range-label"></span></button>
+  <button id="next" class="icon" aria-label="Следующий диапазон"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+</div>
+<div id="series" class="series" role="group" aria-label="Показатели"></div>
+<svg id="chart" class="plot" viewBox="0 0 320 132" role="img" aria-labelledby="chart-label">
+  <title id="chart-label"></title>
+  <rect id="plot-hit-area" x="19" y="0" width="301" height="132" fill="transparent"/>
+  <g id="score-axis"></g>
+  <g id="sleep-axis"></g>
+  <g id="sleep-bars"></g>
+  <line id="active-date" class="active-date" y1="10"/>
+  <g id="chart-series"></g>
+  <g id="chart-ticks" fill="var(--muted)" font-size="10" text-anchor="middle"></g>
+</svg>
+<p id="plot-note" class="hint plot-note" hidden></p>
+<p id="chart-empty" class="empty" role="status" hidden></p>
+<section id="day-detail" class="day-detail" aria-labelledby="selected-date" aria-live="polite" hidden>
+  <h2 id="selected-date"></h2>
+  <dl id="selected-values" class="averages"></dl>
+</section>
+<section id="daily" aria-labelledby="day-heading">
+  <h2 id="day-heading" class="days-heading"></h2>
+  <div class="day-table" role="region" aria-labelledby="day-heading" tabindex="0">
+    <table aria-labelledby="day-heading"><thead id="day-columns"></thead><tbody id="day-rows"></tbody></table>
+  </div>
+  <p id="day-note" class="note" hidden></p>
+  <h3 class="average-heading">Средние</h3>
+  <dl id="averages" class="averages"></dl>
+</section>
+<p class="hint sample">Вымышленные данные для макета</p>
+</main>
+<dialog id="duration-dialog" aria-labelledby="duration">
+<form id="duration-form">
+<h2 id="duration">Длительность</h2>
+<p class="hint">Конечная дата не изменится.</p>
+<div class="duration-options" role="group" aria-label="Готовая длительность">
+<button type="button" data-preset="90">90 дней</button>
+<button type="button" data-preset="365">365 дней</button>
+</div>
+<label class="duration-input">Своя длительность (дни)
+<input id="custom-days" type="number" min="1" step="1" required aria-describedby="duration-hint">
+</label>
+<p id="duration-hint"><small>Целое число от 1.</small></p>
+<p id="duration-preview" class="hint" aria-live="polite"></p>
+<footer><button id="duration-cancel" type="button">Отмена</button><button class="filled">Применить</button></footer>
+</form>
+</dialog>
+<dialog id="date-dialog" aria-labelledby="picker">
+<form id="date-form">
+<h2 id="picker">Дата окончания</h2>
+<label class="duration-input">Последний день на графике
+<input id="end-date" type="date" required>
+</label>
+<p id="date-preview" class="hint" aria-live="polite"></p>
+<footer><button id="date-cancel" type="button">Отмена</button><button class="filled">Применить</button></footer>
+</form>
+</dialog>
+<script>
+const byId = id => document.getElementById(id);
+const dayMs = 86_400_000;
+const now = new Date();
+const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / dayMs;
+const firstDay = Date.parse('0001-01-01') / dayMs;
+const shortDate = new Intl.DateTimeFormat('ru', {day:'numeric', month:'short', timeZone:'UTC'});
+const monthDate = new Intl.DateTimeFormat('ru', {month:'long', timeZone:'UTC'});
+const number = new Intl.NumberFormat('ru', {maximumFractionDigits:2});
+const fullDate = new Intl.DateTimeFormat('ru', {day:'numeric', month:'long', year:'numeric', timeZone:'UTC'});
+const dayLabel = day => shortDate.format(day * dayMs).replace('.', '');
+const rangeLabel = (days, end) => fullDate.formatRange((end - days + 1) * dayMs, end * dayMs);
+const isoDate = day => new Date(day * dayMs).toISOString().slice(0, 10);
+const durationLabel = days => `${days} ${days % 100 >= 11 && days % 100 <= 14 ? 'дней' :
+  days % 10 === 1 ? 'день' : [2,3,4].includes(days % 10) ? 'дня' : 'дней'}`;
+const quick = document.querySelectorAll('[data-days]');
+const durationButton = byId('open-duration');
+const dateButton = byId('open-date');
+const previous = byId('previous');
+const next = byId('next');
+const todayButton = byId('today');
+const series = [
+  {id:'state', label:'Состояние', shape:'round'},
+  {id:'mood', label:'Настроение', shape:'diamond'},
+  {id:'energy', label:'Энергия', shape:'square'},
+  {id:'sleep', label:'Сон', shape:'bar'},
+];
+const filters = byId('series');
+const chart = byId('chart');
+const visibilityKey = 'goodmood.statistics-sleep.hidden-series';
+const hiddenSeries = new Set();
+try {
+  for (const id of (localStorage.getItem(visibilityKey) ?? '').split(',')) {
+    if (series.some(item => item.id === id)) hiddenSeries.add(id);
+  }
+} catch {
+  // The mockup also works when storage is disabled.
+}
+
+const sampleSleep = [[540, 120], null, [0], [435], [450, 45], [390], [480, 30]];
+const sleepDuration = minutes => {
+  const rounded = Math.round(minutes);
+  return `${Math.floor(rounded / 60)} ч ${String(rounded % 60).padStart(2, '0')} мин`;
+};
+const formatValue = (id, value) => value == null ? '—' :
+  id === 'sleep' ? sleepDuration(value) : number.format(value);
+const plotX = day => days === 1 ? 168 : 33 + 270 * (day - (end - days + 1)) / (days - 1);
+let days, end, rows, available, selectedDay, active = [];
+
+function syncVariant() {
+  const isB = location.hash === '#b';
+  for (const [id, current] of [['variant-a', !isB], ['variant-b', isB]]) {
+    const link = byId(id);
+    if (current) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  if (active.length) {
+    drawChart();
+    drawSelection();
+  }
+}
+
+window.addEventListener('hashchange', syncVariant);
+
+for (const item of series) {
+  const button = document.createElement('button');
+  button.dataset.series = item.id;
+  button.style.setProperty('--series-ink', `var(--${item.id})`);
+  button.innerHTML = `<span class="marker ${item.shape}" aria-hidden="true"></span>${item.label}`;
+  button.addEventListener('click', () => {
+    if (!hiddenSeries.delete(item.id)) hiddenSeries.add(item.id);
+    try {
+      localStorage.setItem(visibilityKey, [...hiddenSeries].join(','));
+    } catch {
+      // The in-page selection still works without storage.
+    }
+    renderSummary();
+  });
+  item.button = button;
+  filters.append(button);
+}
+
+function setWindow(length, lastDay) {
+  days = length;
+  end = lastDay;
+  const isQuick = [3, 7, 30].includes(days);
+  for (const button of quick) button.setAttribute('aria-pressed', Number(button.dataset.days) === days);
+  durationButton.textContent = isQuick ? 'Ещё ▾' : `${durationLabel(days)} ▾`;
+  durationButton.setAttribute('aria-pressed', !isQuick);
+  byId('range-label').textContent = rangeLabel(days, end);
+  dateButton.setAttribute('aria-label', `Выбрать дату окончания: ${rangeLabel(days, end)}`);
+  previous.disabled = end - days + 1 === firstDay;
+  next.disabled = end === today;
+  todayButton.disabled = end === today;
+  rows = syntheticRows(end - days + 1, end);
+  const firstShown = rows[0]?.day ?? end;
+  if (selectedDay == null || selectedDay < firstShown || selectedDay > end) selectedDay = end;
+  byId('day-rows').closest('.day-table').scrollTop = 0;
+  available = series.filter(item => rows.some(row => row.values[item.id] != null));
+  renderSummary();
+}
+
+for (const button of quick) button.addEventListener('click', () => {
+  const length = Number(button.dataset.days);
+  setWindow(length, Math.max(firstDay + length - 1, end));
+});
+previous.addEventListener('click', () => setWindow(days, Math.max(firstDay + days - 1, end - days)));
+next.addEventListener('click', () => setWindow(days, Math.min(today, end + days)));
+todayButton.addEventListener('click', () => {
+  setWindow(days, today);
+  dateButton.focus({preventScroll:true});
+});
+
+{
+  const dialog = byId('duration-dialog');
+  const form = byId('duration-form');
+  const input = byId('custom-days');
+  const preview = byId('duration-preview');
+  const presets = form.querySelectorAll('[data-preset]');
+  function updatePreview() {
+    for (const button of presets) button.setAttribute('aria-pressed', Number(button.dataset.preset) === input.valueAsNumber);
+    preview.textContent = input.validity.valid ? `На графике: ${rangeLabel(input.valueAsNumber, end)}` : '';
+  }
+  durationButton.addEventListener('click', () => {
+    input.max = end - firstDay + 1;
+    input.value = days;
+    for (const button of presets) button.disabled = Number(button.dataset.preset) > Number(input.max);
+    updatePreview();
+    dialog.showModal();
+  });
+  input.addEventListener('input', updatePreview);
+  for (const button of presets) button.addEventListener('click', () => {
+    input.value = button.dataset.preset;
+    updatePreview();
+  });
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    setWindow(input.valueAsNumber, end);
+    dialog.close();
+  });
+  byId('duration-cancel').addEventListener('click', () => dialog.close());
+}
+
+{
+  const dialog = byId('date-dialog');
+  const input = byId('end-date');
+  const preview = byId('date-preview');
+  function updatePreview() {
+    preview.textContent = input.validity.valid ? `На графике: ${rangeLabel(days, input.valueAsNumber / dayMs)}` : '';
+  }
+  dateButton.addEventListener('click', () => {
+    input.min = isoDate(firstDay + days - 1);
+    input.max = isoDate(today);
+    input.value = isoDate(end);
+    updatePreview();
+    dialog.showModal();
+  });
+  input.addEventListener('input', updatePreview);
+  byId('date-form').addEventListener('submit', event => {
+    event.preventDefault();
+    setWindow(days, input.valueAsNumber / dayMs);
+    dialog.close();
+  });
+  byId('date-cancel').addEventListener('click', () => dialog.close());
+}
+
+function syntheticRows(start, end) {
+  const rows = [];
+  for (let day = Math.max(start, today - 729); day <= end; day++) {
+    // The sample and its gaps depend on the date, not the chosen window.
+    const hash = Math.imul(day ^ (day >>> 16), 0x45d9f3b) >>> 0;
+    const values = {};
+    if (hash % 11 >= 3) {
+      values.state = Math.round(6 + 2.2 * Math.sin(day / 7) + 1.2 * Math.cos(day / 3));
+      values.mood = Math.round(5 + 2.8 * Math.sin(day / 11) + 1.7 * Math.cos(day / 4));
+      if (hash % 5) values.energy = Math.round(5 + 3 * Math.cos(day / 9) + Math.sin(day / 6));
+    }
+    const age = today - day;
+    const episodes = age < sampleSleep.length ? sampleSleep[age] :
+      hash % 7 === 0 ? null : hash % 4 === 0 ? [360 + hash % 111, 15 + hash % 46] : [335 + hash % 206];
+    if (episodes) values.sleep = episodes.reduce((sum, minutes) => sum + minutes, 0);
+    rows.push({day, values});
+  }
+  return rows;
+}
+
+function renderSummary() {
+  active = available.filter(item => !hiddenSeries.has(item.id));
+  for (const item of series) {
+    item.button.hidden = !available.includes(item);
+    item.button.setAttribute('aria-pressed', !hiddenSeries.has(item.id));
+  }
+  filters.hidden = !available.length;
+  for (const id of ['daily', 'chart', 'day-detail']) byId(id).toggleAttribute('hidden', !active.length);
+  const empty = byId('chart-empty');
+  empty.hidden = Boolean(active.length);
+  if (!active.length) {
+    for (const id of ['score-axis', 'sleep-axis', 'sleep-bars', 'chart-series', 'chart-ticks', 'chart-label',
+      'day-columns', 'day-rows', 'averages', 'selected-values', 'plot-note']) byId(id).replaceChildren();
+    byId('plot-note').hidden = true;
+    empty.textContent = available.length ? 'Выберите показатель для сводки.' : 'Нет данных для выбранных показателей.';
+    return;
+  }
+  drawChart();
+  drawDaily(active);
+  drawSelection();
+}
+
+function drawAxis(id, ticks, y) {
+  byId(id).innerHTML = ticks.map(value => {
+    const row = y(value);
+    return `<path d="M25 ${row}H312" stroke="var(--outline)"/><text x="19" y="${row + 3}" fill="var(--muted)" font-size="10" text-anchor="end">${value}</text>`;
+  }).join('');
+}
+
+function drawChart() {
+  const scores = active.filter(item => item.id !== 'sleep');
+  const hasSleep = active.some(item => item.id === 'sleep');
+  const isB = location.hash === '#b';
+  const split = hasSleep && scores.length > 0 && isB;
+  const overlay = hasSleep && !isB;
+  const sleepTop = split ? 126 : 10;
+  const bottom = split ? 171 : 108;
+  let peakMinutes = 0;
+  if (hasSleep) {
+    for (const {values} of rows) peakMinutes = Math.max(peakMinutes, values.sleep ?? 0);
+  }
+  const scoreMax = overlay ? Math.max(10, Math.ceil(peakMinutes / 120) * 2) : 10;
+  const sleepMax = overlay ? scoreMax : Math.max(2, Math.ceil(peakMinutes / 120) * 2);
+  const scoreY = value => 108 - 98 * value / scoreMax;
+  const sleepY = hours => bottom - (bottom - sleepTop) * hours / sleepMax;
+  chart.dataset.layout = split ? 'split' : overlay ? 'overlay' : hasSleep ? 'sleep-only' : 'scores';
+  chart.setAttribute('viewBox', `0 0 320 ${bottom + 24}`);
+  byId('plot-hit-area').setAttribute('height', bottom + 24);
+  byId('active-date').setAttribute('y2', bottom);
+  const scoreTicks = scores.length ? Array.from({length:scoreMax / 2 + 1}, (_, index) => index * 2) : [];
+  const sleepSteps = split ? 1 : Math.min(sleepMax / 2, sleepMax % 3 === 0 ? 3 : 2);
+  const sleepTicks = hasSleep && (!overlay || !scores.length) ?
+    Array.from({length:sleepSteps + 1}, (_, index) => index * sleepMax / sleepSteps) : [];
+  drawAxis('score-axis', scoreTicks, scoreY);
+  drawAxis('sleep-axis', sleepTicks, sleepY);
+  const note = byId('plot-note');
+  note.hidden = !hasSleep;
+  note.textContent = !hasSleep ? '' : !scores.length ? 'Сон в часах · Черта на нуле — 0 ч.' :
+    split ? 'Сверху — баллы, снизу — сон в часах. Черта на нуле — 0 ч.' :
+      'Линии — баллы, столбики — сон в часах. Черта на нуле — 0 ч.';
+  const width = Math.min(scores.length ? 18 : 28, 180 / days);
+  byId('sleep-bars').innerHTML = hasSleep ? rows.map(({day, values}) => {
+    const minutes = values.sleep;
+    if (minutes == null) return '';
+    const x = plotX(day) - width / 2;
+    const height = Math.max(.8, bottom - sleepY(minutes / 60));
+    return `<rect class="sleep-bar" data-day="${isoDate(day)}" data-minutes="${minutes}" x="${x}" y="${bottom - height}" width="${width}" height="${height}"/>`;
+  }).join('') : '';
+  const count = days <= 7 ? days : 5;
+  const ticks = Array.from({length:count}, (_, index) => {
+    const day = end - days + 1 + Math.floor(index * (days - 1) / Math.max(1, count - 1));
+    return `<text x="${plotX(day)}" y="${bottom + 17}">${new Date(day * dayMs).getUTCDate()}</text>`;
+  });
+  byId('chart-ticks').innerHTML = ticks.join('');
+  const scales = [];
+  if (scores.length) scales.push(`баллы 0–${scoreMax}`);
+  if (hasSleep) scales.push(`сон 0–${sleepMax} ч`);
+  byId('chart-label').textContent = `${rangeLabel(days, end)}: ${scores.map(item => item.label).concat(hasSleep ? ['Сон'] : []).join(', ')}. Шкала: ${scales.join(', ')}.`;
+  byId('chart-series').innerHTML = scores.map(({id, shape}) => {
+    let path = '', markers = '', previous = false;
+    for (let index = 0; index < rows.length; index++) {
+      const {day, values} = rows[index];
+      const value = values[id];
+      if (value == null) {
+        previous = false;
+        continue;
+      }
+      const cx = plotX(day).toFixed(2), cy = scoreY(value).toFixed(2);
+      path += `${previous ? 'L' : 'M'}${cx},${cy}`;
+      if (days <= 30 || (!previous && rows[index + 1]?.values[id] == null)) {
+        if (shape === 'round') markers += `<circle cx="${cx}" cy="${cy}" r="2.5"/>`;
+        else markers += `<rect x="-2.2" y="-2.2" width="4.4" height="4.4" transform="translate(${cx} ${cy})${shape === 'diamond' ? ' rotate(45)' : ''}"/>`;
+      }
+      previous = true;
+    }
+    return `<g fill="var(--${id})"><path d="${path}" fill="none" stroke="var(--${id})" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>${markers}</g>`;
+  }).join('');
+}
+
+function drawSelection() {
+  const iso = isoDate(selectedDay);
+  const values = rows[selectedDay - rows[0].day].values;
+  const heading = byId('selected-date');
+  heading.innerHTML = `Выбран день: <time datetime="${iso}">${fullDate.format(selectedDay * dayMs)}</time>`;
+  byId('selected-values').innerHTML = active.map(({id, label}) =>
+    `<div data-series="${id}"><dt>${label}:</dt><dd>${formatValue(id, values[id])}</dd></div>`).join('');
+  const guide = byId('active-date');
+  guide.setAttribute('x1', plotX(selectedDay));
+  guide.setAttribute('x2', plotX(selectedDay));
+  const table = byId('day-rows');
+  table.querySelector('[aria-current]')?.removeAttribute('aria-current');
+  table.querySelector(`[data-day="${iso}"]`)?.setAttribute('aria-current', 'date');
+  const bars = byId('sleep-bars');
+  bars.querySelector('[data-selected]')?.removeAttribute('data-selected');
+  bars.querySelector(`[data-day="${iso}"]`)?.setAttribute('data-selected', '');
+}
+
+function selectDay(day) {
+  if (day === selectedDay) return;
+  selectedDay = day;
+  drawSelection();
+}
+
+chart.addEventListener('click', event => {
+  const local = new DOMPoint(event.clientX, event.clientY).matrixTransform(chart.getScreenCTM().inverse());
+  if (local.x < 19 || local.x > 320) return;
+  const start = end - days + 1;
+  const offset = Math.round((local.x - 33) * (days - 1) / 270);
+  const day = start + Math.max(0, Math.min(days - 1, offset));
+  if (day >= rows[0].day) selectDay(day);
+});
+
+byId('day-rows').addEventListener('click', event => {
+  const button = event.target.closest('button[data-day]');
+  if (button) selectDay(Date.parse(button.dataset.day) / dayMs);
+});
+
+function drawDaily(active) {
+  const start = end - days + 1;
+  const month = day => monthDate.format(day * dayMs);
+  const firstMonth = month(start), lastMonth = month(end);
+  const oneMonth = isoDate(start).slice(0, 7) === isoDate(end).slice(0, 7);
+  const monthRange = oneMonth ? lastMonth : days > 365 ? rangeLabel(days, end) : `${firstMonth} – ${lastMonth}`;
+  byId('day-heading').textContent = `По дням · ${monthRange}`;
+  byId('day-columns').innerHTML = `<tr><th scope="col">День</th>${active.map(item => `<th scope="col">${item.label}</th>`).join('')}</tr>`;
+  const visibleRows = [];
+  const totals = active.map(() => ({sum:0, count:0}));
+  const firstShown = Math.max(start, today - 729);
+  let hasGap = false;
+  for (let day = end; day >= firstShown; day--) {
+    const {values} = rows[day - firstShown];
+    const label = fullDate.format(day * dayMs);
+    const date = oneMonth || days <= 7 ? new Date(day * dayMs).getUTCDate() : dayLabel(day);
+    const cells = active.map(({id}, index) => {
+      const value = values[id];
+      if (value == null) {
+        hasGap = true;
+        return `<td data-series="${id}">—</td>`;
+      }
+      totals[index].sum += value;
+      totals[index].count++;
+      return `<td data-series="${id}">${formatValue(id, value)}</td>`;
+    });
+    visibleRows.push(`<tr><th scope="row"><button class="select-day" data-day="${isoDate(day)}" aria-label="${label}">${date}</button></th>${cells.join('')}</tr>`);
+  }
+  byId('day-rows').innerHTML = visibleRows.join('');
+  const note = byId('day-note');
+  const notes = [];
+  if (hasGap) notes.push('— нет данных.');
+  if (firstShown > start) notes.push('До показанных дат записей нет.');
+  note.hidden = !notes.length;
+  note.textContent = notes.join(' ');
+  byId('averages').innerHTML = active.map(({id, label}, index) => {
+    const {sum, count} = totals[index];
+    return `<div data-series="${id}"><dt>${label}:</dt><dd>${formatValue(id, sum / count)}</dd></div>`;
+  }).join('');
+}
+
+syncVariant();
+setWindow(7, today);
+</script>
+</body>
+</html>

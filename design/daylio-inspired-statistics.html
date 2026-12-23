@@ -1,0 +1,1554 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GoodMood · Статистика</title>
+<style>
+:root{
+  color-scheme:light;
+  --page:#E9E4DA;
+  --bg:#FAF7F2;
+  --surface:#FFFFFF;
+  --surface-2:#F4F0E8;
+  --text:#242824;
+  --muted:#535A53;
+  --green:#315C39;
+  --green-strong:#24472B;
+  --on-green:#FFFFFF;
+  --soft:#E4EAD4;
+  --line:#E4DED1;
+  --line-strong:#CFC9BC;
+  --field:#CFC9BC;
+  --focus:#315C39;
+  --track:#EDE8DE;
+  --chart-grid:#DCD5C7;
+  --chart-mood:#315C39;
+  --chart-state:#4B6B7A;
+  --state-soft:#E6EEF2;
+  --year-empty:#EFE9DD;
+  --year-0:#FFFFFF;
+  --year-1:#C9DEC9;
+  --year-2:#7FAF86;
+  --year-3:#315C39;
+  --chip-mood-bg:#E4EAD4;
+  --chip-mood-text:#24472B;
+  --chip-energy-bg:#FFE1C5;
+  --chip-energy-text:#593819;
+  --chip-anxiety-bg:#EDE7DC;
+  --chip-anxiety-text:#4A4436;
+  --shadow:0 1px 2px rgba(36,40,36,.05), 0 8px 24px rgba(36,40,36,.05);
+  font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+html[data-theme="dark"]{
+  color-scheme:dark;
+  --page:#101512;
+  --bg:#171C18;
+  --surface:#222A24;
+  --surface-2:#1D241F;
+  --text:#F0F2EA;
+  --muted:#BFC8BC;
+  --green:#B1D1AE;
+  --green-strong:#CBE5C7;
+  --on-green:#16331C;
+  --soft:#344632;
+  --line:#33403A;
+  --line-strong:#4A5A4F;
+  --field:#4A5A4F;
+  --focus:#B1D1AE;
+  --track:#2C3731;
+  --chart-grid:#3A473F;
+  --chart-mood:#B1D1AE;
+  --chart-state:#A8C9D6;
+  --state-soft:#2B3A41;
+  --year-empty:#2A332D;
+  --year-0:#222A24;
+  --year-1:#3B513F;
+  --year-2:#6F9C74;
+  --year-3:#B1D1AE;
+  --chip-mood-bg:#344632;
+  --chip-mood-text:#D7E8D2;
+  --chip-energy-bg:#4A3527;
+  --chip-energy-text:#FFD9B8;
+  --chip-anxiety-bg:#3A3830;
+  --chip-anxiety-text:#E8DFD0;
+  --shadow:0 1px 2px rgba(0,0,0,.2), 0 8px 24px rgba(0,0,0,.25);
+}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;padding:0}
+html{height:100%}
+body{
+  height:100dvh;
+  overflow:hidden;
+  background:var(--page);
+  color:var(--text);
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  font-family:inherit;
+  -webkit-font-smoothing:antialiased;
+}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;cursor:pointer}
+button:disabled{cursor:default;opacity:.45}
+input,textarea{font:inherit;color:inherit}
+p,h1,h2,h3,dl,dd,dt,figure{margin:0}
+:where(button,input,textarea,[tabindex]):focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.protobar{
+  flex:none;
+  width:100%;
+  max-width:430px;
+  display:flex;
+  align-items:center;
+  gap:5px;
+  padding:max(8px,env(safe-area-inset-top)) 12px 8px;
+  border-bottom:1px solid var(--line);
+  background:var(--page);
+  min-width:0;
+}
+.proto-brand{font-size:13px;font-weight:700;color:var(--green);letter-spacing:.1px;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.proto-brand span{font-weight:500;color:var(--muted);font-size:11px;letter-spacing:0}
+.ab-control{display:flex;align-items:center;gap:2px;margin-left:auto;padding:2px;border:1px solid var(--line);border-radius:999px;background:var(--surface-2);flex:none}
+.ab-label{font-size:10.5px;color:var(--muted);padding:0 2px;white-space:nowrap}
+.ab-control button{min-width:48px;min-height:48px;padding:0 8px;border:0;border-radius:999px;background:transparent;color:var(--muted);font-size:12px;font-weight:700}
+.ab-control button[aria-pressed="true"]{background:var(--green);color:var(--on-green)}
+.theme-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;min-height:48px;min-width:48px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--text);font-size:12px;font-weight:600}
+.theme-btn svg{flex:none}
+.stage{flex:1;min-height:0;width:100%;display:flex;justify-content:center;align-items:stretch}
+.app{
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  width:100%;
+  max-width:390px;
+  height:100%;
+  min-height:0;
+  overflow:hidden;
+  background:var(--bg);
+  color:var(--text);
+  border-radius:0;
+}
+.screen{
+  flex:1;
+  min-height:0;
+  overflow-y:auto;
+  overflow-x:hidden;
+  padding:18px 16px 32px;
+  overscroll-behavior:contain;
+}
+.screen:focus{outline:none}
+.screen h1:focus,.screen h1:focus-visible{outline:none}
+.app.is-sheet-open .screen{overflow:hidden}
+.screen-title{font-size:clamp(24px,7vw,28px);line-height:1.1;font-weight:700;letter-spacing:-.02em;margin:0 0 4px;overflow-wrap:anywhere}
+.screen-sub{font-size:13.5px;line-height:1.4;color:var(--muted);margin:0 0 16px;overflow-wrap:anywhere}
+.view-head{display:flex;align-items:flex-start;gap:2px;position:sticky;top:-18px;z-index:5;margin:0 0 0 -8px;padding:0 0 4px;background:var(--bg)}
+.view-head .icon-btn{margin-top:2px}
+.view-title{min-width:0;padding-top:2px}
+.view-title h1{font-size:clamp(21px,6vw,24px);line-height:1.15;font-weight:700;letter-spacing:-.02em;margin:0;overflow-wrap:anywhere}
+.icon-btn{width:48px;height:48px;flex:none;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:transparent;color:inherit}
+@media(hover:hover){.icon-btn:hover{background:var(--soft)}}
+.month-nav{display:flex;align-items:center;gap:2px;min-height:56px;padding:4px;margin:0 0 14px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--shadow);min-width:0}
+.month-nav .icon-btn{border-radius:12px}
+.month-copy{flex:1;min-width:0;text-align:center;line-height:1.25}
+.month-copy strong{display:block;font-size:15.5px;font-weight:650;overflow-wrap:anywhere}
+.month-copy span{display:block;font-size:12px;color:var(--muted);margin-top:1px}
+.card{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px;margin:0 0 12px;box-shadow:var(--shadow);min-width:0}
+.card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin:0 0 3px}
+.card h2{font-size:16px;line-height:1.25;font-weight:650;margin:0;overflow-wrap:anywhere}
+.card .meta{flex:none;font-size:11px;line-height:1.6;color:var(--muted);background:var(--surface-2);border:1px solid var(--line);border-radius:999px;padding:1px 8px;white-space:nowrap}
+.hint{font-size:12px;line-height:1.4;color:var(--muted);margin:0 0 8px;overflow-wrap:anywhere}
+.chart-detail{min-height:36px;margin:10px 0 0;padding:8px 10px;border-radius:10px;background:var(--surface-2);font-size:12.5px;line-height:1.45;color:var(--text);overflow-wrap:anywhere}
+.chart-detail strong{font-weight:650}
+.link-list{padding:0;overflow:hidden}
+.link-row{display:flex;align-items:center;gap:10px;width:100%;min-height:60px;padding:10px 14px;border:0;border-top:1px solid var(--line);background:transparent;text-align:left}
+.link-row:first-child{border-top:0}
+@media(hover:hover){.link-row:hover{background:var(--surface-2)}}
+.link-icon{width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--soft);color:var(--green)}
+.link-text{flex:1;min-width:0}
+.link-text strong{display:block;font-size:14px;font-weight:650;line-height:1.3}
+.link-text small{display:block;font-size:11.5px;line-height:1.35;color:var(--muted);margin-top:2px}
+.chev{flex:none;color:var(--muted);display:grid;place-items:center}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:48px;padding:0 15px;border:1.5px solid var(--green);border-radius:999px;background:transparent;color:var(--green);font-size:13.5px;font-weight:650;text-align:center;line-height:1.2;overflow-wrap:anywhere}
+.btn-solid{background:var(--green);border-color:var(--green);color:var(--on-green)}
+@media(hover:hover){.btn:hover{background:var(--soft)}.btn-solid:hover{background:var(--green-strong);border-color:var(--green-strong);color:var(--on-green)}}
+.empty-card{text-align:center;padding:26px 18px}
+.empty-icon{width:54px;height:54px;margin:0 auto 12px;display:grid;place-items:center;border-radius:50%;background:var(--soft);color:var(--green)}
+.empty-card strong{display:block;font-size:16px;font-weight:650;line-height:1.3;margin:0 0 5px}
+.empty-card p{font-size:13px;line-height:1.45;color:var(--muted);margin:0 0 15px}
+.bottom-nav{
+  flex:none;
+  position:relative;
+  z-index:3;
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  align-items:end;
+  padding:6px 4px max(8px,env(safe-area-inset-bottom));
+  border-top:1px solid var(--line);
+  background:var(--surface-2);
+}
+.nav-item{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;min-width:0;min-height:52px;padding:3px 1px;border:0;border-radius:12px;background:transparent;color:var(--muted);font-size:11px;line-height:1.2;font-weight:550}
+.nav-item .nav-icon{display:grid;place-items:center;width:44px;height:27px;border-radius:999px;flex:none}
+.nav-item .nav-label{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nav-item.is-active{color:var(--green);font-weight:700}
+.nav-item.is-active .nav-icon{background:var(--soft)}
+.nav-add{align-self:start;margin-top:-19px;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;padding:0;border:0;border-radius:14px;background:transparent;color:var(--green);font-size:11px;font-weight:650}
+.nav-add-circle{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--green);color:var(--on-green);box-shadow:0 4px 12px rgba(36,40,36,.22)}
+@media(hover:hover){.nav-item:hover{background:var(--surface);}.nav-add:hover .nav-add-circle{background:var(--green-strong)}}
+.line-chart{display:grid;grid-template-columns:22px minmax(0,1fr);gap:2px;padding-top:2px}
+.y-axis{height:150px;display:flex;flex-direction:column;justify-content:space-between;text-align:right;font-size:10px;line-height:1;color:var(--muted);padding:1px 2px 0 0}
+.plot-wrap{min-width:0}
+.plot-area{position:relative;height:150px;margin:0 5px}
+.plot-hit{position:absolute;inset:0;z-index:1;cursor:pointer}
+.plot-area svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.grid-line{stroke:var(--chart-grid);stroke-width:1;vector-effect:non-scaling-stroke}
+.series-line{fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.series-line.mood{stroke:var(--chart-mood)}
+.series-line.state{stroke:var(--chart-state);stroke-dasharray:5 4}
+.mood-point{position:absolute;z-index:2;width:34px;height:34px;padding:0;border:0;border-radius:50%;background:transparent;transform:translate(-50%,-50%);display:grid;place-items:center;pointer-events:none}
+.mood-dot{display:block;width:9px;height:9px;border-radius:50%;background:var(--chart-mood);transition:transform .12s,box-shadow .12s}
+.mood-point.is-zero .mood-dot{background:var(--surface);border:2px solid var(--chart-mood)}
+.mood-point[aria-pressed="true"] .mood-dot{transform:scale(1.5);box-shadow:0 0 0 3px var(--soft)}
+.mood-point:focus-visible{outline:3px solid var(--focus);outline-offset:0}
+.x-axis{display:flex;justify-content:space-between;padding:0 5%;margin-top:3px;font-size:10px;line-height:1;color:var(--muted)}
+.hist-bars{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:2px;align-items:end}
+.hist-col{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-end;gap:2px;min-width:0;min-height:112px;padding:3px 0 2px;border:0;border-radius:8px;background:transparent}
+.hist-col[aria-pressed="true"]{background:var(--surface-2)}
+.hist-count{height:16px;text-align:center;font-size:12px;line-height:16px;color:var(--muted)}
+.hist-plot{height:72px;display:flex;align-items:flex-end;justify-content:center;border-bottom:1px solid var(--line-strong)}
+.hist-fill{display:block;width:100%;max-width:15px;border-radius:4px 4px 2px 2px;background:var(--green)}
+.hist-col.is-empty .hist-fill{height:2px!important;background:var(--line-strong);border-radius:2px}
+.hist-col[aria-pressed="true"] .hist-fill{outline:2px solid var(--text);outline-offset:1px}
+.hist-label{text-align:center;font-size:12px;line-height:1.3;color:var(--muted)}
+.activity-list{display:grid;gap:2px;margin-top:2px}
+.activity-row{display:block;width:100%;min-height:48px;padding:8px;border:0;border-radius:10px;background:transparent;text-align:left}
+.activity-row[aria-pressed="true"]{background:var(--surface-2)}
+@media(hover:hover){.activity-row:hover{background:var(--surface-2)}}
+.activity-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:5px}
+.activity-name{font-size:13.5px;line-height:1.3;font-weight:600;overflow-wrap:anywhere}
+.activity-count{flex:none;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.activity-track{display:block;height:8px;border-radius:999px;background:var(--track);overflow:hidden}
+.activity-fill{display:block;height:100%;min-width:3px;border-radius:999px;background:var(--green)}
+.activity-row[aria-pressed="true"] .activity-track{box-shadow:0 0 0 2px var(--soft)}
+.year-grid-shell{display:flex;align-items:flex-start;gap:4px;margin:4px 0 2px}
+.year-day-axis{display:flex;flex-direction:column;gap:2px;flex:none;width:13px;padding-top:15px;font-size:8.5px;line-height:10px;color:var(--muted);text-align:right}
+.year-day-axis span{height:10px;flex:none}
+.year-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:2px;flex:1;min-width:0}
+.year-month{display:flex;flex-direction:column;gap:2px;min-width:0}
+.year-month-label{height:13px;font-size:8.5px;line-height:13px;text-align:center;color:var(--muted);overflow:hidden;white-space:nowrap}
+.ycell{position:relative;width:100%;height:10px;padding:0;border:0;border-radius:2px;background:var(--year-empty)}
+.ycell.level-1{background:var(--year-1)}
+.ycell.level-2{background:var(--year-2)}
+.ycell.level-3{background:var(--year-3)}
+.ycell.is-zero{background:var(--year-0);box-shadow:inset 0 0 0 1.5px var(--green)}
+.ycell.is-zero::after{content:"";position:absolute;left:50%;top:50%;width:3px;height:3px;border-radius:50%;background:var(--green);transform:translate(-50%,-50%)}
+.ycell-invalid{visibility:hidden}
+.ycell.is-selected{outline:2px solid var(--text);outline-offset:1px;z-index:2}
+.ycell:focus-visible{outline:2px solid var(--focus);outline-offset:1px;z-index:3}
+@media(hover:hover){.ycell.has-entry:hover{outline:1.5px solid var(--text);outline-offset:1px}}
+.year-legend{display:flex;flex-wrap:wrap;gap:5px 10px;margin-top:9px;font-size:12px;line-height:1.3;color:var(--muted)}
+.year-legend span{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+.year-legend i{display:inline-block;width:11px;height:11px;border-radius:2px;background:var(--year-empty);flex:none}
+.year-legend .legend-zero{position:relative;background:var(--year-0);box-shadow:inset 0 0 0 1.5px var(--green)}
+.year-legend .legend-zero::after{content:"";position:absolute;left:50%;top:50%;width:3px;height:3px;border-radius:50%;background:var(--green);transform:translate(-50%,-50%)}
+.year-legend .legend-1{background:var(--year-1)}
+.year-legend .legend-2{background:var(--year-2)}
+.year-legend .legend-3{background:var(--year-3)}
+.year-detail-head-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 2px}
+.year-day-controls{display:flex;flex:none}
+.year-day-controls .icon-btn{width:48px;height:48px}
+.year-detail-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:8px}
+.year-detail-title{min-width:0}
+.year-detail-title strong{display:block;font-size:15px;font-weight:650;line-height:1.3;overflow-wrap:anywhere}
+.year-tag{display:inline-block;margin-top:4px;padding:2px 7px;border-radius:999px;font-size:10.5px;line-height:1.5;background:var(--surface-2);color:var(--muted);border:1px solid var(--line)}
+.year-tag.is-entry{background:var(--soft);color:var(--green);border-color:transparent}
+.year-mood{display:flex;align-items:baseline;gap:8px;font-size:13px;color:var(--muted);margin:2px 0 4px}
+.year-mood b{font-size:25px;line-height:1.1;color:var(--text);font-weight:700}
+.year-act{font-size:12.5px;line-height:1.45;color:var(--muted);margin:5px 0 0;overflow-wrap:anywhere}
+.year-note{font-size:11.5px;line-height:1.4;color:var(--muted);margin:6px 0 0}
+.segmented{display:flex;gap:3px;padding:3px;margin:0 0 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+.segmented button{flex:1;min-width:0;min-height:48px;padding:0 6px;border:0;border-radius:999px;background:transparent;color:var(--muted);font-size:12px;font-weight:600}
+.segmented button[aria-pressed="true"]{background:var(--green);color:var(--on-green)}
+.series-toggles{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.series-toggle{display:inline-flex;align-items:center;gap:6px;min-height:48px;padding:0 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--muted);font-size:12px;font-weight:600}
+.series-toggle[aria-pressed="true"]{border-color:var(--green);background:var(--soft);color:var(--green)}
+.series-toggle[data-series="state"][aria-pressed="true"]{border-color:var(--chart-state);background:var(--state-soft);color:var(--chart-state)}
+.series-swatch{display:block;width:15px;height:0;border-top:2.5px solid var(--chart-mood);flex:none}
+.series-swatch.state{border-top:2.5px dashed var(--chart-state)}
+.series-toggle[aria-pressed="false"] .series-swatch{opacity:.4}
+.summary-chart .plot-area{height:148px}
+.summary-dot{position:absolute;width:6px;height:6px;border-radius:50%;background:var(--chart-mood);transform:translate(-50%,-50%)}
+.summary-dot.state{width:6px;height:6px;border-radius:1px;background:var(--chart-state)}
+.chart-empty{display:grid;place-items:center;min-height:150px;padding:20px;border-radius:12px;background:var(--surface-2);color:var(--muted);font-size:12.5px;text-align:center;line-height:1.45}
+.summary-table{width:100%;border-collapse:collapse;font-size:12px;line-height:1.35;margin-top:10px;font-variant-numeric:tabular-nums}
+.summary-table caption{text-align:left;font-size:10.5px;color:var(--muted);padding:0 0 4px}
+.summary-table th,.summary-table td{padding:5px 4px;border-top:1px solid var(--line);text-align:left;font-weight:450}
+.summary-table thead th{color:var(--muted);font-weight:550;border-top:0}
+.summary-table th:not(:first-child),.summary-table td:not(:first-child){text-align:right}
+.summary-table tbody th{font-weight:500}
+.footnote{font-size:11.5px;line-height:1.4;color:var(--muted);margin:0 0 16px;overflow-wrap:anywhere}
+.day-label{display:inline-block;max-width:100%;margin:0 0 7px;padding:5px 11px;border-radius:10px;background:var(--soft);color:var(--green);font-size:12.5px;line-height:1.35;font-weight:650;overflow-wrap:anywhere}
+.entry-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:13px 14px;margin:0 0 16px;box-shadow:var(--shadow)}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
+.chip{display:inline-flex;align-items:baseline;gap:4px;padding:3px 8px;border-radius:8px;font-size:11.5px;line-height:1.45;font-weight:600;white-space:nowrap}
+.chip b{font-weight:750;font-size:12.5px}
+.chip.mood{background:var(--chip-mood-bg);color:var(--chip-mood-text)}
+.chip.energy{background:var(--chip-energy-bg);color:var(--chip-energy-text)}
+.chip.anxiety{background:var(--chip-anxiety-bg);color:var(--chip-anxiety-text)}
+.entry-note{font-size:13px;line-height:1.45;color:var(--text);margin:0 0 4px;overflow-wrap:anywhere}
+.entry-meta{font-size:10.5px;line-height:1.4;color:var(--muted);margin:0}
+.mini-spark{display:block;width:100%;height:58px;margin:2px 0 0}
+.insight-card{padding:14px}
+.insight-icon{width:38px;height:38px;display:grid;place-items:center;border-radius:50%;background:var(--soft);color:var(--green);margin-bottom:8px}
+.insight-card h2{font-size:15.5px;line-height:1.3;margin:0 0 4px}
+.insight-card p{font-size:12.5px;line-height:1.45;color:var(--muted);margin:0 0 8px}
+.mini-bar{height:8px;border-radius:999px;background:var(--track);overflow:hidden;margin:2px 0 12px}
+.mini-bar span{display:block;height:100%;border-radius:999px;background:var(--green)}
+.insight-card .btn{width:100%}
+.settings-card{padding:4px 0;overflow:hidden}
+.switch-row{display:flex;align-items:center;gap:12px;min-height:64px;padding:10px 14px}
+.switch-copy{flex:1;min-width:0}
+.switch-copy strong{display:block;font-size:14px;font-weight:600;line-height:1.3}
+.switch-copy small{display:block;font-size:11.5px;line-height:1.35;color:var(--muted);margin-top:2px}
+.switch{position:relative;display:block;flex:none;width:46px;height:28px;border-radius:999px;background:var(--track);border:2px solid var(--line-strong);transition:background .15s,border-color .15s}
+.switch::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:var(--muted);transition:transform .15s,background .15s}
+.switch-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.switch-input:checked + .switch{background:var(--green);border-color:var(--green)}
+.switch-input:checked + .switch::after{background:var(--on-green);transform:translateX(18px)}
+.switch-input:focus-visible + .switch{outline:3px solid var(--focus);outline-offset:2px}
+.info-list{display:grid;gap:0;margin:2px 0 10px}
+.info-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line);font-size:12.5px;line-height:1.4}
+.info-row:first-child{border-top:0}
+.info-row dt{color:var(--muted)}
+.info-row dd{text-align:right;font-weight:550;overflow-wrap:anywhere}
+.sheet-layer{position:absolute;inset:0;z-index:20;display:flex;align-items:flex-end}
+.sheet-backdrop{position:absolute;inset:0;background:rgba(24,30,25,.52)}
+.sheet-panel{position:relative;z-index:1;display:flex;flex-direction:column;width:100%;max-height:94%;border-radius:24px 24px 0 0;background:var(--surface);box-shadow:0 -8px 30px rgba(0,0,0,.22)}
+.sheet-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:18px 16px 8px}
+.sheet-head h2{font-size:20px;line-height:1.2;font-weight:700;margin:0 0 2px}
+.sheet-date{font-size:12px;line-height:1.4;color:var(--muted)}
+.sheet-body{flex:1;min-height:0;overflow-y:auto;padding:4px 16px 10px;overscroll-behavior:contain}
+.demo-note{padding:7px 10px;border-radius:9px;background:var(--surface-2);color:var(--muted);font-size:11.5px;line-height:1.4;margin:0 0 12px}
+.range-field{display:block;margin:0 0 14px}
+.range-label{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:13px;font-weight:600;margin-bottom:2px}
+.range-label output{font-size:14px;font-weight:700;color:var(--green);font-variant-numeric:tabular-nums}
+.range-field input[type="range"]{width:100%;accent-color:var(--green);margin:0;min-height:32px}
+.range-scale{display:flex;justify-content:space-between;font-size:9.5px;color:var(--muted);line-height:1;margin-top:-4px}
+.sheet-group{border:0;padding:0;margin:0 0 12px;min-inline-size:0}
+.sheet-group legend{padding:0;font-size:13px;font-weight:600;margin-bottom:7px}
+.act-toggles{display:flex;flex-wrap:wrap;gap:6px}
+.act-toggle{min-height:38px;padding:0 11px;border:1.5px solid var(--line-strong);border-radius:999px;background:var(--bg);color:var(--text);font-size:12px;font-weight:550}
+.act-toggle[aria-pressed="true"]{border-color:var(--green);background:var(--soft);color:var(--green)}
+.sheet-note-label{display:block;font-size:13px;font-weight:600;margin-bottom:4px}
+.sheet-note{width:100%;min-height:72px;resize:vertical;padding:9px 11px;border:1.5px solid var(--field);border-radius:11px;background:var(--surface);font-size:14px;line-height:1.4}
+.form-status{min-height:18px;font-size:11.5px;line-height:1.4;color:var(--green);margin:8px 0 0}
+.sheet-foot{display:flex;gap:8px;padding:10px 16px max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--surface)}
+.sheet-foot .btn{flex:1;min-width:0;font-size:13px;padding:0 10px}
+.sheet-foot .btn:first-child{flex:.7}
+@media(min-width:700px){
+  body{background:var(--page)}
+  .protobar{max-width:430px;margin-top:14px;padding:9px 10px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--shadow)}
+  .stage{padding:0 16px 20px}
+  .app{max-width:390px;border:1px solid var(--line);border-radius:28px;box-shadow:0 18px 60px rgba(36,40,36,.22)}
+}
+@media(max-width:379px){
+  .proto-brand span,.theme-btn > span:not(.theme-icon){display:none}
+  .theme-btn{padding:0 9px}
+}
+@media(max-width:340px){
+  .screen{padding-left:14px;padding-right:14px}
+  .card{padding:12px}
+  .nav-item{font-size:10px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
+}
+
+</style>
+</head>
+<body>
+<header class="protobar" aria-label="Настройки прототипа">
+  <div class="proto-brand">GoodMood <span>прототип</span></div>
+  <div class="ab-control" role="group" aria-label="Порядок вкладок в нижней навигации">
+    <span class="ab-label" aria-hidden="true">Порядок</span>
+    <button type="button" data-testid="ab-a" aria-pressed="false" aria-label="Вариант A: Лента, Инсайты, Запись, Статистика, Настройки">A</button>
+    <button type="button" data-testid="ab-b" aria-pressed="true" aria-label="Вариант B: Лента, Статистика, Запись, Инсайты, Настройки">B</button>
+  </div>
+  <button type="button" class="theme-btn" id="theme-toggle" data-testid="theme-toggle" aria-pressed="false" aria-label="Включить тёмную тему">
+    <span class="theme-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/></svg></span>
+    <span>Тема</span>
+  </button>
+</header>
+<div class="stage">
+  <div class="app" id="app" data-order="B" data-theme="light">
+    <main class="screen" id="screen" tabindex="-1" aria-label="Экран приложения"></main>
+    <nav class="bottom-nav" id="bottom-nav" aria-label="Основная навигация">
+      <button type="button" class="nav-item" data-nav="feed" data-page="feed" data-testid="nav-feed">
+        <span class="nav-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22.5Z"/><path d="M4 5.5v17M8 7h8M8 11h6"/></svg></span>
+        <span class="nav-label">Лента</span>
+      </button>
+      <button type="button" class="nav-item" data-nav="stats" data-page="stats" data-testid="nav-stats">
+        <span class="nav-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V11M10 20V5M16 20v-6M22 20H2"/></svg></span>
+        <span class="nav-label">Статистика</span>
+      </button>
+      <button type="button" class="nav-add" id="nav-add" data-nav="add" data-action="new-entry" data-testid="new-entry-button" aria-label="Новая запись">
+        <span class="nav-add-circle" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
+      </button>
+      <button type="button" class="nav-item" data-nav="insights" data-page="insights" data-testid="nav-insights">
+        <span class="nav-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/></svg></span>
+        <span class="nav-label">Инсайты</span>
+      </button>
+      <button type="button" class="nav-item" data-nav="settings" data-page="settings" data-testid="nav-settings">
+        <span class="nav-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 7h9M18 7h2M4 17h4M13 17h7"/><circle cx="15.5" cy="7" r="2.2"/><circle cx="10.5" cy="17" r="2.2"/></svg></span>
+        <span class="nav-label">Настройки</span>
+      </button>
+    </nav>
+    <div class="sheet-layer" id="sheet-layer" hidden>
+      <div class="sheet-backdrop" data-close-sheet></div>
+      <section class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheet-title" tabindex="-1">
+        <header class="sheet-head">
+          <div>
+            
+            <h2 id="sheet-title">Новая запись</h2>
+            <p class="sheet-date">Сегодня, 30 апреля 2026</p>
+          </div>
+          <button type="button" class="icon-btn" id="entry-close" data-action="close-sheet" data-testid="entry-close" aria-label="Закрыть">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </header>
+        <div class="sheet-body">
+          <p class="demo-note">Демо-форма. Запись не сохраняется и не меняет статистику.</p>
+          <form id="entry-form" novalidate>
+            <label class="range-field" for="entry-mood">
+              <span class="range-label"><span>Настроение</span><output id="entry-mood-out" for="entry-mood">5</output></span>
+              <input id="entry-mood" name="mood" type="range" min="0" max="10" step="1" value="5">
+              <span class="range-scale" aria-hidden="true"><span>0</span><span>5</span><span>10</span></span>
+            </label>
+            <label class="range-field" for="entry-energy">
+              <span class="range-label"><span>Энергия</span><output id="entry-energy-out" for="entry-energy">5</output></span>
+              <input id="entry-energy" name="energy" type="range" min="0" max="10" step="1" value="5">
+              <span class="range-scale" aria-hidden="true"><span>0</span><span>5</span><span>10</span></span>
+            </label>
+            <label class="range-field" for="entry-anxiety">
+              <span class="range-label"><span>Тревога</span><output id="entry-anxiety-out" for="entry-anxiety">5</output></span>
+              <input id="entry-anxiety" name="anxiety" type="range" min="0" max="10" step="1" value="5">
+              <span class="range-scale" aria-hidden="true"><span>0</span><span>5</span><span>10</span></span>
+            </label>
+            <fieldset class="sheet-group">
+              <legend>Активности</legend>
+              <div class="act-toggles">
+                <button type="button" class="act-toggle" data-activity-chip="walk" aria-pressed="false">Прогулка</button>
+                <button type="button" class="act-toggle" data-activity-chip="read" aria-pressed="false">Чтение</button>
+                <button type="button" class="act-toggle" data-activity-chip="training" aria-pressed="false">Тренировка</button>
+                <button type="button" class="act-toggle" data-activity-chip="meet" aria-pressed="false">Встречи</button>
+                <button type="button" class="act-toggle" data-activity-chip="home" aria-pressed="false">Домашние дела</button>
+              </div>
+            </fieldset>
+            <label class="sheet-note-label" for="entry-note">Заметка</label>
+            <textarea class="sheet-note" id="entry-note" name="note" placeholder="Что запомнилось за день"></textarea>
+            <p class="form-status" id="entry-status" role="status" aria-live="polite" tabindex="-1"></p>
+          </form>
+        </div>
+        <footer class="sheet-foot">
+          <button type="button" class="btn" data-action="close-sheet" data-testid="entry-cancel">Отмена</button>
+          <button type="submit" form="entry-form" class="btn btn-solid" data-testid="entry-save">Сохранить запись</button>
+        </footer>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const pad = n => String(n).padStart(2, '0');
+  const esc = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+  const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+  const MONTHS_SHORT = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
+  const parse = isoDate => {
+    const [y, m, d] = isoDate.split('-').map(Number);
+    return { y, m: m - 1, d };
+  };
+  const isoDate = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
+  const daysInMonth = (y, m) => new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const addDays = (date, delta) => {
+    const p = parse(date);
+    const next = new Date(Date.UTC(p.y, p.m, p.d + delta));
+    return isoDate(next.getUTCFullYear(), next.getUTCMonth(), next.getUTCDate());
+  };
+  const fmtMonth = (y, m) => `${MONTHS[m]} ${y}`;
+  const fmtDay = date => {
+    const p = parse(date);
+    return `${p.d} ${MONTHS_GEN[p.m]}`;
+  };
+  const fmtFull = date => {
+    const p = parse(date);
+    return `${p.d} ${MONTHS_GEN[p.m]} ${p.y}`;
+  };
+  const fmtRange = (start, end) => {
+    if (start === end) return fmtFull(start);
+    const a = parse(start), b = parse(end);
+    if (a.y === b.y && a.m === b.m) return `${a.d}–${b.d} ${MONTHS_GEN[b.m]} ${b.y}`;
+    if (a.y === b.y) return `${a.d} ${MONTHS_GEN[a.m]} — ${b.d} ${MONTHS_GEN[b.m]} ${b.y}`;
+    return `${fmtFull(start)} — ${fmtFull(end)}`;
+  };
+  const plural = (n, one, few, many) => {
+    const abs = Math.abs(n) % 100;
+    const last = abs % 10;
+    if (abs > 10 && abs < 20) return many;
+    if (last === 1) return one;
+    if (last >= 2 && last <= 4) return few;
+    return many;
+  };
+  const countLabel = n => `${n} ${plural(n, 'запись', 'записи', 'записей')}`;
+  const pct = (part, whole) => whole ? Math.round(part / whole * 100) : 0;
+  const ICONS = {
+    back: '<path d="M19 12H5m6-6-6 6 6 6"/>',
+    left: '<path d="m15 18-6-6 6-6"/>',
+    right: '<path d="m9 18 6-6-6-6"/>',
+    close: '<path d="m6 6 12 12M18 6 6 18"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
+    stats: '<path d="M4 20V11M10 20V5M16 20v-6M22 20H2"/>',
+    bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/>',
+    walk: '<path d="M8 4.5c1.1 0 2 1.2 2 3.2S9.1 11 8 11 6 9.7 6 7.7s.9-3.2 2-3.2Z"/><path d="M16 9c1.1 0 2 1.2 2 3.2s-.9 3.3-2 3.3-2-1.3-2-3.3S14.9 9 16 9Z"/>',
+    read: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22.5Z"/><path d="M4 5.5v17M8 7h8M8 11h6"/>',
+    training: '<path d="M6 7v10M18 7v10M3 9v6M21 9v6M6 12h12"/>',
+    meet: '<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M15 20a5 5 0 0 1 6-4.9"/>',
+    home: '<path d="m3 11 9-8 9 8"/><path d="M5 10v10h14V10"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/>'
+  };
+  const icon = (name, size = 22) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>`;
+  const ACTIVITIES = [
+    { id: 'walk', name: 'Прогулка', icon: 'walk' },
+    { id: 'read', name: 'Чтение', icon: 'read' },
+    { id: 'training', name: 'Тренировка', icon: 'training' },
+    { id: 'meet', name: 'Встречи', icon: 'meet' },
+    { id: 'home', name: 'Домашние дела', icon: 'home' }
+  ];
+  const ACT = Object.fromEntries(ACTIVITIES.map(a => [a.id, a]));
+  const ENTRIES = {};
+  const addEntry = (date, mood, state, activities, extra = {}) => {
+    ENTRIES[date] = { date, mood, state, activities, ...extra };
+  };
+
+  // April 2026: 16 entries, one per day, with visible gaps and one explicit zero.
+  addEntry('2026-04-01', 6, 5, ['walk', 'read'], { energy: 6, anxiety: 3 });
+  addEntry('2026-04-02', 7, 6, ['training'], { energy: 7, anxiety: 3 });
+  addEntry('2026-04-03', 5, 5, ['walk'], { energy: 5, anxiety: 4 });
+  addEntry('2026-04-04', 8, 7, ['walk', 'meet'], { energy: 7, anxiety: 2 });
+  addEntry('2026-04-05', 6, 6, ['read'], { energy: 6, anxiety: 3 });
+  addEntry('2026-04-10', 7, 6, ['walk', 'read'], { energy: 6, anxiety: 3 });
+  addEntry('2026-04-11', 0, 1, ['home'], { energy: 2, anxiety: 7 });
+  addEntry('2026-04-12', 5, 5, ['walk'], { energy: 5, anxiety: 4 });
+  addEntry('2026-04-13', 9, 8, ['training', 'meet'], { energy: 8, anxiety: 2 });
+  addEntry('2026-04-14', 6, 5, ['read'], { energy: 5, anxiety: 3 });
+  addEntry('2026-04-25', 7, 6, ['walk', 'home'], { energy: 6, anxiety: 3 });
+  addEntry('2026-04-26', 3, 4, [], { energy: 4, anxiety: 5 });
+  addEntry('2026-04-27', 8, 7, ['walk', 'training'], { energy: 8, anxiety: 2 });
+  addEntry('2026-04-28', 6, 5, ['read', 'meet'], { energy: 5, anxiety: 3, note: 'Читал в парке.' });
+  addEntry('2026-04-29', 7, 6, ['walk'], { energy: 6, anxiety: 4, note: 'Много читал, меньше усталости.' });
+  addEntry('2026-04-30', 5, 5, ['training', 'read'], { energy: 4, anxiety: 3, note: 'Спокойный вечер после прогулки.' });
+
+  // March is intentionally sparse and different.
+  addEntry('2026-03-04', 5, 4, ['walk'], { energy: 4, anxiety: 5 });
+  addEntry('2026-03-12', 7, 6, ['read'], { energy: 6, anxiety: 3 });
+  addEntry('2026-03-18', 3, 3, [], { energy: 3, anxiety: 6 });
+  addEntry('2026-03-25', 8, 7, ['walk', 'training'], { energy: 7, anxiety: 2 });
+  addEntry('2026-03-30', 6, 5, ['read', 'meet'], { energy: 5, anxiety: 3 });
+
+  // Other months keep the same synthetic dataset coherent for year and month navigation.
+  addEntry('2026-01-05', 4, 4, ['read']);
+  addEntry('2026-01-14', 6, 5, ['walk']);
+  addEntry('2026-01-22', 7, 6, ['walk', 'read']);
+  addEntry('2026-02-02', 5, 4, ['training']);
+  addEntry('2026-02-10', 8, 7, ['walk']);
+  addEntry('2026-02-17', 6, 5, ['read']);
+  addEntry('2026-02-24', 3, 3, ['home']);
+  addEntry('2026-06-03', 6, 6, ['walk']);
+  addEntry('2026-06-18', 7, 6, ['read', 'meet']);
+  addEntry('2026-08-12', 5, 5, ['walk']);
+  addEntry('2026-10-05', 4, 4, ['read']);
+  addEntry('2026-10-19', 6, 5, ['walk']);
+  addEntry('2026-10-28', 8, 7, ['walk', 'training']);
+  addEntry('2026-11-07', 5, 5, ['walk']);
+  addEntry('2026-11-21', 7, 6, ['read']);
+  addEntry('2025-09-14', 6, 5, ['walk']);
+  addEntry('2025-12-25', 8, 7, ['meet', 'read']);
+
+  const state = {
+    page: 'stats',
+    order: 'B',
+    theme: 'light',
+    view: 'main',
+    statsMonth: { y: 2026, m: 3 },
+    selectedMoodDate: null,
+    selectedRating: null,
+    selectedActivity: null,
+    year: 2026,
+    selectedYearDate: null,
+    summaryPeriod: 7,
+    summarySeries: { mood: true, state: true },
+    returnFocus: null,
+    savedStatsScroll: 0,
+    sheetScroll: 0,
+    sheetOpen: false,
+    lastFocus: null
+  };
+
+  const app = $('#app');
+  const screen = $('#screen');
+  const sheetLayer = $('#sheet-layer');
+
+  const monthEntries = (y, m) => {
+    const prefix = `${y}-${pad(m + 1)}-`;
+    return Object.values(ENTRIES).filter(e => e.date.startsWith(prefix)).sort((a, b) => a.date.localeCompare(b.date));
+  };
+  const yearEntries = y => {
+    const prefix = `${y}-`;
+    return Object.values(ENTRIES).filter(e => e.date.startsWith(prefix)).sort((a, b) => a.date.localeCompare(b.date));
+  };
+  const moodCounts = entries => {
+    const counts = Array(11).fill(0);
+    for (const entry of entries) if (entry.mood >= 0 && entry.mood <= 10) counts[entry.mood] += 1;
+    return counts;
+  };
+  const activityStats = entries => ACTIVITIES.map(a => ({
+    ...a,
+    count: entries.filter(entry => entry.activities.includes(a.id)).length
+  })).filter(a => a.count > 0).sort((a, b) => b.count - a.count || ACTIVITIES.findIndex(x => x.id === a.id) - ACTIVITIES.findIndex(x => x.id === b.id));
+  const summaryWindow = (period, anchor) => {
+    const start = addDays(anchor, -(period - 1));
+    return Array.from({ length: period }, (_, i) => addDays(start, i));
+  };
+  const summaryAnchor = entries => entries.length ? entries[entries.length - 1].date : isoDate(state.statsMonth.y, state.statsMonth.m, daysInMonth(state.statsMonth.y, state.statsMonth.m));
+
+  function prepareMonthState(entries) {
+    const last = entries[entries.length - 1];
+    if (!state.selectedMoodDate || !entries.some(e => e.date === state.selectedMoodDate)) {
+      state.selectedMoodDate = last ? last.date : null;
+    }
+    if (state.selectedRating === null || !entries.some(e => e.mood === state.selectedRating)) {
+      state.selectedRating = last ? last.mood : null;
+    }
+    const acts = activityStats(entries);
+    if (!state.selectedActivity || !acts.some(a => a.id === state.selectedActivity)) {
+      state.selectedActivity = acts[0] ? acts[0].id : null;
+    }
+    return { last, acts };
+  }
+
+  function monthNavHTML(y, m, total) {
+    return `<div class="month-nav" role="group" aria-label="Выбор месяца">
+      <button type="button" class="icon-btn" data-action="month-prev" data-testid="stats-month-prev" aria-label="Предыдущий месяц">${icon('left', 24)}</button>
+      <div class="month-copy" aria-live="polite">
+        <strong data-testid="stats-month-label">${fmtMonth(y, m)}</strong>
+        <span>${total ? countLabel(total) : 'Нет записей'}</span>
+      </div>
+      <button type="button" class="icon-btn" data-action="month-next" data-testid="stats-month-next" aria-label="Следующий месяц">${icon('right', 24)}</button>
+    </div>`;
+  }
+
+  function moodDetailText(date) {
+    if (!date || !ENTRIES[date]) return 'Выберите точку на графике.';
+    const entry = ENTRIES[date];
+    return `<strong>${fmtDay(date)}</strong> · Настроение ${entry.mood}`;
+  }
+
+  function lineChartHTML(entries, y, m, selectedDate) {
+    const dim = daysInMonth(y, m);
+    const x = date => 4 + ((parse(date).d - 1) / (dim - 1)) * 92;
+    const py = value => 6 + ((10 - value) / 10) * 88;
+    const segments = [];
+    let current = [];
+    for (const entry of entries) {
+      const previous = current[current.length - 1];
+      if (previous && addDays(previous.date, 1) !== entry.date) {
+        segments.push(current);
+        current = [];
+      }
+      current.push(entry);
+    }
+    if (current.length) segments.push(current);
+    const lines = segments.filter(segment => segment.length > 1).map(segment =>
+      `<polyline class="series-line mood" points="${segment.map(entry => `${x(entry.date)},${py(entry.mood)}`).join(' ')}"/>`
+    ).join('');
+    const grid = [0, 5, 10].map(value => `<line class="grid-line" x1="0" y1="${py(value)}" x2="100" y2="${py(value)}"/>`).join('');
+    const points = entries.map(entry => `
+      <button type="button" class="mood-point${entry.mood === 0 ? ' is-zero' : ''}" data-action="mood-point" data-date="${entry.date}" data-testid="mood-point-${entry.date}" aria-label="${fmtFull(entry.date)}: настроение ${entry.mood}" aria-pressed="${entry.date === selectedDate}" style="left:${x(entry.date)}%;top:${py(entry.mood)}%">
+        <span class="mood-dot" aria-hidden="true"></span>
+      </button>`).join('');
+    return `<div class="line-chart" data-testid="mood-chart" role="group" aria-label="График настроения за ${fmtMonth(y, m)}">
+      <div class="y-axis" aria-hidden="true"><span>10</span><span>5</span><span>0</span></div>
+      <div class="plot-wrap">
+        <div class="plot-area">
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">${grid}${lines}</svg>
+          <div class="plot-hit" aria-hidden="true"></div>
+          ${points}
+        </div>
+        <div class="x-axis" aria-hidden="true"><span>1</span><span>10</span><span>20</span><span>${dim}</span></div>
+      </div>
+    </div>`;
+  }
+
+  function histogramHTML(counts, selected, total) {
+    const max = Math.max(1, ...counts);
+    return `<div class="hist" data-testid="rating-histogram" role="group" aria-label="Распределение оценок от 0 до 10">
+      <div class="hist-bars">
+        ${counts.map((count, value) => {
+          const height = count === 0 ? 2 : Math.max(8, Math.round(count / max * 70));
+          return `<button type="button" class="hist-col${count === 0 ? ' is-empty' : ''}" data-action="rating" data-value="${value}" data-testid="rating-bar-${value}" aria-pressed="${value === selected}" aria-label="Оценка ${value}: ${count} ${plural(count, 'запись', 'записи', 'записей')} из ${total}">
+            <span class="hist-count" aria-hidden="true">${count}</span>
+            <span class="hist-plot" aria-hidden="true"><span class="hist-fill" style="height:${height}px"></span></span>
+            <span class="hist-label" aria-hidden="true">${value}</span>
+          </button>`;
+        }).join('')}
+      </div>
+    </div>`;
+  }
+
+  function ratingDetailText(rating, counts, entries, m) {
+    if (rating === null) return 'Выберите оценку, чтобы увидеть дни.';
+    const count = counts[rating];
+    if (!count) return `<strong>Оценка ${rating}</strong> · нет записей с такой оценкой.`;
+    const days = entries.filter(entry => entry.mood === rating).map(entry => parse(entry.date).d);
+    return `<strong>Оценка ${rating}</strong> · ${count} ${plural(count, 'запись', 'записи', 'записей')} из ${entries.length} (${pct(count, entries.length)}%) · дни: ${days.join(', ')} ${MONTHS_GEN[m]}`;
+  }
+
+  function activityHTML(acts, selected, total) {
+    const max = Math.max(1, ...acts.map(a => a.count));
+    return `<div class="activity-list" data-testid="activity-list" role="group" aria-label="Активности за месяц">
+      ${acts.map(activity => `<button type="button" class="activity-row" data-action="activity" data-activity="${activity.id}" data-testid="activity-${activity.id}" aria-pressed="${activity.id === selected}" aria-label="${activity.name}: ${activity.count} из ${total} записей">
+        <span class="activity-top"><span class="activity-name">${activity.name}</span><span class="activity-count">${activity.count}</span></span>
+        <span class="activity-track" aria-hidden="true"><span class="activity-fill" style="width:${pct(activity.count, max)}%"></span></span>
+      </button>`).join('')}
+    </div>`;
+  }
+
+  function activityDetailText(id, entries, m) {
+    if (!id) return 'Выберите активность.';
+    const activity = ACT[id];
+    const days = entries.filter(entry => entry.activities.includes(id)).map(entry => parse(entry.date).d);
+    const count = days.length;
+    return `<strong>${activity.name}</strong> · ${count} из ${entries.length} записей (${pct(count, entries.length)}%) · дни: ${days.join(', ')} ${MONTHS_GEN[m]}`;
+  }
+
+  function emptyMonthHTML(y, m) {
+    return `<section class="card empty-card" data-testid="stats-empty">
+      <div class="empty-icon" aria-hidden="true">${icon('stats', 26)}</div>
+      <strong>За ${MONTHS[m].toLowerCase()} ${y} записей нет</strong>
+      <p>Статистика появится, когда в месяце будут записи. Пропуски — это нормально.</p>
+      <button type="button" class="btn" data-action="goto-april" data-testid="empty-goto-april">Открыть апрель 2026</button>
+    </section>`;
+  }
+
+  function linkListHTML() {
+    return `<div class="card link-list" data-testid="stats-links">
+      <button type="button" class="link-row" data-action="open-year" data-testid="year-open">
+        <span class="link-icon" aria-hidden="true">${icon('calendar', 19)}</span>
+        <span class="link-text"><strong>Годовая статистика</strong><small>12 месяцев · все дни года</small></span>
+        <span class="chev" aria-hidden="true">${icon('right', 18)}</span>
+      </button>
+      <button type="button" class="link-row" data-action="open-summary" data-testid="summary-open">
+        <span class="link-icon" aria-hidden="true">${icon('stats', 19)}</span>
+        <span class="link-text"><strong>Подробная сводка</strong><small>3, 7 или 30 дней</small></span>
+        <span class="chev" aria-hidden="true">${icon('right', 18)}</span>
+      </button>
+    </div>`;
+  }
+
+  function statsCardsHTML(entries, y, m) {
+    const total = entries.length;
+    const counts = moodCounts(entries);
+    const { last, acts } = prepareMonthState(entries);
+    const selectedDate = state.selectedMoodDate || last.date;
+    const selectedRating = state.selectedRating === null ? last.mood : state.selectedRating;
+    const selectedActivity = state.selectedActivity || (acts[0] ? acts[0].id : null);
+    return `<section class="card" data-testid="mood-card">
+      <div class="card-head"><h2>Динамика настроения</h2><span class="meta">0–10</span></div>
+      <p class="hint">Точка — день с записью. Пропуски — разрывы. Нажмите на график.</p>
+      ${lineChartHTML(entries, y, m, selectedDate)}
+      <p class="chart-detail" data-testid="mood-point-detail" role="status" aria-live="polite">${moodDetailText(selectedDate)}</p>
+    </section>
+    <section class="card" data-testid="rating-card">
+      <div class="card-head"><h2>Распределение оценок</h2><span class="meta">${countLabel(total)}</span></div>
+      <p class="hint">Сколько раз встречалась каждая оценка. Выберите столбец.</p>
+      ${histogramHTML(counts, selectedRating, total)}
+      <p class="chart-detail" data-testid="rating-detail" role="status" aria-live="polite">${ratingDetailText(selectedRating, counts, entries, m)}</p>
+    </section>
+    <section class="card" data-testid="activities-card">
+      <div class="card-head"><h2>Активности</h2><span class="meta">${countLabel(total)}</span></div>
+      <p class="hint">Частота отметок за месяц. Выберите активность.</p>
+      ${activityHTML(acts, selectedActivity, total)}
+      <p class="chart-detail" data-testid="activity-detail" role="status" aria-live="polite">${activityDetailText(selectedActivity, entries, m)}</p>
+    </section>`;
+  }
+
+  function renderStats() {
+    const { y, m } = state.statsMonth;
+    const entries = monthEntries(y, m);
+    const total = entries.length;
+    screen.innerHTML = `<div data-testid="screen-stats">
+      <header>
+        
+        <h1 class="screen-title" tabindex="-1">Статистика</h1>
+        <p class="screen-sub">Твой месяц в цифрах</p>
+      </header>
+      ${monthNavHTML(y, m, total)}
+      ${total ? statsCardsHTML(entries, y, m) : emptyMonthHTML(y, m)}
+      ${linkListHTML()}
+    </div>`;
+  }
+
+  function yearDetailBodyHTML(date) {
+    const entry = ENTRIES[date];
+    const tag = entry ? (entry.mood === 0 ? 'Запись есть · 0' : 'Запись есть') : 'Нет записи';
+    return `<div class="year-detail-head">
+      <div class="year-detail-title">
+        <strong>${fmtFull(date)}</strong>
+        <span class="year-tag ${entry ? 'is-entry' : ''}">${tag}</span>
+      </div>
+    </div>
+    ${entry ? `<p class="year-mood"><span>Настроение</span> <b>${entry.mood}</b></p>
+      <p class="year-act">${entry.activities.length ? `Активности: ${entry.activities.map(id => ACT[id].name).join(', ')}` : 'Активности не отмечены.'}</p>
+      ${entry.mood === 0 ? '<p class="year-note">Ноль — это явная оценка, а не пропуск дня.</p>' : ''}`
+      : '<p class="year-act">За этот день записи нет. Это не оценка 0.</p>'}`;
+  }
+
+  function yearGridHTML(y, entries) {
+    const byDate = new Map(entries.map(entry => [entry.date, entry]));
+    const months = Array.from({ length: 12 }, (_, m) => {
+      const dim = daysInMonth(y, m);
+      const cells = [];
+      for (let d = 1; d <= 31; d += 1) {
+        if (d > dim) {
+          cells.push('<span class="ycell ycell-invalid" aria-hidden="true"></span>');
+          continue;
+        }
+        const date = isoDate(y, m, d);
+        const entry = byDate.get(date);
+        const selected = date === state.selectedYearDate;
+        let classes = 'ycell';
+        let label = `${fmtFull(date)}: `;
+        if (entry) {
+          classes += ' has-entry';
+          if (entry.mood === 0) {
+            classes += ' is-zero';
+            label += 'настроение 0, запись есть';
+          } else {
+            classes += entry.mood <= 4 ? ' level-1' : entry.mood <= 7 ? ' level-2' : ' level-3';
+            label += `настроение ${entry.mood}`;
+          }
+        } else {
+          classes += ' is-empty';
+          label += 'нет записи';
+        }
+        if (selected) classes += ' is-selected';
+        cells.push(`<button type="button" class="${classes}" data-action="year-day" data-date="${date}" data-testid="year-day-${date}" tabindex="${selected ? 0 : -1}" aria-pressed="${selected}" aria-label="${label}"></button>`);
+      }
+      return `<div class="year-month"><span class="year-month-label" aria-hidden="true">${MONTHS_SHORT[m]}</span>${cells.join('')}</div>`;
+    });
+    const axis = Array.from({ length: 31 }, (_, i) => {
+      const day = i + 1;
+      return `<span>${[1, 5, 10, 15, 20, 25, 30].includes(day) ? day : ''}</span>`;
+    }).join('');
+    return `<div class="year-grid-shell"><div class="year-day-axis" aria-hidden="true">${axis}</div><div class="year-grid" data-testid="year-grid" role="group" aria-label="Год в пикселях, ${y}">${months.join('')}</div></div>`;
+  }
+
+  function renderYear() {
+    const y = state.year;
+    const entries = yearEntries(y);
+    if (!state.selectedYearDate || !state.selectedYearDate.startsWith(`${y}-`)) {
+      state.selectedYearDate = entries[0] ? entries[0].date : `${y}-01-01`;
+    }
+    const total = entries.length;
+    const monthsWith = new Set(entries.map(entry => parse(entry.date).m)).size;
+    screen.innerHTML = `<div data-testid="screen-year">
+      <header class="view-head">
+        <button type="button" class="icon-btn" data-action="year-back" data-testid="year-back" aria-label="Назад к статистике">${icon('back', 24)}</button>
+        <div class="view-title"><h1 id="year-title" tabindex="-1">Годовая статистика</h1></div>
+      </header>
+      <p class="screen-sub">${y} · ${countLabel(total)} за год</p>
+      <div class="month-nav" role="group" aria-label="Выбор года">
+        <button type="button" class="icon-btn" data-action="year-prev" data-testid="year-prev" aria-label="Предыдущий год">${icon('left', 24)}</button>
+        <div class="month-copy" aria-live="polite"><strong data-testid="year-label">${y}</strong><span>${monthsWith} ${plural(monthsWith, 'месяц', 'месяца', 'месяцев')} с записями</span></div>
+        <button type="button" class="icon-btn" data-action="year-next" data-testid="year-next" aria-label="Следующий год">${icon('right', 24)}</button>
+      </div>
+      <section class="card year-detail-card" data-testid="year-detail">
+        <div class="year-detail-head-row">
+          <h2>Выбранный день</h2>
+          <div class="year-day-controls">
+            <button type="button" class="icon-btn" data-action="year-day-prev" data-testid="year-day-prev" aria-label="Предыдущий день">${icon('left', 22)}</button>
+            <button type="button" class="icon-btn" data-action="year-day-next" data-testid="year-day-next" aria-label="Следующий день">${icon('right', 22)}</button>
+          </div>
+        </div>
+        <div id="year-detail-live" role="status" aria-live="polite">${yearDetailBodyHTML(state.selectedYearDate)}</div>
+      </section>
+      <section class="card" data-testid="year-pixel-card">
+        <div class="card-head"><h2>Год в пикселях</h2><span class="meta">${countLabel(total)}</span></div>
+        <p class="hint">Каждая клетка — день. Нажмите на день или выберите стрелками.</p>
+        ${yearGridHTML(y, entries)}
+        <div class="year-legend" aria-label="Обозначения">
+          <span><i class="legend-empty" aria-hidden="true"></i>Нет записи</span>
+          <span><i class="legend-zero" aria-hidden="true"></i>Оценка 0</span>
+          <span><i class="legend-1" aria-hidden="true"></i>1–4</span>
+          <span><i class="legend-2" aria-hidden="true"></i>5–7</span>
+          <span><i class="legend-3" aria-hidden="true"></i>8–10</span>
+        </div>
+      </section>
+    </div>`;
+  }
+
+  function selectYearDay(date) {
+    if (!date || !date.startsWith(`${state.year}-`)) return;
+    state.selectedYearDate = date;
+    $$('.ycell[data-date]').forEach(cell => {
+      const selected = cell.dataset.date === date;
+      cell.classList.toggle('is-selected', selected);
+      cell.setAttribute('aria-pressed', String(selected));
+      cell.tabIndex = selected ? 0 : -1;
+    });
+    const live = $('#year-detail-live');
+    if (live) live.innerHTML = yearDetailBodyHTML(date);
+  }
+
+  function changeYear(delta) {
+    state.year += delta;
+    const entries = yearEntries(state.year);
+    state.selectedYearDate = entries[0] ? entries[0].date : `${state.year}-01-01`;
+    renderYear();
+    screen.scrollTop = 0;
+    $(`[data-testid="year-${delta < 0 ? 'prev' : 'next'}"]`)?.focus({ preventScroll: true });
+  }
+
+  function activeSeries() {
+    return Object.keys(state.summarySeries).filter(key => state.summarySeries[key]);
+  }
+
+  function summaryChartHTML(days) {
+    const active = activeSeries();
+    if (!active.length) return '<div class="chart-empty">Включите хотя бы один показатель.</div>';
+    const points = days.filter(date => ENTRIES[date]);
+    if (!points.length) return '<div class="chart-empty">За этот период записей нет.</div>';
+    const dense = days.length > 14;
+    const x = index => days.length === 1 ? 50 : 4 + (index / (days.length - 1)) * 92;
+    const y = value => 6 + ((10 - value) / 10) * 88;
+    const lines = active.map(series => {
+      const segments = [];
+      let current = [];
+      days.forEach((date, index) => {
+        const entry = ENTRIES[date];
+        if (entry) {
+          const previous = current[current.length - 1];
+          if (previous && previous.index !== index - 1) {
+            segments.push(current);
+            current = [];
+          }
+          current.push({ index, value: entry[series] });
+        } else if (current.length) {
+          segments.push(current);
+          current = [];
+        }
+      });
+      if (current.length) segments.push(current);
+      return segments.filter(segment => segment.length > 1).map(segment =>
+        `<polyline class="series-line ${series}" points="${segment.map(point => `${x(point.index)},${y(point.value)}`).join(' ')}"/>`
+      ).join('');
+    }).join('');
+    const dots = points.map(date => {
+      if (dense && (ENTRIES[addDays(date, -1)] || ENTRIES[addDays(date, 1)])) return '';
+      const index = days.indexOf(date);
+      const entry = ENTRIES[date];
+      return active.map(series => {
+        const offset = active.length > 1 ? (series === 'mood' ? (dense ? -2 : -3) : (dense ? 2 : 3)) : 0;
+        return `<span class="summary-dot ${series}" style="left:calc(${x(index)}% + ${offset}px);top:${y(entry[series])}%" aria-hidden="true"></span>`;
+      }).join('');
+    }).join('');
+    const grid = [0, 5, 10].map(value => `<line class="grid-line" x1="0" y1="${y(value)}" x2="100" y2="${y(value)}"/>`).join('');
+    const labelMap = { mood: 'настроение', state: 'состояние' };
+    const aria = `График: ${active.map(series => labelMap[series]).join(' и ')}. ${fmtRange(days[0], days[days.length - 1])}. Дни без записей не соединены.`;
+    const labelDays = days.length <= 7 ? days : days.filter((_, index) => index === 0 || index === days.length - 1 || (index + 1) % 5 === 0);
+    return `<div class="line-chart summary-chart" role="img" aria-label="${aria}">
+      <div class="y-axis" aria-hidden="true"><span>10</span><span>5</span><span>0</span></div>
+      <div class="plot-wrap">
+        <div class="plot-area">
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">${grid}${lines}</svg>
+          ${dots}
+        </div>
+        <div class="x-axis" aria-hidden="true">${labelDays.map(date => `<span>${parse(date).d}</span>`).join('')}</div>
+      </div>
+    </div>`;
+  }
+
+  function summaryTableHTML(days) {
+    const active = activeSeries();
+    if (!active.length) return '';
+    const rows = days.filter(date => ENTRIES[date]);
+    if (!rows.length) return '';
+    return `<table class="summary-table" aria-label="Значения по дням">
+      <caption>Дни с записями</caption>
+      <thead><tr><th scope="col">День</th>${active.includes('mood') ? '<th scope="col">Настроение</th>' : ''}${active.includes('state') ? '<th scope="col">Состояние</th>' : ''}</tr></thead>
+      <tbody>${rows.map(date => `<tr><th scope="row">${fmtDay(date)}</th>${active.includes('mood') ? `<td>${ENTRIES[date].mood}</td>` : ''}${active.includes('state') ? `<td>${ENTRIES[date].state}</td>` : ''}</tr>`).join('')}</tbody>
+    </table>`;
+  }
+
+  function summaryRangeLabel(days) {
+    return `${state.summaryPeriod} ${plural(state.summaryPeriod, 'день', 'дня', 'дней')} · ${fmtRange(days[0], days[days.length - 1])}`;
+  }
+
+  function summaryData() {
+    const entries = monthEntries(state.statsMonth.y, state.statsMonth.m);
+    const anchor = summaryAnchor(entries);
+    return summaryWindow(state.summaryPeriod, anchor);
+  }
+
+  function renderSummary() {
+    const days = summaryData();
+    const recorded = days.filter(date => ENTRIES[date]).length;
+    screen.innerHTML = `<div data-testid="screen-summary">
+      <header class="view-head">
+        <button type="button" class="icon-btn" data-action="summary-back" data-testid="summary-back" aria-label="Назад к статистике">${icon('back', 24)}</button>
+        <div class="view-title"><h1 id="summary-title" tabindex="-1">Подробная сводка</h1></div>
+      </header>
+      <p class="screen-sub" id="summary-range" data-testid="summary-range" aria-live="polite">${summaryRangeLabel(days)}</p>
+      <div class="segmented" role="group" aria-label="Период сводки">
+        ${[3, 7, 30].map(period => `<button type="button" data-action="summary-period" data-period="${period}" data-testid="summary-period-${period}" aria-pressed="${state.summaryPeriod === period}">${period} ${plural(period, 'день', 'дня', 'дней')}</button>`).join('')}
+      </div>
+      <div class="series-toggles" role="group" aria-label="Показатели на графике">
+        <button type="button" class="series-toggle" data-action="summary-toggle" data-series="mood" data-testid="summary-toggle-mood" aria-pressed="${state.summarySeries.mood}"><span class="series-swatch" aria-hidden="true"></span>Настроение</button>
+        <button type="button" class="series-toggle" data-action="summary-toggle" data-series="state" data-testid="summary-toggle-state" aria-pressed="${state.summarySeries.state}"><span class="series-swatch state" aria-hidden="true"></span>Состояние</button>
+      </div>
+      <section class="card" data-testid="summary-chart-card">
+        <div class="card-head"><h2>Показатели по дням</h2><span class="meta" id="summary-count">${countLabel(recorded)}</span></div>
+        <div id="summary-chart">${summaryChartHTML(days)}</div>
+        <div id="summary-table">${summaryTableHTML(days)}</div>
+      </section>
+      <p class="footnote">Показаны только дни с записями. Пропуски не соединяются линией.</p>
+    </div>`;
+  }
+
+  function updateSummary() {
+    const days = summaryData();
+    const recorded = days.filter(date => ENTRIES[date]).length;
+    const range = $('#summary-range');
+    const chart = $('#summary-chart');
+    const table = $('#summary-table');
+    const count = $('#summary-count');
+    if (!range || !chart || !table || !count) return;
+    range.textContent = summaryRangeLabel(days);
+    chart.innerHTML = summaryChartHTML(days);
+    table.innerHTML = summaryTableHTML(days);
+    count.textContent = countLabel(recorded);
+    $$('[data-action="summary-period"]').forEach(button => button.setAttribute('aria-pressed', String(Number(button.dataset.period) === state.summaryPeriod)));
+    $$('[data-action="summary-toggle"]').forEach(button => button.setAttribute('aria-pressed', String(Boolean(state.summarySeries[button.dataset.series]))));
+  }
+
+  function miniSparkHTML() {
+    const days = ['2026-04-25', '2026-04-26', '2026-04-27', '2026-04-28', '2026-04-29', '2026-04-30'];
+    const values = days.map(date => ENTRIES[date].mood);
+    const x = index => 10 + (index / (days.length - 1)) * 280;
+    const y = value => 10 + ((10 - value) / 10) * 50;
+    const points = values.map((value, index) => `${x(index)},${y(value)}`).join(' ');
+    const dots = values.map((value, index) => `<circle cx="${x(index)}" cy="${y(value)}" r="4" fill="var(--chart-mood)"/>`).join('');
+    return `<svg class="mini-spark" viewBox="0 0 300 70" role="img" aria-label="Настроение с 25 по 30 апреля: ${values.join(', ')}.">
+      <polyline points="${points}" fill="none" stroke="var(--chart-mood)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      ${dots}
+    </svg>`;
+  }
+
+  function feedEntryHTML(date, label, time) {
+    const entry = ENTRIES[date];
+    return `<div class="day-block">
+      <h2 class="day-label">${label}</h2>
+      <article class="entry-card">
+        <div class="chips">
+          <span class="chip mood">Настроение <b>${entry.mood}</b></span>
+          <span class="chip energy">Энергия <b>${entry.energy}</b></span>
+          <span class="chip anxiety">Тревога <b>${entry.anxiety}</b></span>
+        </div>
+        ${entry.note ? `<p class="entry-note">${esc(entry.note)}</p>` : ''}
+        <p class="entry-meta">Добавлено: ${time}</p>
+      </article>
+    </div>`;
+  }
+
+  function renderFeed() {
+    screen.innerHTML = `<div data-testid="screen-feed">
+      <header>
+        
+        <h1 class="screen-title" tabindex="-1">Дневник</h1>
+        <p class="screen-sub">Твои записи — в твоём ритме</p>
+      </header>
+      <section class="card" data-testid="feed-mood-card">
+        <div class="card-head"><h2>Настроение · 6 дней</h2><span class="meta">25–30 апреля</span></div>
+        ${miniSparkHTML()}
+        <p class="hint">Апрель 2026 · ${countLabel(monthEntries(2026, 3).length)} за месяц</p>
+      </section>
+      ${feedEntryHTML('2026-04-30', 'Сегодня, 30 апреля', '21:40')}
+      ${feedEntryHTML('2026-04-29', 'Вчера, 29 апреля', '22:05')}
+      ${feedEntryHTML('2026-04-28', '28 апреля', '20:15')}
+    </div>`;
+  }
+
+  function renderInsights() {
+    const april = monthEntries(2026, 3);
+    const walk = activityStats(april).find(activity => activity.id === 'walk');
+    const average = (april.reduce((sum, entry) => sum + entry.mood, 0) / april.length).toFixed(1).replace('.', ',');
+    screen.innerHTML = `<div data-testid="screen-insights">
+      <header>
+        
+        <h1 class="screen-title" tabindex="-1">Инсайты</h1>
+        <p class="screen-sub">Наблюдения по записям за апрель</p>
+      </header>
+      <section class="card insight-card" data-testid="insight-activity">
+        <div class="insight-icon" aria-hidden="true">${icon('walk', 20)}</div>
+        <h2>Чаще всего — прогулка</h2>
+        <p>Отмечена в ${walk.count} из ${april.length} записей за апрель. Это только частота отметок.</p>
+        <div class="mini-bar" aria-hidden="true"><span style="width:${pct(walk.count, april.length)}%"></span></div>
+        <button type="button" class="btn" data-action="open-activities" data-testid="insight-open-activities">Смотреть активности</button>
+      </section>
+      <section class="card insight-card" data-testid="insight-average">
+        <div class="insight-icon" aria-hidden="true">${icon('stats', 20)}</div>
+        <h2>Среднее настроение — ${average}</h2>
+        <p>По ${countLabel(april.length)} за апрель. Среднее показывает общий уровень, но не заменяет отдельные дни.</p>
+        <button type="button" class="btn" data-action="open-stats" data-testid="insight-open-stats">Открыть статистику</button>
+      </section>
+      <p class="footnote">Вымышленные данные. Наблюдения только по частоте и средним.</p>
+    </div>`;
+  }
+
+  function renderSettings() {
+    screen.innerHTML = `<div data-testid="screen-settings">
+      <header>
+        
+        <h1 class="screen-title" tabindex="-1">Настройки</h1>
+        <p class="screen-sub">Оформление и данные макета</p>
+      </header>
+      <section class="card settings-card" data-testid="settings-theme">
+        <label class="switch-row" for="theme-switch">
+          <span class="switch-copy"><strong>Тёмная тема</strong><small>Переключает оформление прототипа</small></span>
+          <input class="switch-input" type="checkbox" id="theme-switch" role="switch" aria-label="Тёмная тема" ${state.theme === 'dark' ? 'checked' : ''}>
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+      </section>
+      <section class="card" data-testid="settings-about">
+        <div class="card-head"><h2>О макете</h2></div>
+        <dl class="info-list">
+          <div class="info-row"><dt>Данные</dt><dd>Вымышленные</dd></div>
+          <div class="info-row"><dt>Сохранение</dt><dd>Не подключено</dd></div>
+          <div class="info-row"><dt>Порядок вкладок</dt><dd id="settings-order">Вариант ${state.order}</dd></div>
+        </dl>
+        <p class="hint">Интерактивный прототип статистики GoodMood. Тема переключается здесь и в панели над макетом.</p>
+      </section>
+    </div>`;
+  }
+
+  function syncThemeUI() {
+    document.documentElement.dataset.theme = state.theme;
+    app.dataset.theme = state.theme;
+    const button = $('#theme-toggle');
+    const isDark = state.theme === 'dark';
+    button.setAttribute('aria-pressed', String(isDark));
+    button.setAttribute('aria-label', isDark ? 'Включить светлую тему' : 'Включить тёмную тему');
+    button.querySelector('.theme-icon').innerHTML = icon(isDark ? 'sun' : 'moon', 18);
+    const toggle = $('#theme-switch');
+    if (toggle) toggle.checked = isDark;
+  }
+
+  function setTheme(theme) {
+    state.theme = theme === 'dark' ? 'dark' : 'light';
+    syncThemeUI();
+  }
+
+  function syncABUI() {
+    $$('.ab-control button').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.testid === `ab-${state.order.toLowerCase()}`));
+    });
+    app.dataset.order = state.order;
+    const settingsOrder = $('#settings-order');
+    if (settingsOrder) settingsOrder.textContent = `Вариант ${state.order}`;
+  }
+
+  function applyNavOrder() {
+    const nav = $('#bottom-nav');
+    const items = {};
+    $$('[data-nav]', nav).forEach(item => { items[item.dataset.nav] = item; });
+    const order = state.order === 'A'
+      ? ['feed', 'insights', 'add', 'stats', 'settings']
+      : ['feed', 'stats', 'add', 'insights', 'settings'];
+    order.forEach(key => { if (items[key]) nav.append(items[key]); });
+  }
+
+  function updateNavActive() {
+    $$('.nav-item[data-page]', $('#bottom-nav')).forEach(button => {
+      const active = button.dataset.page === state.page;
+      button.classList.toggle('is-active', active);
+      if (active) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+    });
+  }
+
+  function syncNavVisibility() {
+    const nav = $('#bottom-nav');
+    if (nav) nav.hidden = state.view !== 'main' || state.sheetOpen;
+  }
+
+  function setOrder(order) {
+    state.order = order === 'A' ? 'A' : 'B';
+    syncABUI();
+    applyNavOrder();
+  }
+
+  function setPage(page) {
+    state.page = page;
+    state.view = 'main';
+    render();
+    screen.scrollTop = 0;
+  }
+
+  function openYear() {
+    state.savedStatsScroll = screen.scrollTop;
+    state.returnFocus = 'year-open';
+    state.view = 'year';
+    state.year = state.statsMonth.y;
+    const entries = monthEntries(state.statsMonth.y, state.statsMonth.m);
+    state.selectedYearDate = entries.length ? entries[entries.length - 1].date : isoDate(state.statsMonth.y, state.statsMonth.m, 1);
+    render();
+    screen.scrollTop = 0;
+    $('#year-title')?.focus({ preventScroll: true });
+  }
+
+  function openSummary() {
+    state.savedStatsScroll = screen.scrollTop;
+    state.returnFocus = 'summary-open';
+    state.view = 'summary';
+    render();
+    screen.scrollTop = 0;
+    $('#summary-title')?.focus({ preventScroll: true });
+  }
+
+  function goBackFromView() {
+    const focusId = state.returnFocus || 'year-open';
+    state.view = 'main';
+    render();
+    screen.scrollTop = state.savedStatsScroll || 0;
+    $(`[data-testid="${focusId}"]`)?.focus({ preventScroll: true });
+  }
+
+  function changeMonth(delta) {
+    const { y, m } = state.statsMonth;
+    const next = new Date(Date.UTC(y, m + delta, 1));
+    state.statsMonth = { y: next.getUTCFullYear(), m: next.getUTCMonth() };
+    state.view = 'main';
+    state.selectedMoodDate = null;
+    state.selectedRating = null;
+    state.selectedActivity = null;
+    render();
+    screen.scrollTop = 0;
+    $(`[data-testid="stats-month-${delta < 0 ? 'prev' : 'next'}"]`)?.focus({ preventScroll: true });
+  }
+
+  function gotoApril() {
+    state.statsMonth = { y: 2026, m: 3 };
+    state.view = 'main';
+    state.selectedMoodDate = null;
+    state.selectedRating = null;
+    state.selectedActivity = null;
+    render();
+    screen.scrollTop = 0;
+    $('#screen h1')?.focus({ preventScroll: true });
+  }
+
+  function openStats() {
+    state.statsMonth = { y: 2026, m: 3 };
+    state.page = 'stats';
+    state.view = 'main';
+    state.selectedMoodDate = null;
+    state.selectedRating = null;
+    state.selectedActivity = null;
+    render();
+    screen.scrollTop = 0;
+    $('#screen h1')?.focus({ preventScroll: true });
+  }
+
+  function openActivities() {
+    state.statsMonth = { y: 2026, m: 3 };
+    state.page = 'stats';
+    state.view = 'main';
+    state.selectedMoodDate = null;
+    state.selectedRating = null;
+    state.selectedActivity = 'walk';
+    render();
+    screen.scrollTop = 0;
+    const card = $('[data-testid="activities-card"]');
+    if (card) card.scrollIntoView({ block: 'start' });
+    $('[data-testid="activity-walk"]')?.focus({ preventScroll: true });
+  }
+
+  function selectMoodPoint(date) {
+    if (!ENTRIES[date]) return;
+    state.selectedMoodDate = date;
+    $$('.mood-point').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.date === date)));
+    const detail = $('[data-testid="mood-point-detail"]');
+    if (detail) detail.innerHTML = moodDetailText(date);
+  }
+
+  function selectMoodFromPointer(event) {
+    const plot = event.target.closest('.plot-area');
+    const entries = monthEntries(state.statsMonth.y, state.statsMonth.m);
+    if (!plot || !entries.length) return;
+    const rect = plot.getBoundingClientRect();
+    const dim = daysInMonth(state.statsMonth.y, state.statsMonth.m);
+    const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    const day = Math.max(1, Math.min(dim, 1 + ((ratio * 100 - 4) / 92) * (dim - 1)));
+    let nearest = entries[0];
+    for (const entry of entries) {
+      if (Math.abs(parse(entry.date).d - day) < Math.abs(parse(nearest.date).d - day)) nearest = entry;
+    }
+    selectMoodPoint(nearest.date);
+  }
+
+  function selectRating(value) {
+    const entries = monthEntries(state.statsMonth.y, state.statsMonth.m);
+    const counts = moodCounts(entries);
+    state.selectedRating = value;
+    $$('.hist-col').forEach(button => button.setAttribute('aria-pressed', String(Number(button.dataset.value) === value)));
+    const detail = $('[data-testid="rating-detail"]');
+    if (detail) detail.innerHTML = ratingDetailText(value, counts, entries, state.statsMonth.m);
+  }
+
+  function selectActivity(id) {
+    const entries = monthEntries(state.statsMonth.y, state.statsMonth.m);
+    state.selectedActivity = id;
+    $$('.activity-row').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.activity === id)));
+    const detail = $('[data-testid="activity-detail"]');
+    if (detail) detail.innerHTML = activityDetailText(id, entries, state.statsMonth.m);
+  }
+
+  function setSummaryPeriod(period) {
+    state.summaryPeriod = period;
+    updateSummary();
+  }
+
+  function toggleSummarySeries(series) {
+    state.summarySeries[series] = !state.summarySeries[series];
+    updateSummary();
+  }
+
+  function resetEntryForm() {
+    ['mood', 'energy', 'anxiety'].forEach(name => {
+      const input = $(`#entry-${name}`);
+      const output = $(`#entry-${name}-out`);
+      if (input) input.value = '5';
+      if (output) output.textContent = '5';
+    });
+    const note = $('#entry-note');
+    const status = $('#entry-status');
+    if (note) note.value = '';
+    if (status) status.textContent = '';
+    $$('[data-activity-chip]', sheetLayer).forEach(button => button.setAttribute('aria-pressed', 'false'));
+  }
+
+  function openSheet(trigger) {
+    if (state.sheetOpen) return;
+    state.sheetOpen = true;
+    state.lastFocus = trigger || document.activeElement;
+    state.sheetScroll = screen.scrollTop;
+    resetEntryForm();
+    sheetLayer.hidden = false;
+    app.classList.add('is-sheet-open');
+    syncNavVisibility();
+    screen.inert = true;
+    $('#bottom-nav').inert = true;
+    $('.protobar').inert = true;
+    $('#entry-close')?.focus({ preventScroll: true });
+  }
+
+  function closeSheet() {
+    if (!state.sheetOpen) return;
+    state.sheetOpen = false;
+    syncNavVisibility();
+    sheetLayer.hidden = true;
+    app.classList.remove('is-sheet-open');
+    screen.inert = false;
+    $('#bottom-nav').inert = false;
+    $('.protobar').inert = false;
+    screen.scrollTop = state.sheetScroll || 0;
+    const target = state.lastFocus && document.contains(state.lastFocus) ? state.lastFocus : $('#nav-add');
+    target?.focus({ preventScroll: true });
+  }
+
+  function render() {
+    syncThemeUI();
+    syncABUI();
+    applyNavOrder();
+    updateNavActive();
+    syncNavVisibility();
+    if (state.view === 'year') renderYear();
+    else if (state.view === 'summary') renderSummary();
+    else if (state.page === 'feed') renderFeed();
+    else if (state.page === 'insights') renderInsights();
+    else if (state.page === 'settings') renderSettings();
+    else renderStats();
+  }
+
+  function clampToYear(date) {
+    const first = `${state.year}-01-01`;
+    const last = `${state.year}-12-31`;
+    if (date < first) return first;
+    if (date > last) return last;
+    return date;
+  }
+
+  $('[data-testid="ab-a"]').addEventListener('click', () => setOrder('A'));
+  $('[data-testid="ab-b"]').addEventListener('click', () => setOrder('B'));
+  $('#theme-toggle').addEventListener('click', () => setTheme(state.theme === 'dark' ? 'light' : 'dark'));
+
+  document.addEventListener('click', event => {
+    const backdrop = event.target.closest('[data-close-sheet]');
+    if (backdrop) {
+      closeSheet();
+      return;
+    }
+    const plotHit = event.target.closest('.plot-hit');
+    if (plotHit) {
+      selectMoodFromPointer(event);
+      return;
+    }
+    const button = event.target.closest('button');
+    if (!button) return;
+    if (button.dataset.page) {
+      setPage(button.dataset.page);
+      return;
+    }
+    if (button.dataset.activityChip) {
+      button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
+      return;
+    }
+    const action = button.dataset.action;
+    if (!action) return;
+    switch (action) {
+      case 'new-entry': openSheet(button); break;
+      case 'close-sheet': closeSheet(); break;
+      case 'month-prev': changeMonth(-1); break;
+      case 'month-next': changeMonth(1); break;
+      case 'mood-point': selectMoodPoint(button.dataset.date); break;
+      case 'rating': selectRating(Number(button.dataset.value)); break;
+      case 'activity': selectActivity(button.dataset.activity); break;
+      case 'open-year': openYear(); break;
+      case 'open-summary': openSummary(); break;
+      case 'year-back':
+      case 'summary-back': goBackFromView(); break;
+      case 'year-prev': changeYear(-1); break;
+      case 'year-next': changeYear(1); break;
+      case 'year-day': selectYearDay(button.dataset.date); break;
+      case 'year-day-prev': selectYearDay(clampToYear(addDays(state.selectedYearDate, -1))); break;
+      case 'year-day-next': selectYearDay(clampToYear(addDays(state.selectedYearDate, 1))); break;
+      case 'summary-period': setSummaryPeriod(Number(button.dataset.period)); break;
+      case 'summary-toggle': toggleSummarySeries(button.dataset.series); break;
+      case 'goto-april': gotoApril(); break;
+      case 'open-stats': openStats(); break;
+      case 'open-activities': openActivities(); break;
+      default: break;
+    }
+  });
+
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      if (state.sheetOpen) {
+        event.preventDefault();
+        closeSheet();
+        return;
+      }
+      if (state.view !== 'main') {
+        event.preventDefault();
+        goBackFromView();
+        return;
+      }
+    }
+    if (state.sheetOpen) return;
+    const point = event.target.closest ? event.target.closest('.mood-point') : null;
+    if (point && (event.key === 'Enter' || event.key === ' ' || event.code === 'Space')) {
+      event.preventDefault();
+      selectMoodPoint(point.dataset.date);
+      return;
+    }
+    if (state.view !== 'year') return;
+    const cell = event.target.closest ? event.target.closest('.ycell[data-date]') : null;
+    if (!cell) return;
+    const date = cell.dataset.date;
+    let next = null;
+    if (event.key === 'ArrowLeft') next = addDays(date, -1);
+    else if (event.key === 'ArrowRight') next = addDays(date, 1);
+    else if (event.key === 'ArrowUp') next = addDays(date, -7);
+    else if (event.key === 'ArrowDown') next = addDays(date, 7);
+    else if (event.key === 'Home') {
+      const p = parse(date);
+      next = isoDate(p.y, p.m, 1);
+    } else if (event.key === 'End') {
+      const p = parse(date);
+      next = isoDate(p.y, p.m, daysInMonth(p.y, p.m));
+    } else if (event.key === 'PageUp' || event.key === 'PageDown') {
+      const p = parse(date);
+      const target = new Date(Date.UTC(p.y, p.m + (event.key === 'PageUp' ? -1 : 1), 1));
+      const ty = target.getUTCFullYear();
+      const tm = target.getUTCMonth();
+      next = isoDate(ty, tm, Math.min(p.d, daysInMonth(ty, tm)));
+    }
+    if (!next) return;
+    event.preventDefault();
+    next = clampToYear(next);
+    selectYearDay(next);
+    $(`[data-testid="year-day-${next}"]`)?.focus({ preventScroll: true });
+  });
+
+  sheetLayer.addEventListener('input', event => {
+    if (!event.target.matches('input[type="range"]')) return;
+    const output = $(`#${event.target.id}-out`);
+    if (output) output.textContent = event.target.value;
+  });
+
+  sheetLayer.addEventListener('keydown', event => {
+    if (event.key !== 'Tab' || !state.sheetOpen) return;
+    const panel = sheetLayer.querySelector('.sheet-panel');
+    const focusables = Array.from(panel.querySelectorAll('button, input, textarea, select, a[href], [tabindex]:not([tabindex="-1"])'))
+      .filter(element => !element.disabled && element.offsetParent !== null);
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+
+  screen.addEventListener('change', event => {
+    if (event.target.id === 'theme-switch') {
+      setTheme(event.target.checked ? 'dark' : 'light');
+    }
+  });
+
+  $('#entry-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const status = $('#entry-status');
+    if (!status) return;
+    status.textContent = 'Демо: запись не сохранена. Данные макета не меняются.';
+    status.focus({ preventScroll: true });
+  });
+
+  render();
+})();
+
+
+
+
+
+</script>
+</body>
+</html>
