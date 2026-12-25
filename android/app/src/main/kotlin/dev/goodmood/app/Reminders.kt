@@ -33,6 +33,16 @@ internal object Reminders {
 
     private fun file(context: Context) = AtomicFile(File(context.noBackupFilesDir, "reminders.json"))
 
+    private fun insightsEnabled(context: Context): Boolean {
+        val file = File(context.getDatabasePath("entries.db").parentFile, "insights_enabled")
+        if (!file.exists()) return true
+        return try {
+            file.readText(Charsets.UTF_8).trim() == "true"
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun load(context: Context): JSONObject {
         val file = file(context)
         val state = if (file.baseFile.exists() || File(file.baseFile.path + ".bak").exists()) JSONObject(String(file.readFully(), Charsets.UTF_8))
@@ -197,7 +207,8 @@ internal object Reminders {
             val pending = PendingIntent.getBroadcast(
                 context, index, intent, PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
             )
-            val enabled = item.optBoolean("enabled", false)
+            val enabled = item.optBoolean("enabled", false) &&
+                (index != 3 || insightsEnabled(context))
             if (!enabled) manager(context).cancel(index)
             val time = item.optLong("alarmTime", -1)
             val valid = enabled && validMinute(item.optInt("minute", -1)) &&
@@ -217,7 +228,9 @@ internal object Reminders {
         item.remove("alarmToken")
         item.remove("alarmTime")
         val minute = item.optInt("minute", -1)
-        if (item.optBoolean("enabled", false) && validMinute(minute)) {
+        val enabled = item.optBoolean("enabled", false) &&
+            (index != 3 || insightsEnabled(context))
+        if (enabled && validMinute(minute)) {
             val now = System.currentTimeMillis()
             val next = Calendar.getInstance().apply {
                 set(Calendar.HOUR_OF_DAY, minute / 60)
@@ -235,6 +248,7 @@ internal object Reminders {
             save(context, state)
             alarms.set(AlarmManager.RTC_WAKEUP, next.timeInMillis, alarm(context, index, token))
         } else {
+            if (index == 3) manager(context).cancel(index)
             save(context, state)
         }
     }
@@ -258,6 +272,10 @@ internal object Reminders {
         }
         val (minute, enabled) = config.slots[index]
         if (!enabled || item.opt("minute") != minute || !item.optBoolean("enabled", false)) return
+        if (index == 3 && !insightsEnabled(context)) {
+            plan(context, index)
+            return
+        }
         val now = System.currentTimeMillis()
         val today = date(now)
         try {
@@ -265,7 +283,10 @@ internal object Reminders {
                 if (index == 3 || available(context)) {
                     state.getJSONObject("shown").put("$index:$today", true)
                     save(context, state)
-                    if (available(context) && (index != 3 || InsightReminderEligibility.hasMatch(context, today, now))) {
+                    if (available(context) && (index != 3 ||
+                            (insightsEnabled(context) &&
+                                InsightReminderEligibility.hasMatch(context, today, now) &&
+                                insightsEnabled(context)))) {
                         try {
                             show(context, state, index, config.language)
                         } catch (_: SecurityException) {

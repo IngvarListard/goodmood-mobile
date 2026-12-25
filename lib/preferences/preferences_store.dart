@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import '../entries/entry_repository.dart';
+import '../reminders/reminder_channel.dart';
 
 import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
@@ -11,10 +14,12 @@ class AppPreferences {
   const AppPreferences({
     this.language = AppLanguage.system,
     this.theme = AppTheme.system,
+    this.insightsEnabled = true,
   });
 
   final AppLanguage language;
   final AppTheme theme;
+  final bool insightsEnabled;
 }
 
 abstract interface class PreferencesStore {
@@ -35,6 +40,31 @@ class SqlitePreferencesStore implements PreferencesStore {
     return openDatabase(location, singleInstance: false);
   }
 
+  Future<File> _insightsFile() async {
+    final location =
+        databasePath ?? path.join(await getDatabasesPath(), 'entries.db');
+    return File(path.join(path.dirname(location), 'insights_enabled'));
+  }
+
+  Future<bool> _readInsightsEnabled() async {
+    try {
+      final file = await _insightsFile();
+      if (!await file.exists()) return true;
+      return (await file.readAsString()).trim() == 'true';
+    } catch (_) {
+      // A damaged or unreadable preference must never leak an insight alert.
+      return false;
+    }
+  }
+
+  Future<void> _writeInsightsEnabled(bool enabled) async {
+    final file = await _insightsFile();
+    await file.parent.create(recursive: true);
+    final temporary = File('${file.path}.tmp');
+    await temporary.writeAsString(enabled ? 'true' : 'false', flush: true);
+    await temporary.rename(file.path);
+  }
+
   static Future<AppPreferences> readLegacy(String location) async {
     if (!await databaseExists(location)) return const AppPreferences();
     final db = await openDatabase(
@@ -46,13 +76,19 @@ class SqlitePreferencesStore implements PreferencesStore {
       if (await db.getVersion() != 1) {
         throw StateError('Unsupported preferences database version');
       }
-      return await const SqlitePreferencesStore()._read(db);
+      return await const SqlitePreferencesStore()._read(
+        db,
+        insightsEnabled: true,
+      );
     } finally {
       await db.close();
     }
   }
 
-  Future<AppPreferences> _read(DatabaseExecutor db) async {
+  Future<AppPreferences> _read(
+    DatabaseExecutor db, {
+    required bool insightsEnabled,
+  }) async {
     final schema = await db.rawQuery(
       "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'preferences'",
     );
@@ -79,14 +115,19 @@ class SqlitePreferencesStore implements PreferencesStore {
     if (language.length != 1 || theme.length != 1) {
       throw StateError('Invalid preferences values');
     }
-    return AppPreferences(language: language.single, theme: theme.single);
+    return AppPreferences(
+      language: language.single,
+      theme: theme.single,
+      insightsEnabled: insightsEnabled,
+    );
   }
 
   @override
   Future<AppPreferences> read() async {
+    final insightsEnabled = await _readInsightsEnabled();
     final db = await _open();
     try {
-      return await _read(db);
+      return await _read(db, insightsEnabled: insightsEnabled);
     } finally {
       await db.close();
     }
@@ -94,11 +135,12 @@ class SqlitePreferencesStore implements PreferencesStore {
 
   @override
   Future<void> write(AppPreferences value) async {
+    final previousInsightsEnabled = await _readInsightsEnabled();
     final db = await _open();
     try {
       await db.transaction((txn) async {
         // Refuse to replace an unreadable or incompatible existing snapshot.
-        await _read(txn);
+        await _read(txn, insightsEnabled: previousInsightsEnabled);
         await txn.insert('preferences', {
           'id': 1,
           'language': value.language.name,
@@ -107,6 +149,17 @@ class SqlitePreferencesStore implements PreferencesStore {
       });
     } finally {
       await db.close();
+    }
+    if (value.insightsEnabled != previousInsightsEnabled) {
+      await _writeInsightsEnabled(value.insightsEnabled);
+      if (Platform.isAndroid) {
+        try {
+          await reminderChannel.invokeMethod<Object?>('reconcile');
+        } catch (_) {
+          await _writeInsightsEnabled(previousInsightsEnabled);
+          rethrow;
+        }
+      }
     }
   }
 }
