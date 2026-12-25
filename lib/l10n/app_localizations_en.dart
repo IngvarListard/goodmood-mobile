@@ -1307,6 +1307,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get createMenuClose => 'Close menu';
 
   @override
+  String get automaticInsights => 'Show insights automatically';
+
+  @override
+  String get automaticInsightsDescription =>
+      'Show insight cards in Feed and notifications; + opens the entry form directly when off.';
+
+  @override
+  String get backToTop => 'Back to top';
+
+  @override
   String get libraryTitle => 'Personal insights';
 
   @override

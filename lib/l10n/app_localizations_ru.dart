@@ -1317,6 +1317,16 @@ class AppLocalizationsRu extends AppLocalizations {
   String get createMenuClose => 'Закрыть меню';
 
   @override
+  String get automaticInsights => 'Показывать инсайты автоматически';
+
+  @override
+  String get automaticInsightsDescription =>
+      'Карточки в ленте и уведомления об инсайтах; при отключении «+» сразу открывает запись.';
+
+  @override
+  String get backToTop => 'Наверх';
+
+  @override
   String get libraryTitle => 'Личные инсайты';
 
   @override

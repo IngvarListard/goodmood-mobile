@@ -2390,6 +2390,24 @@ abstract class AppLocalizations {
   /// **'Close menu'**
   String get createMenuClose;
 
+  /// No description provided for @automaticInsights.
+  ///
+  /// In en, this message translates to:
+  /// **'Show insights automatically'**
+  String get automaticInsights;
+
+  /// No description provided for @automaticInsightsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Show insight cards in Feed and notifications; + opens the entry form directly when off.'**
+  String get automaticInsightsDescription;
+
+  /// No description provided for @backToTop.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to top'**
+  String get backToTop;
+
   /// No description provided for @libraryTitle.
   ///
   /// In en, this message translates to:

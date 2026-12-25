@@ -1487,6 +1487,7 @@ void main() {
     final entries = FakeStore();
     final insights = FakeInsightStore();
     final dismissal = FakeInsightDismissalStore();
+    final preferences = FakePreferencesStore();
     final today = DateUtils.dateOnly(now);
     final saved = SavedEntry(
       id: 1,
@@ -1553,6 +1554,7 @@ void main() {
         openStore: () async => entries,
         insightStore: insights,
         insightDismissalStore: dismissal,
+        preferencesStore: preferences,
         now: () => now,
       ),
     );
@@ -1567,6 +1569,24 @@ void main() {
     expect(find.text('Exact thought'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Settings').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-insights-enabled')));
+    await tester.pumpAndSettle();
+    expect(preferences.value.insightsEnabled, isFalse);
+    await tester.tap(find.text('Feed').last);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('insight-carousel')), findsNothing);
+    expect(find.text('Exact thought'), findsNothing);
+    await tester.tap(find.text('Settings').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-insights-enabled')));
+    await tester.pumpAndSettle();
+    expect(preferences.value.insightsEnabled, isTrue);
+    await tester.tap(find.text('Feed').last);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('insight-carousel')), findsOneWidget);
+    expect(find.text('Exact thought'), findsOneWidget);
     entries.entries.insert(
       0,
       SavedEntry(
@@ -1588,95 +1608,97 @@ void main() {
     expect(find.byKey(const ValueKey('insight-carousel')), findsNothing);
   });
 
-  testWidgets('feed hides one exact card and whole block with undo and persistence', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(320, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final now = DateTime(2026, 12, 19, 10, 30);
-    final today = DateUtils.dateOnly(now);
-    SavedInsight thought(int id, String text) => SavedInsight(
-      id: id,
-      text: text,
-      conditions: const [InsightCondition('mood', 4, 6)],
-      createdAt: today.add(Duration(minutes: id)),
-      updatedAt: today,
-      helpedEvents: const [],
-      context: null,
-      category: null,
-      advice: const [],
-      entryId: null,
-      identity: null,
-      periodLabel: null,
-      stateLabel: null,
-      trashedAt: null,
-    );
-    final entries = FakeStore()
-      ..entries.add(
-        SavedEntry(
-          id: 1,
-          createdAt: now.toUtc(),
-          entry: Entry(
-            date: today,
-            eventMinuteOfDay: 10 * 60,
-            ratings: const {'mood': 5, 'energy': 5, 'anxiety': 5},
+  testWidgets(
+    'feed hides one exact card and whole block with undo and persistence',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final now = DateTime(2026, 12, 19, 10, 30);
+      final today = DateUtils.dateOnly(now);
+      SavedInsight thought(int id, String text) => SavedInsight(
+        id: id,
+        text: text,
+        conditions: const [InsightCondition('mood', 4, 6)],
+        createdAt: today.add(Duration(minutes: id)),
+        updatedAt: today,
+        helpedEvents: const [],
+        context: null,
+        category: null,
+        advice: const [],
+        entryId: null,
+        identity: null,
+        periodLabel: null,
+        stateLabel: null,
+        trashedAt: null,
+      );
+      final entries = FakeStore()
+        ..entries.add(
+          SavedEntry(
+            id: 1,
+            createdAt: now.toUtc(),
+            entry: Entry(
+              date: today,
+              eventMinuteOfDay: 10 * 60,
+              ratings: const {'mood': 5, 'energy': 5, 'anxiety': 5},
+            ),
           ),
+        );
+      final insights = FakeInsightStore()
+        ..items.addAll([
+          thought(1, 'First advice'),
+          thought(2, 'Second advice'),
+        ]);
+      final dismissal = FakeInsightDismissalStore();
+      await tester.pumpWidget(
+        GoodMoodApp(
+          openStore: () async => entries,
+          insightStore: insights,
+          insightDismissalStore: dismissal,
+          now: () => now,
         ),
       );
-    final insights = FakeInsightStore()
-      ..items.addAll([thought(1, 'First advice'), thought(2, 'Second advice')]);
-    final dismissal = FakeInsightDismissalStore();
-    await tester.pumpWidget(
-      GoodMoodApp(
-        openStore: () async => entries,
-        insightStore: insights,
-        insightDismissalStore: dismissal,
-        now: () => now,
-      ),
-    );
-    await tester.pumpAndSettle();
-    // More recent createdAt sorts first; hidden card leaves the other visible.
-    expect(find.text('Second advice'), findsOneWidget);
-    expect(find.text('First advice'), findsOneWidget);
-    expectNoHorizontalPageScroll(tester, find.byType(HistoryScreen));
-    await tester.tap(
-      find.byKey(const ValueKey('insight-carousel-hide-2')),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Second advice'), findsNothing);
-    expect(find.text('First advice'), findsOneWidget);
-    expect(dismissal.cards[today], contains(2));
-    await tester.tap(find.text('Undo'));
-    await tester.pumpAndSettle();
-    expect(find.text('Second advice'), findsOneWidget);
-    await tester.tap(
-      find.byKey(const ValueKey('insight-carousel-hide-block')),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byType(InsightCarousel), findsNothing);
-    expect(find.text('First advice'), findsNothing);
-    expect(dismissal.days, contains(today));
-    await tester.tap(find.text('Undo'));
-    await tester.pumpAndSettle();
-    expect(find.byType(InsightCarousel), findsOneWidget);
-    await tester.tap(
-      find.byKey(const ValueKey('insight-carousel-hide-block')),
-    );
-    await tester.pumpAndSettle();
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(
-      GoodMoodApp(
-        openStore: () async => entries,
-        insightStore: insights,
-        insightDismissalStore: dismissal,
-        now: () => now,
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byType(InsightCarousel), findsNothing);
-  });
+      await tester.pumpAndSettle();
+      // More recent createdAt sorts first; hidden card leaves the other visible.
+      expect(find.text('Second advice'), findsOneWidget);
+      expect(find.text('First advice'), findsOneWidget);
+      expectNoHorizontalPageScroll(tester, find.byType(HistoryScreen));
+      await tester.tap(find.byKey(const ValueKey('insight-carousel-hide-2')));
+      await tester.pumpAndSettle();
+      expect(find.text('Second advice'), findsNothing);
+      expect(find.text('First advice'), findsOneWidget);
+      expect(dismissal.cards[today], contains(2));
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Second advice'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey('insight-carousel-hide-block')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(InsightCarousel), findsNothing);
+      expect(find.text('First advice'), findsNothing);
+      expect(dismissal.days, contains(today));
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(find.byType(InsightCarousel), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey('insight-carousel-hide-block')),
+      );
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        GoodMoodApp(
+          openStore: () async => entries,
+          insightStore: insights,
+          insightDismissalStore: dismissal,
+          now: () => now,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(InsightCarousel), findsNothing);
+    },
+  );
 
   testWidgets('match read failures stay visible and can be retried', (
     tester,
@@ -1724,15 +1746,16 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Could not load matches. Please try again.'), findsOneWidget);
+    expect(
+      find.text('Could not load matches. Please try again.'),
+      findsOneWidget,
+    );
     expect(find.text('Synthetic thought'), findsNothing);
     dismissal.failRead = false;
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     expect(find.text('Synthetic thought'), findsOneWidget);
-    await tester.tap(
-      find.byKey(const ValueKey('insight-carousel-hide-1')),
-    );
+    await tester.tap(find.byKey(const ValueKey('insight-carousel-hide-1')));
     await tester.pumpAndSettle();
     expect(find.text('Synthetic thought'), findsNothing);
   });
@@ -1815,108 +1838,128 @@ void main() {
     );
   });
 
-  testWidgets('central plus menu opens both actions and closes without creating', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(360, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final store = FakeStore();
-    final insights = FakeInsightStore();
-    await tester.pumpWidget(
-      GoodMoodApp(
-        openStore: () async => store,
-        insightStore: insights,
-        insightDismissalStore: FakeInsightDismissalStore(),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final plus = find.byKey(const ValueKey('root-new-entry'));
-    Finder slot(String label) => find.descendant(
-      of: find.byType(NavigationBar),
-      matching: find.text(label),
-    );
-    int selected() =>
-        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
-
-    await tester.tap(plus);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('create-menu')), findsOneWidget);
-    expect(find.byKey(const ValueKey('create-entry')), findsOneWidget);
-    expect(find.byKey(const ValueKey('create-insight')), findsOneWidget);
-    expect(find.text('What to add?'), findsOneWidget);
-    expect(find.byType(Form), findsNothing);
-    expect(selected(), 0);
-
-    // Repeated plus closes the menu and creates nothing.
-    await tester.tap(plus);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('create-menu')), findsNothing);
-
-    await tester.tap(plus);
-    await tester.pumpAndSettle();
-    await tester.tapAt(const Offset(20, 20));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('create-menu')), findsNothing);
-
-    await tester.tap(plus);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('create-menu-cancel')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('create-menu')), findsNothing);
-    expect(insights.items, isEmpty);
-
-    await tester.tap(plus);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('create-entry')));
-    await tester.pumpAndSettle();
-    expect(find.byType(EntryForm), findsOneWidget);
-    expect(find.byType(NavigationBar), findsNothing);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    expect(selected(), 0);
-
-    await tester.tap(plus);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('create-insight')));
-    await tester.pumpAndSettle();
-    expect(find.byType(InsightFormScreen), findsOneWidget);
-    expect(find.byType(NavigationBar), findsNothing);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    expect(selected(), 0);
-    expect(insights.items, isEmpty);
-
-    // From another section the menu keeps that section selected after return.
-    await tester.tap(slot('Summary'));
-    await tester.pumpAndSettle();
-    expect(selected(), 1);
-    await tester.tap(plus);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('create-entry')));
-    await tester.pumpAndSettle();
-    expect(find.byType(EntryForm), findsOneWidget);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    expect(selected(), 1);
-
-    for (final (label, index) in [
-      ('Feed', 0),
-      ('Summary', 1),
-      ('Insights', 2),
-      ('Settings', 3),
-    ]) {
-      await tester.tap(slot(label));
+  testWidgets(
+    'central plus menu opens both actions and closes without creating',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final store = FakeStore();
+      final insights = FakeInsightStore();
+      await tester.pumpWidget(
+        GoodMoodApp(
+          openStore: () async => store,
+          insightStore: insights,
+          insightDismissalStore: FakeInsightDismissalStore(),
+        ),
+      );
       await tester.pumpAndSettle();
-      expect(selected(), index);
+      final plus = find.byKey(const ValueKey('root-new-entry'));
+      Finder slot(String label) => find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text(label),
+      );
+      int selected() => tester
+          .widget<NavigationBar>(find.byType(NavigationBar))
+          .selectedIndex;
+
+      await tester.tap(plus);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('create-menu')), findsOneWidget);
+      expect(find.byKey(const ValueKey('create-entry')), findsOneWidget);
+      expect(find.byKey(const ValueKey('create-insight')), findsOneWidget);
+      expect(find.text('What to add?'), findsOneWidget);
+      expect(find.byType(Form), findsNothing);
+      expect(selected(), 0);
+
+      // A navigation-bar tap hits the modal scrim, not the underlying tab.
+      await tester.tap(slot('Summary'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('create-menu')), findsNothing);
+      expect(selected(), 0);
+
+      await tester.tap(plus);
+      await tester.pumpAndSettle();
+      // Android/system Back closes the modal menu before leaving the root.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('create-menu')), findsNothing);
+      expect(find.byType(EntryForm), findsNothing);
+      expect(selected(), 0);
+
+      // Repeated plus closes the modal route and creates nothing.
+      await tester.tap(plus);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('create-menu')), findsOneWidget);
+      await tester.tap(plus, warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('create-menu')), findsNothing);
+
+      await tester.tap(plus);
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(20, 20));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('create-menu')), findsNothing);
+
+      await tester.tap(plus);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('create-menu-cancel')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('create-menu')), findsNothing);
+      expect(insights.items, isEmpty);
+
+      await tester.tap(plus);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('create-entry')));
+      await tester.pumpAndSettle();
+      expect(find.byType(EntryForm), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(selected(), 0);
+
+      await tester.tap(plus);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('create-insight')));
+      await tester.pumpAndSettle();
+      expect(find.byType(InsightFormScreen), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(selected(), 0);
+      expect(insights.items, isEmpty);
+
+      // From another section the menu keeps that section selected after return.
       await tester.tap(slot('Summary'));
       await tester.pumpAndSettle();
       expect(selected(), 1);
-      expect(find.byType(SummaryScreen).hitTestable(), findsOneWidget);
-      expect(find.byType(NavigationBar), findsOneWidget);
-    }
-  });
+      await tester.tap(plus);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('create-entry')));
+      await tester.pumpAndSettle();
+      expect(find.byType(EntryForm), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(selected(), 1);
+
+      for (final (label, index) in [
+        ('Feed', 0),
+        ('Summary', 1),
+        ('Insights', 2),
+        ('Settings', 3),
+      ]) {
+        await tester.tap(slot(label));
+        await tester.pumpAndSettle();
+        expect(selected(), index);
+        await tester.tap(slot('Summary'));
+        await tester.pumpAndSettle();
+        expect(selected(), 1);
+        expect(find.byType(SummaryScreen).hitTestable(), findsOneWidget);
+        expect(find.byType(NavigationBar), findsOneWidget);
+      }
+    },
+  );
 
   testWidgets('create menu actions keep feed scroll and dirty entry draft', (
     tester,
@@ -2000,74 +2043,78 @@ void main() {
   });
 
   for (final locale in [const Locale('en'), const Locale('ru')]) {
-    testWidgets('nav slots and create menu are labelled ${locale.languageCode}', (
-      tester,
-    ) async {
-      tester.platformDispatcher.localesTestValue = [locale];
-      tester.view.physicalSize = const Size(360, 800);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      addTearDown(tester.platformDispatcher.clearLocalesTestValue);
-      final ru = locale.languageCode == 'ru';
-      await tester.pumpWidget(
-        GoodMoodApp(
-          openStore: () async => FakeStore(),
-          insightStore: FakeInsightStore(),
-        ),
-      );
-      await tester.pumpAndSettle();
-      final bar = find.byType(NavigationBar);
-      expect(tester.widget<NavigationBar>(bar).destinations.length, 4);
-      for (final label in [
-        ru ? 'Лента' : 'Feed',
-        ru ? 'Сводка' : 'Summary',
-        ru ? 'Инсайты' : 'Insights',
-        ru ? 'Настройки' : 'Settings',
-      ]) {
+    testWidgets(
+      'nav slots and create menu are labelled ${locale.languageCode}',
+      (tester) async {
+        tester.platformDispatcher.localesTestValue = [locale];
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+        final ru = locale.languageCode == 'ru';
+        await tester.pumpWidget(
+          GoodMoodApp(
+            openStore: () async => FakeStore(),
+            insightStore: FakeInsightStore(),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final bar = find.byType(NavigationBar);
+        expect(tester.widget<NavigationBar>(bar).destinations.length, 4);
+        for (final label in [
+          ru ? 'Лента' : 'Feed',
+          ru ? 'Сводка' : 'Summary',
+          ru ? 'Инсайты' : 'Insights',
+          ru ? 'Настройки' : 'Settings',
+        ]) {
+          expect(
+            find.descendant(of: bar, matching: find.text(label)),
+            findsOneWidget,
+          );
+        }
+        final plus = find.byKey(const ValueKey('root-new-entry'));
+        expect(plus, findsOneWidget);
         expect(
-          find.descendant(of: bar, matching: find.text(label)),
+          tester.widget<IconButton>(plus).tooltip,
+          ru ? 'Создать запись или инсайт' : 'Create entry or insight',
+        );
+        final buttonRect = tester.getRect(plus);
+        final barRect = tester.getRect(bar);
+        expect(buttonRect.size, const Size(48, 48));
+        expect(buttonRect.center.dx, closeTo(barRect.center.dx, 0.1));
+        final material = tester.widget<Material>(
+          find.ancestor(of: plus, matching: find.byType(Material)).first,
+        );
+        expect(material.shape, isA<CircleBorder>());
+        expect(material.color, const Color(0xff28542e));
+
+        await tester.tap(plus);
+        await tester.pumpAndSettle();
+        expect(
+          find.text(ru ? 'Что добавить?' : 'What to add?'),
           findsOneWidget,
         );
-      }
-      final plus = find.byKey(const ValueKey('root-new-entry'));
-      expect(plus, findsOneWidget);
-      expect(
-        tester.widget<IconButton>(plus).tooltip,
-        ru ? 'Создать запись или инсайт' : 'Create entry or insight',
-      );
-      final buttonRect = tester.getRect(plus);
-      final barRect = tester.getRect(bar);
-      expect(buttonRect.size, const Size(48, 48));
-      expect(buttonRect.center.dx, closeTo(barRect.center.dx, 0.1));
-      final material = tester.widget<Material>(
-        find.ancestor(of: plus, matching: find.byType(Material)).first,
-      );
-      expect(material.shape, isA<CircleBorder>());
-      expect(material.color, const Color(0xff28542e));
-
-      await tester.tap(plus);
-      await tester.pumpAndSettle();
-      expect(find.text(ru ? 'Что добавить?' : 'What to add?'), findsOneWidget);
-      expect(find.text(ru ? 'Запись' : 'Entry'), findsOneWidget);
-      expect(find.text(ru ? 'Инсайт' : 'Insight'), findsOneWidget);
-      expect(
-        find.text(
-          ru
-              ? 'Отметить настроение, энергию и тревогу'
-              : 'Rate mood, energy and anxiety',
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.text(
-          ru
-              ? 'Сохранить мысль, которая поможет позже'
-              : 'Save a thought that will help later',
-        ),
-        findsOneWidget,
-      );
-    });
+        expect(find.text(ru ? 'Запись' : 'Entry'), findsOneWidget);
+        expect(find.text(ru ? 'Инсайт' : 'Insight'), findsOneWidget);
+        expect(
+          find.text(
+            ru
+                ? 'Отметить настроение, энергию и тревогу'
+                : 'Rate mood, energy and anxiety',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            ru
+                ? 'Сохранить мысль, которая поможет позже'
+                : 'Save a thought that will help later',
+          ),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('nav remains operable with large text ${locale.languageCode}', (
       tester,
@@ -2106,52 +2153,55 @@ void main() {
     });
   }
 
-  testWidgets('root nav reserves raised plus above snackbar and scrolling body', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(360, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final store = FakeStore();
-    await store.create(
-      Entry(
-        date: DateTime.now(),
-        ratings: const {'mood': 5, 'energy': 5, 'anxiety': 5},
-      ),
-    );
-    await tester.pumpWidget(
-      GoodMoodApp(
-        openStore: () async => store,
-        insightStore: FakeInsightStore(),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final nav = find.byType(NavigationBar);
-    final plus = find.byKey(const ValueKey('root-new-entry'));
-    final barRect = tester.getRect(nav);
-    final plusRect = tester.getRect(plus);
-    // The visible NavigationBar surface stays 12 dp below the plus top.
-    expect(barRect.top - plusRect.top, closeTo(12, 0.1));
-    expect(plusRect.size, const Size(48, 48));
-    final list = find.descendant(
-      of: find.byType(HistoryScreen),
-      matching: find.byType(CustomScrollView),
-    );
-    expect(tester.getRect(list).bottom, lessThanOrEqualTo(plusRect.top + 0.1));
-    final rootScaffold = tester.widget<Scaffold>(
-      find.ancestor(of: nav, matching: find.byType(Scaffold)).first,
-    );
-    expect(rootScaffold.backgroundColor, const Color(0xfffbf4f0));
+  testWidgets(
+    'root nav reserves raised plus above snackbar and scrolling body',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final store = FakeStore();
+      await store.create(
+        Entry(
+          date: DateTime.now(),
+          ratings: const {'mood': 5, 'energy': 5, 'anxiety': 5},
+        ),
+      );
+      await tester.pumpWidget(
+        GoodMoodApp(
+          openStore: () async => store,
+          insightStore: FakeInsightStore(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final nav = find.byType(NavigationBar);
+      final plus = find.byKey(const ValueKey('root-new-entry'));
+      final barRect = tester.getRect(nav);
+      final plusRect = tester.getRect(plus);
+      // The visible NavigationBar surface stays 12 dp below the plus top.
+      expect(barRect.top - plusRect.top, closeTo(12, 0.1));
+      expect(plusRect.size, const Size(48, 48));
+      final list = find.descendant(
+        of: find.byType(HistoryScreen),
+        matching: find.byType(CustomScrollView),
+      );
+      expect(
+        tester.getRect(list).bottom,
+        lessThanOrEqualTo(plusRect.top + 0.1),
+      );
+      final rootScaffold = tester.widget<Scaffold>(
+        find.ancestor(of: nav, matching: find.byType(Scaffold)).first,
+      );
+      expect(rootScaffold.backgroundColor, const Color(0xfffbf4f0));
 
-    ScaffoldMessenger.of(
-      tester.element(find.byType(HistoryScreen)),
-    ).showSnackBar(const SnackBar(content: Text('Synthetic snackbar')));
-    await tester.pumpAndSettle();
-    final snack = tester.getRect(find.byType(SnackBar));
-    expect(snack.bottom, lessThanOrEqualTo(plusRect.top + 0.1));
-    expect(find.text('Synthetic snackbar'), findsOneWidget);
-  });
+      ScaffoldMessenger.of(tester.element(find.byType(HistoryScreen)))
+          .showSnackBar(const SnackBar(content: Text('Synthetic snackbar')));
+      await tester.pumpAndSettle();
+      final snack = tester.getRect(find.byType(SnackBar));
+      expect(snack.bottom, lessThanOrEqualTo(plusRect.top + 0.1));
+      expect(find.text('Synthetic snackbar'), findsOneWidget);
+    },
+  );
 
   testWidgets('settings remains available while entry store opens or fails', (
     tester,
@@ -2362,6 +2412,122 @@ void main() {
     expect(prefs.value.language, AppLanguage.system);
     expect(prefs.value.theme, AppTheme.system);
   });
+
+  testWidgets(
+    'root insight toggle persists, retries failures, and bypasses menu',
+    (tester) async {
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        final prefs = FakePreferencesStore()
+          ..value = AppPreferences(theme: theme);
+        await tester.pumpWidget(
+          GoodMoodApp(
+            openStore: () async => FakeStore(),
+            preferencesStore: prefs,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Settings').last);
+        await tester.pumpAndSettle();
+        final toggle = find.byKey(const ValueKey('settings-insights-enabled'));
+        expect(toggle, findsOneWidget);
+        expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+        expect(
+          Theme.of(tester.element(toggle)).brightness,
+          theme == AppTheme.dark ? Brightness.dark : Brightness.light,
+        );
+
+        prefs.failWrite = true;
+        await tester.tap(toggle);
+        await tester.pumpAndSettle();
+        expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+        expect(
+          find.text(
+            'Could not save settings. The previous selection is still active.',
+          ),
+          findsOneWidget,
+        );
+        prefs.failWrite = false;
+        await tester.tap(find.text('Retry'));
+        await tester.pumpAndSettle();
+        expect(prefs.value.insightsEnabled, isFalse);
+        expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+
+        await tester.tap(find.text('Feed').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('root-new-entry')));
+        await tester.pumpAndSettle();
+        expect(find.byType(EntryForm), findsOneWidget);
+        expect(find.byKey(const ValueKey('create-menu')), findsNothing);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(prefs.value.insightsEnabled, isFalse);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      }
+    },
+  );
+
+  testWidgets(
+    'feed back-to-top threshold follows viewport and scrolls to start',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final store = FakeStore();
+      await store.create(
+        Entry(
+          date: DateTime(2026, 6, 20),
+          ratings: const {'mood': 5, 'energy': 5, 'anxiety': 5},
+          note: 'short synthetic feed',
+        ),
+      );
+      await tester.pumpWidget(
+        GoodMoodApp(
+          key: const ValueKey('short-feed'),
+          openStore: () async => store,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final feed = find.byType(HistoryScreen);
+      final scroll = find.descendant(
+        of: feed,
+        matching: find.byType(CustomScrollView),
+      );
+      expect(find.byKey(const ValueKey('feed-back-to-top')), findsNothing);
+      await tester.drag(scroll, const Offset(0, -500));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('feed-back-to-top')), findsNothing);
+
+      for (var i = 1; i < 36; i++) {
+        await store.create(
+          Entry(
+            date: DateTime(2026, 6, 20 - i),
+            ratings: const {'mood': 5, 'energy': 5, 'anxiety': 5},
+            note: 'synthetic feed $i',
+          ),
+        );
+      }
+      await tester.pumpWidget(
+        GoodMoodApp(
+          key: const ValueKey('long-feed'),
+          openStore: () async => store,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final longScroll = find.descendant(
+        of: find.byType(HistoryScreen),
+        matching: find.byType(CustomScrollView),
+      );
+      final viewport = tester.getSize(longScroll).height;
+      await tester.drag(longScroll, Offset(0, -viewport * 1.6));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('feed-back-to-top')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('feed-back-to-top')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('feed-back-to-top')), findsNothing);
+    },
+  );
 
   testWidgets('settings tiles show current values and keep submenu open', (
     tester,

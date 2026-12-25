@@ -354,6 +354,46 @@ class _SettingsScreen extends StatelessWidget {
                                 ),
                               ),
                       ),
+                    if (root) ...[
+                      SwitchListTile(
+                        key: const ValueKey('settings-insights-enabled'),
+                        title: Text(l.automaticInsights),
+                        subtitle: Text(l.automaticInsightsDescription),
+                        value: value.insightsEnabled,
+                        onChanged: state.saving
+                            ? null
+                            : (enabled) => state._save(
+                                AppPreferences(
+                                  language: value.language,
+                                  theme: value.theme,
+                                  insightsEnabled: enabled,
+                                ),
+                              ),
+                      ),
+                      if (state.failedWrite case final failed?
+                          when failed.insightsEnabled !=
+                              value.insightsEnabled) ...[
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Text(
+                            l.preferencesWriteError,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                          ),
+                        ),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: TextButton(
+                            onPressed: state.saving
+                                ? null
+                                : () => state._save(state.failedWrite!),
+                            child: Text(l.retry),
+                          ),
+                        ),
+                      ],
+                      const Divider(),
+                    ],
                     ListTile(
                       key: const ValueKey('settings-language'),
                       title: Text(l.language),
@@ -494,7 +534,13 @@ class _LanguageSettingsScreen extends StatelessWidget {
       labelBuilder: (option) => _languageLabel(l, option),
       onChanged: (selected) {
         if (!state.saving && selected != null && selected != value.language) {
-          state._save(AppPreferences(language: selected, theme: value.theme));
+          state._save(
+            AppPreferences(
+              language: selected,
+              theme: value.theme,
+              insightsEnabled: value.insightsEnabled,
+            ),
+          );
         }
       },
       failedWrite: failed != null && failed.language != value.language
@@ -525,7 +571,11 @@ class _ThemeSettingsScreen extends StatelessWidget {
       onChanged: (selected) {
         if (!state.saving && selected != null && selected != value.theme) {
           state._save(
-            AppPreferences(language: value.language, theme: selected),
+            AppPreferences(
+              language: value.language,
+              theme: selected,
+              insightsEnabled: value.insightsEnabled,
+            ),
           );
         }
       },
@@ -752,7 +802,10 @@ class _HistoryScreenState extends State<HistoryScreen>
   Timer? matchExpiryTimer;
   bool dismissalBusy = false;
   bool createMenuOpen = false;
+  Future<void>? createMenuFuture;
+  bool showBackToTop = false;
   final libraryKey = GlobalKey<InsightsScreenState>();
+  final navBarKey = GlobalKey();
   DateTime _now() => (widget.now ?? DateTime.now)();
   DateTime get _today => DateUtils.dateOnly(_now());
   InsightDismissalStore? get _dismissalStore =>
@@ -763,6 +816,7 @@ class _HistoryScreenState extends State<HistoryScreen>
     return widget.insightStore ??
         (current is InsightStore ? current as InsightStore : null);
   }
+
   InsightMatchService? get _matchService {
     final current = store;
     final insights = _insightStore;
@@ -775,6 +829,7 @@ class _HistoryScreenState extends State<HistoryScreen>
       clock: _now,
     );
   }
+
   void _scheduleDayChange() {
     dayTimer?.cancel();
     final now = _now();
@@ -1041,7 +1096,7 @@ class _HistoryScreenState extends State<HistoryScreen>
         }
       });
     }
-    scrollController.addListener(_maybeLoadMore);
+    scrollController.addListener(_onScroll);
     _open();
   }
 
@@ -1279,23 +1334,77 @@ class _HistoryScreenState extends State<HistoryScreen>
   }
 
   void _toggleCreateMenu() {
-    if (_PreferencesScope.maybeOf(context)?.saving == true) return;
-    setState(() => createMenuOpen = !createMenuOpen);
+    final prefs = _PreferencesScope.maybeOf(context);
+    if (prefs?.saving == true) return;
+    if (createMenuOpen) {
+      unawaited(_closeCreateMenu());
+      return;
+    }
+    if (prefs?.preferences.insightsEnabled == false) {
+      unawaited(_newEntry());
+      return;
+    }
+
+    final navObject = navBarKey.currentContext?.findRenderObject();
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final bottomInset = navObject is RenderBox
+        ? screenHeight - navObject.localToGlobal(Offset.zero).dy + 64
+        : 156.0;
+    setState(() => createMenuOpen = true);
+    final future = showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: AppLocalizations.of(context)!.createMenuClose,
+      barrierColor: Colors.black54,
+      transitionDuration: const Duration(milliseconds: 150),
+      pageBuilder: (dialogContext, animation, secondaryAnimation) =>
+          _CreateMenuLayer(
+            bottomInset: bottomInset,
+            onClose: () => Navigator.of(dialogContext).pop(),
+            onEntry: () {
+              unawaited(_createEntryFromMenu());
+            },
+            onInsight: () {
+              unawaited(_createInsightFromMenu());
+            },
+          ),
+    );
+    createMenuFuture = future;
+    unawaited(
+      future.whenComplete(() {
+        createMenuFuture = null;
+        if (mounted) setState(() => createMenuOpen = false);
+      }),
+    );
   }
 
-  void _closeCreateMenu() {
+  Future<void> _closeCreateMenu() async {
     if (!createMenuOpen || !mounted) return;
-    setState(() => createMenuOpen = false);
+    final future = createMenuFuture;
+    Navigator.of(context, rootNavigator: true).pop();
+    if (future != null) await future;
   }
 
   Future<void> _createEntryFromMenu() async {
-    _closeCreateMenu();
+    await _closeCreateMenu();
     await _newEntry();
   }
 
   Future<void> _createInsightFromMenu() async {
-    _closeCreateMenu();
+    await _closeCreateMenu();
     await _newInsight();
+  }
+
+  void _onScroll() {
+    _maybeLoadMore();
+    if (!scrollController.hasClients) return;
+    final position = scrollController.position;
+    final shouldShow =
+        position.pixels >= position.viewportDimension * 1.5 &&
+        position.maxScrollExtent > 0;
+    if (showBackToTop != shouldShow && mounted) {
+      setState(() => showBackToTop = shouldShow);
+    }
   }
 
   void _maybeLoadMore() {
@@ -1336,294 +1445,330 @@ class _HistoryScreenState extends State<HistoryScreen>
               automaticallyImplyLeading: false,
             ),
       body: SafeArea(
-        child: CustomScrollView(
-          controller: scrollController,
-          slivers: [
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: inset.add(const EdgeInsets.only(top: 12, bottom: 12)),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+        child: Stack(
+          children: [
+            CustomScrollView(
+              controller: scrollController,
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: inset.add(
+                      const EdgeInsets.only(top: 12, bottom: 12),
+                    ),
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.only(top: 3, left: 4),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  l.appTitle,
-                                  style: theme.textTheme.titleMedium!.copyWith(
-                                    color: diaryGreen,
-                                    fontSize: 13,
-                                    height: 1.25,
-                                    letterSpacing: 0,
-                                    fontWeight: FontWeight.w800,
-                                  ),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.only(top: 3, left: 4),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      l.appTitle,
+                                      style: theme.textTheme.titleMedium!
+                                          .copyWith(
+                                            color: diaryGreen,
+                                            fontSize: 13,
+                                            height: 1.25,
+                                            letterSpacing: 0,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 7),
+                                    Semantics(
+                                      header: true,
+                                      child: Text(
+                                        l.history,
+                                        style: theme.textTheme.headlineLarge!
+                                            .copyWith(
+                                              color: diaryInk,
+                                              fontSize: 25,
+                                              fontWeight: FontWeight.w800,
+                                              height: 1.1,
+                                              letterSpacing: 0,
+                                            ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(height: 7),
-                                Semantics(
-                                  header: true,
-                                  child: Text(
-                                    l.history,
-                                    style: theme.textTheme.headlineLarge!
-                                        .copyWith(
-                                          color: diaryInk,
-                                          fontSize: 25,
-                                          fontWeight: FontWeight.w800,
-                                          height: 1.1,
-                                          letterSpacing: 0,
-                                        ),
+                              ),
+                            ),
+                            if (!widget.readOnly) ...[
+                              if (store != null)
+                                TextButton(
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: diaryGreen,
+                                    minimumSize: const Size(48, 48),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                    ),
+                                    tapTargetSize: MaterialTapTargetSize.padded,
+                                    visualDensity: VisualDensity.standard,
                                   ),
+                                  onPressed: _showTrash,
+                                  child: Text(l.trash),
                                 ),
-                              ],
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Padding(
+                          padding: const EdgeInsets.only(left: 4),
+                          child: Text(
+                            l.historySubtitle,
+                            style: theme.textTheme.bodyLarge!.copyWith(
+                              color: colors.onSurfaceVariant,
+                              fontSize: 13,
+                              height: 1.25,
+                              letterSpacing: 0,
                             ),
                           ),
                         ),
-                        if (!widget.readOnly) ...[
-                          if (store != null)
-                            TextButton(
-                              style: TextButton.styleFrom(
-                                foregroundColor: diaryGreen,
-                                minimumSize: const Size(48, 48),
+                        if (cleanupError)
+                          Text(
+                            l.cleanupError,
+                            style: TextStyle(color: colors.error),
+                          ),
+                        if (scaleReadError)
+                          _ScaleReadError(retry: _reloadScales),
+                        if (!widget.readOnly && !error && store != null) ...[
+                          const SizedBox(height: 2),
+                          Padding(
+                            padding: const EdgeInsets.only(left: 4),
+                            child: FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: diaryGreen,
+                                minimumSize: const Size(160, 27),
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
+                                  horizontal: 14,
                                 ),
                                 tapTargetSize: MaterialTapTargetSize.padded,
                                 visualDensity: VisualDensity.standard,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(9),
+                                ),
+                                textStyle: theme.textTheme.labelLarge!.copyWith(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0,
+                                ),
                               ),
-                              onPressed: _showTrash,
-                              child: Text(l.trash),
+                              onPressed: _newEntry,
+                              icon: const Icon(Icons.add, size: 16),
+                              label: Text(l.newEntry),
+                            ),
+                          ),
+                          if (matchError) ...[
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(child: Text(l.matchReadError)),
+                                TextButton(
+                                  onPressed: _refreshMatch,
+                                  child: Text(l.retry),
+                                ),
+                              ],
+                            ),
+                          ],
+                          if (matches case final result?
+                              when result.carouselAvailable &&
+                                  (_PreferencesScope.maybeOf(context)
+                                          ?.preferences
+                                          .insightsEnabled ??
+                                      true))
+                            InsightCarousel(
+                              matches: result,
+                              onOpenInsight: (insight) {
+                                unawaited(_openInsight(insight));
+                              },
+                              onOpenMatches: () {
+                                unawaited(_openMatches());
+                              },
+                              onHideCard: (insight) {
+                                unawaited(_hideCard(insight));
+                              },
+                              onHideBlock: () {
+                                unawaited(_hideBlock());
+                              },
+                              onFirstShown: (insight) {
+                                unawaited(_recordFirstShown(insight));
+                              },
+                              helpedBuilder: _helpedBuilder,
+                            ),
+                          if (summary != null)
+                            SummaryPreview(
+                              store: store!,
+                              summary: summary!,
+                              retry: _refreshSummary,
+                              onReturn: () {
+                                entryChanges.value++;
+                                _refreshMatch();
+                              },
                             ),
                         ],
                       ],
                     ),
-                    const SizedBox(height: 3),
-                    Padding(
-                      padding: const EdgeInsets.only(left: 4),
-                      child: Text(
-                        l.historySubtitle,
-                        style: theme.textTheme.bodyLarge!.copyWith(
-                          color: colors.onSurfaceVariant,
-                          fontSize: 13,
-                          height: 1.25,
-                          letterSpacing: 0,
-                        ),
-                      ),
-                    ),
-                    if (cleanupError)
-                      Text(
-                        l.cleanupError,
-                        style: TextStyle(color: colors.error),
-                      ),
-                    if (scaleReadError) _ScaleReadError(retry: _reloadScales),
-                    if (!widget.readOnly && !error && store != null) ...[
-                      const SizedBox(height: 2),
-                      Padding(
-                        padding: const EdgeInsets.only(left: 4),
-                        child: FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: diaryGreen,
-                            minimumSize: const Size(160, 27),
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
-                            tapTargetSize: MaterialTapTargetSize.padded,
-                            visualDensity: VisualDensity.standard,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(9),
-                            ),
-                            textStyle: theme.textTheme.labelLarge!.copyWith(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0,
-                            ),
-                          ),
-                          onPressed: _newEntry,
-                          icon: const Icon(Icons.add, size: 16),
-                          label: Text(l.newEntry),
-                        ),
-                      ),
-                      if (matchError) ...[
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(child: Text(l.matchReadError)),
-                            TextButton(
-                              onPressed: _refreshMatch,
-                              child: Text(l.retry),
-                            ),
-                          ],
-                        ),
-                      ],
-                      if (matches case final result?
-                          when result.carouselAvailable)
-                        InsightCarousel(
-                          matches: result,
-                          onOpenInsight: (insight) {
-                            unawaited(_openInsight(insight));
-                          },
-                          onOpenMatches: () {
-                            unawaited(_openMatches());
-                          },
-                          onHideCard: (insight) {
-                            unawaited(_hideCard(insight));
-                          },
-                          onHideBlock: () {
-                            unawaited(_hideBlock());
-                          },
-                          onFirstShown: (insight) {
-                            unawaited(_recordFirstShown(insight));
-                          },
-                          helpedBuilder: _helpedBuilder,
-                        ),
-                      if (summary != null)
-                        SummaryPreview(
-                          store: store!,
-                          summary: summary!,
-                          retry: _refreshSummary,
-                          onReturn: () {
-                            entryChanges.value++;
-                            _refreshMatch();
-                          },
-                        ),
-                    ],
-                  ],
+                  ),
                 ),
-              ),
-            ),
-            if (entries.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(
-                  child: loading
-                      ? const CircularProgressIndicator()
-                      : error
-                      ? Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(l.historyError),
-                              FilledButton(
-                                onPressed: _open,
-                                child: Text(l.retry),
-                              ),
-                            ],
-                          ),
-                        )
-                      : Text(l.empty),
-                ),
-              )
-            else
-              SliverPadding(
-                padding: inset.add(const EdgeInsets.only(bottom: 12)),
-                sliver: SliverList.builder(
-                  itemCount: entries.length + 1,
-                  itemBuilder: (context, index) {
-                    if (index == entries.length) {
-                      if (error) {
-                        return Column(
-                          children: [
-                            Text(l.historyError),
-                            TextButton(
-                              onPressed: () => _loadMore(retry: true),
-                              child: Text(l.retry),
-                            ),
-                          ],
-                        );
-                      }
-                      if (paging) {
-                        return const Center(child: CircularProgressIndicator());
-                      }
-                      if (loading) {
-                        return const Center(child: CircularProgressIndicator());
-                      }
-                      return hasMore
-                          ? Center(
-                              child: TextButton(
-                                style: TextButton.styleFrom(
-                                  foregroundColor: diaryGreen,
-                                  minimumSize: const Size(48, 48),
-                                  tapTargetSize: MaterialTapTargetSize.padded,
-                                  visualDensity: VisualDensity.standard,
-                                  textStyle: theme.textTheme.labelLarge!
-                                      .copyWith(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: 0,
-                                      ),
-                                ),
-                                onPressed: _loadMore,
-                                child: Text(l.loadMore),
+                if (entries.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(
+                      child: loading
+                          ? const CircularProgressIndicator()
+                          : error
+                          ? Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(l.historyError),
+                                  FilledButton(
+                                    onPressed: _open,
+                                    child: Text(l.retry),
+                                  ),
+                                ],
                               ),
                             )
-                          : const SizedBox.shrink();
-                    }
-                    final saved = entries[index];
-                    final date = saved.entry.date;
-                    final first =
-                        index == 0 || entries[index - 1].entry.date != date;
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (first)
-                          Padding(
-                            padding: EdgeInsets.only(
-                              top: index == 0 ? 0 : 10,
-                              bottom: 6,
-                            ),
-                            child: Semantics(
-                              header: true,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: light
-                                      ? const Color(0xffe3e4d1)
-                                      : colors.primaryContainer,
-                                  borderRadius: BorderRadius.circular(9),
+                          : Text(l.empty),
+                    ),
+                  )
+                else
+                  SliverPadding(
+                    padding: inset.add(const EdgeInsets.only(bottom: 12)),
+                    sliver: SliverList.builder(
+                      itemCount: entries.length + 1,
+                      itemBuilder: (context, index) {
+                        if (index == entries.length) {
+                          if (error) {
+                            return Column(
+                              children: [
+                                Text(l.historyError),
+                                TextButton(
+                                  onPressed: () => _loadMore(retry: true),
+                                  child: Text(l.retry),
                                 ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 9,
-                                    vertical: 5,
+                              ],
+                            );
+                          }
+                          if (paging) {
+                            return const Center(
+                              child: CircularProgressIndicator(),
+                            );
+                          }
+                          if (loading) {
+                            return const Center(
+                              child: CircularProgressIndicator(),
+                            );
+                          }
+                          return hasMore
+                              ? Center(
+                                  child: TextButton(
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: diaryGreen,
+                                      minimumSize: const Size(48, 48),
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.padded,
+                                      visualDensity: VisualDensity.standard,
+                                      textStyle: theme.textTheme.labelLarge!
+                                          .copyWith(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: 0,
+                                          ),
+                                    ),
+                                    onPressed: _loadMore,
+                                    child: Text(l.loadMore),
                                   ),
-                                  child: Text(
-                                    _entryDay(context, date),
-                                    style: theme.textTheme.titleMedium!
-                                        .copyWith(
-                                          color: light
-                                              ? const Color(0xff192616)
-                                              : colors.onPrimaryContainer,
-                                          fontSize: 12,
-                                          height: 1.25,
-                                          letterSpacing: 0,
-                                          fontWeight: FontWeight.w700,
-                                        ),
+                                )
+                              : const SizedBox.shrink();
+                        }
+                        final saved = entries[index];
+                        final date = saved.entry.date;
+                        final first =
+                            index == 0 || entries[index - 1].entry.date != date;
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (first)
+                              Padding(
+                                padding: EdgeInsets.only(
+                                  top: index == 0 ? 0 : 10,
+                                  bottom: 6,
+                                ),
+                                child: Semantics(
+                                  header: true,
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: light
+                                          ? const Color(0xffe3e4d1)
+                                          : colors.primaryContainer,
+                                      borderRadius: BorderRadius.circular(9),
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 9,
+                                        vertical: 5,
+                                      ),
+                                      child: Text(
+                                        _entryDay(context, date),
+                                        style: theme.textTheme.titleMedium!
+                                            .copyWith(
+                                              color: light
+                                                  ? const Color(0xff192616)
+                                                  : colors.onPrimaryContainer,
+                                              fontSize: 12,
+                                              height: 1.25,
+                                              letterSpacing: 0,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
+                            _HistoryCard(
+                              saved: saved,
+                              store: store!,
+                              scales: scales,
+                              readOnly: widget.readOnly,
+                              onChanged: _open,
                             ),
-                          ),
-                        _HistoryCard(
-                          saved: saved,
-                          store: store!,
-                          scales: scales,
-                          readOnly: widget.readOnly,
-                          onChanged: _open,
-                        ),
-                        if (index + 1 < entries.length)
-                          const SizedBox(height: 8),
-                        if (index == entries.length - 1)
-                          Builder(
-                            builder: (context) {
-                              _scheduleAutomaticPageCheck();
-                              return const SizedBox.shrink();
-                            },
-                          ),
-                      ],
+                            if (index + 1 < entries.length)
+                              const SizedBox(height: 8),
+                            if (index == entries.length - 1)
+                              Builder(
+                                builder: (context) {
+                                  _scheduleAutomaticPageCheck();
+                                  return const SizedBox.shrink();
+                                },
+                              ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+            if (showBackToTop)
+              PositionedDirectional(
+                end: 16,
+                bottom: 16,
+                child: FloatingActionButton(
+                  key: const ValueKey('feed-back-to-top'),
+                  tooltip: l.backToTop,
+                  onPressed: () {
+                    scrollController.animateTo(
+                      0,
+                      duration: const Duration(milliseconds: 250),
+                      curve: Curves.easeOut,
                     );
                   },
+                  child: const Icon(Icons.arrow_upward),
                 ),
               ),
           ],
@@ -1645,9 +1790,10 @@ class _HistoryScreenState extends State<HistoryScreen>
     // The bottom bar reserves 12 dp above its visible surface for the raised
     // plus. Keep that transparent strip identical to the current root screen.
     final rootBackground = switch (selectedTab) {
-      0 => theme.brightness == Brightness.light
-          ? const Color(0xfffbf4f0)
-          : colors.surface,
+      0 =>
+        theme.brightness == Brightness.light
+            ? const Color(0xfffbf4f0)
+            : colors.surface,
       2 => colors.surfaceContainerLow,
       _ => theme.scaffoldBackgroundColor,
     };
@@ -1670,88 +1816,87 @@ class _HistoryScreenState extends State<HistoryScreen>
       backgroundColor: rootBackground,
       body: Stack(
         children: [
-          IndexedStack(
-            index: selectedTab,
-            children: [
-              _feed(context),
-              if (currentStore != null)
-                // Новая версия на каждый вход на вкладку: сводка перечитывает данные.
-                SummaryScreen(
-                  key: ValueKey(('summary', tabGeneration)),
-                  store: currentStore,
-                  now: widget.now,
-                )
-              else
-                unavailable(),
-              if (currentStore != null && insights != null)
-                InsightsScreen(
-                  key: libraryKey,
-                  store: insights,
-                  entries: currentStore,
-                  entryChanges: entryChanges,
-                  onChanged: _onInsightChanged,
-                  onOpenMatches: () {
-                    unawaited(_openMatches());
-                  },
-                  onOpenNewInsight: () {
-                    unawaited(_newInsight());
-                  },
-                  openEntry: (saved) {
-                    unawaited(_openLibraryEntry(saved));
-                  },
-                )
-              else
-                unavailable(),
-              _SettingsScreen(root: true, store: currentStore),
-            ],
-          ),
-          if (createMenuOpen)
-            Positioned.fill(
-              child: _CreateMenuLayer(
-                onClose: _closeCreateMenu,
-                onEntry: () {
-                  unawaited(_createEntryFromMenu());
-                },
-                onInsight: () {
-                  unawaited(_createInsightFromMenu());
-                },
-              ),
+          ExcludeSemantics(
+            excluding: createMenuOpen,
+            child: IndexedStack(
+              index: selectedTab,
+              children: [
+                _feed(context),
+                if (currentStore != null)
+                  // Новая версия на каждый вход на вкладку: сводка перечитывает данные.
+                  SummaryScreen(
+                    key: ValueKey(('summary', tabGeneration)),
+                    store: currentStore,
+                    now: widget.now,
+                  )
+                else
+                  unavailable(),
+                if (currentStore != null && insights != null)
+                  InsightsScreen(
+                    key: libraryKey,
+                    store: insights,
+                    entries: currentStore,
+                    entryChanges: entryChanges,
+                    onChanged: _onInsightChanged,
+                    onOpenMatches: () {
+                      unawaited(_openMatches());
+                    },
+                    onOpenNewInsight: () {
+                      unawaited(_newInsight());
+                    },
+                    openEntry: (saved) {
+                      unawaited(_openLibraryEntry(saved));
+                    },
+                  )
+                else
+                  unavailable(),
+                _SettingsScreen(root: true, store: currentStore),
+              ],
             ),
+          ),
         ],
       ),
-      bottomNavigationBar: Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: NavigationBar(
-          selectedIndex: selectedTab,
-          onDestinationSelected: (index) {
-            if (preferences?.saving == true) return;
-            setState(() {
-              createMenuOpen = false;
-              tabGeneration++;
-              selectedTab = index;
-            });
-            if (index == 0) _refreshMatch();
-            if (index == 2) libraryKey.currentState?.reload();
-          },
-          destinations: [
-            NavigationDestination(
-              icon: const Icon(Icons.view_agenda_outlined),
-              label: l.feedTitle,
+      bottomNavigationBar: Stack(
+        key: navBarKey,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: ExcludeSemantics(
+              excluding: createMenuOpen,
+              child: NavigationBar(
+                selectedIndex: selectedTab,
+                onDestinationSelected: (index) {
+                  if (preferences?.saving == true || createMenuOpen) return;
+                  setState(() {
+                    createMenuOpen = false;
+                    tabGeneration++;
+                    selectedTab = index;
+                  });
+                  if (index == 0) _refreshMatch();
+                  if (index == 2) libraryKey.currentState?.reload();
+                },
+                destinations: [
+                  NavigationDestination(
+                    icon: const Icon(Icons.view_agenda_outlined),
+                    label: l.feedTitle,
+                  ),
+                  NavigationDestination(
+                    icon: const Icon(Icons.bar_chart),
+                    label: l.summary,
+                  ),
+                  NavigationDestination(
+                    icon: const Icon(Icons.lightbulb_outline),
+                    label: l.insightsTitle,
+                  ),
+                  NavigationDestination(
+                    icon: const Icon(Icons.settings_outlined),
+                    label: l.settings,
+                  ),
+                ],
+              ),
             ),
-            NavigationDestination(
-              icon: const Icon(Icons.bar_chart),
-              label: l.summary,
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.lightbulb_outline),
-              label: l.insightsTitle,
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.settings_outlined),
-              label: l.settings,
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
       floatingActionButtonLocation: const _RootAddLocation(),
       floatingActionButton: Material(
@@ -1784,11 +1929,13 @@ class _HistoryScreenState extends State<HistoryScreen>
 
 class _CreateMenuLayer extends StatelessWidget {
   const _CreateMenuLayer({
+    required this.bottomInset,
     required this.onClose,
     required this.onEntry,
     required this.onInsight,
   });
 
+  final double bottomInset;
   final VoidCallback onClose;
   final VoidCallback onEntry;
   final VoidCallback onInsight;
@@ -1863,95 +2010,84 @@ class _CreateMenuLayer extends StatelessWidget {
       scopesRoute: true,
       explicitChildNodes: true,
       label: l.createMenuTitle,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: GestureDetector(
-              key: const ValueKey('create-menu-scrim'),
-              behavior: HitTestBehavior.opaque,
-              onTap: onClose,
-            ),
-          ),
-          Align(
-            alignment: Alignment.bottomCenter,
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(12, 0, 12, bottomInset),
+          child: Material(
+            key: const ValueKey('create-menu'),
+            elevation: 8,
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(20),
+            clipBehavior: Clip.antiAlias,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 64),
-              child: Material(
-                key: const ValueKey('create-menu'),
-                elevation: 8,
-                color: colors.surface,
-                borderRadius: BorderRadius.circular(20),
-                clipBehavior: Clip.antiAlias,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  l.createMenuTitle,
-                                  style: theme.textTheme.titleLarge?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  l.createMenuHint,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              l.createMenuTitle,
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
-                          ),
-                          IconButton(
-                            key: const ValueKey('create-menu-close'),
-                            tooltip: l.createMenuClose,
-                            onPressed: onClose,
-                            icon: const Icon(Icons.close),
-                          ),
-                        ],
+                            const SizedBox(height: 3),
+                            Text(
+                              l.createMenuHint,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 10),
-                      option(
-                        key: const ValueKey('create-entry'),
-                        icon: Icons.edit_note,
-                        title: l.createMenuEntry,
-                        subtitle: l.createMenuEntrySubtitle,
-                        onTap: onEntry,
-                        tint: colors.primary,
-                      ),
-                      const SizedBox(height: 8),
-                      option(
-                        key: const ValueKey('create-insight'),
-                        icon: Icons.lightbulb_outline,
-                        title: l.createMenuInsight,
-                        subtitle: l.createMenuInsightSubtitle,
-                        onTap: onInsight,
-                        tint: Theme.of(context).brightness == Brightness.light
-                            ? const Color(0xff9a5a18)
-                            : const Color(0xffe7ad6d),
-                      ),
-                      const SizedBox(height: 4),
-                      TextButton(
-                        key: const ValueKey('create-menu-cancel'),
+                      IconButton(
+                        key: const ValueKey('create-menu-close'),
+                        tooltip: l.createMenuClose,
                         onPressed: onClose,
-                        child: Text(l.cancel),
+                        icon: const Icon(Icons.close),
                       ),
                     ],
                   ),
-                ),
+                  const SizedBox(height: 10),
+                  option(
+                    key: const ValueKey('create-entry'),
+                    icon: Icons.edit_note,
+                    title: l.createMenuEntry,
+                    subtitle: l.createMenuEntrySubtitle,
+                    onTap: onEntry,
+                    tint: colors.primary,
+                  ),
+                  const SizedBox(height: 8),
+                  option(
+                    key: const ValueKey('create-insight'),
+                    icon: Icons.lightbulb_outline,
+                    title: l.createMenuInsight,
+                    subtitle: l.createMenuInsightSubtitle,
+                    onTap: onInsight,
+                    tint: Theme.of(context).brightness == Brightness.light
+                        ? const Color(0xff9a5a18)
+                        : const Color(0xffe7ad6d),
+                  ),
+                  const SizedBox(height: 4),
+                  TextButton(
+                    key: const ValueKey('create-menu-cancel'),
+                    onPressed: onClose,
+                    child: Text(l.cancel),
+                  ),
+                ],
               ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }

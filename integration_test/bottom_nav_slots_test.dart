@@ -49,10 +49,11 @@ void main() {
           );
           await deleteDatabase(dbPath);
           addTearDown(() => deleteDatabase(dbPath));
+          final preferences = _Prefs(AppPreferences(theme: theme));
           await tester.pumpWidget(
             GoodMoodApp(
               openStore: () => EntryRepository.open(databasePath: dbPath),
-              preferencesStore: _Prefs(AppPreferences(theme: theme)),
+              preferencesStore: preferences,
             ),
           );
           await tester.pumpAndSettle();
@@ -86,15 +87,24 @@ void main() {
                 .writeAsBytes(image);
           }
 
-          Finder slot(String label) =>
-              find.descendant(of: bar, matching: find.text(label));
-          int selected() => tester.widget<NavigationBar>(bar).selectedIndex;
           Future<void> closeMenu() async {
             await tester.tap(add, warnIfMissed: false);
             await tester.pumpAndSettle();
             expect(find.byKey(const ValueKey('create-entry')), findsNothing);
             expect(find.byKey(const ValueKey('create-insight')), findsNothing);
           }
+
+          final plusRect = tester.getRect(add);
+          final barRect = tester.getRect(bar);
+          expect(barRect.top - plusRect.top, closeTo(12, 0.1));
+          await tester.tapAt(Offset(plusRect.center.dx, plusRect.top + 1));
+          await tester.pumpAndSettle();
+          expect(find.byKey(const ValueKey('create-menu')), findsOneWidget);
+          await closeMenu();
+
+          Finder slot(String label) =>
+              find.descendant(of: bar, matching: find.text(label));
+          int selected() => tester.widget<NavigationBar>(bar).selectedIndex;
 
           Future<void> back() async {
             final insightBack = find.byKey(const ValueKey('insight-back'));
@@ -183,6 +193,41 @@ void main() {
           expect(selected(), 1);
           expect(find.byType(SummaryScreen).hitTestable(), findsOneWidget);
           expect(find.byType(NavigationBar), findsOneWidget);
+
+          // Persist the local setting through a fresh root-app instance; the
+          // entry form then opens directly and the selected tab stays intact.
+          await tester.tap(slot(l.settings));
+          await tester.pumpAndSettle();
+          final insightsToggle = find.byKey(
+            const ValueKey('settings-insights-enabled'),
+          );
+          expect(insightsToggle, findsOneWidget);
+          await tester.tap(insightsToggle);
+          await tester.pumpAndSettle();
+          expect(tester.widget<SwitchListTile>(insightsToggle).value, isFalse);
+          expect(preferences.value.insightsEnabled, isFalse);
+          await tester.pumpWidget(
+            GoodMoodApp(
+              key: const ValueKey('restarted-root'),
+              openStore: () => EntryRepository.open(databasePath: dbPath),
+              preferencesStore: preferences,
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(slot(l.settings));
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .widget<SwitchListTile>(
+                  find.byKey(const ValueKey('settings-insights-enabled')),
+                )
+                .value,
+            isFalse,
+          );
+          await tester.tap(find.byKey(const ValueKey('root-new-entry')));
+          await tester.pumpAndSettle();
+          expect(find.byType(Form), findsOneWidget);
+          expect(find.byKey(const ValueKey('create-menu')), findsNothing);
         },
       );
     }
