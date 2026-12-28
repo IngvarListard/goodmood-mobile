@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 
 import '../l10n/app_localizations.dart';
+import '../preferences/preferences_store.dart';
 import '../scales/diary_scale.dart';
 import '../scales/diary_scale_presentation.dart';
 import 'day_review_screen.dart';
@@ -240,9 +241,11 @@ class SummaryScreen extends StatefulWidget {
     super.key,
     required this.store,
     this.now,
+    this.dayReviewScalePreferenceStore,
   });
   final EntryStore store;
   final DateTime Function()? now;
+  final DayReviewScalePreferenceStore? dayReviewScalePreferenceStore;
 
   @override
   State<SummaryScreen> createState() => _SummaryScreenState();
@@ -450,7 +453,7 @@ class _SummaryScreenState extends State<SummaryScreen>
     }
   }
 
-  void _openDay(DateTime date) {
+  void _openDay(DateTime date, List<DiaryScale> scales) {
     unawaited(
       Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -458,6 +461,8 @@ class _SummaryScreenState extends State<SummaryScreen>
             store: widget.store,
             initialDate: date,
             now: widget.now,
+            scales: scales,
+            scalePreferenceStore: widget.dayReviewScalePreferenceStore,
           ),
         ),
       ),
@@ -604,7 +609,7 @@ class _SummaryScreenState extends State<SummaryScreen>
             width: width,
             peakSleep: peakSleep,
             selectedIndex: selectedIndex,
-            onOpenDay: _openDay,
+            onOpenDay: (date) => _openDay(date, data.scales),
           ),
           if (series.isNotEmpty &&
               (data.recordedDays.length != data.days.length ||

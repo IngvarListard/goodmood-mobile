@@ -1,13 +1,18 @@
 import 'dart:async';
+import 'dart:ui' show Tristate;
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:goodmood_mobile/entries/day_review_chart.dart';
 import 'package:goodmood_mobile/entries/day_review_screen.dart';
 import 'package:goodmood_mobile/entries/entry.dart';
 import 'package:goodmood_mobile/entries/entry_repository.dart';
 import 'package:goodmood_mobile/entries/history_summary.dart';
 import 'package:goodmood_mobile/l10n/app_localizations.dart';
+import 'package:goodmood_mobile/preferences/preferences_store.dart';
+import 'package:goodmood_mobile/scales/diary_scale.dart';
+import 'package:goodmood_mobile/scales/diary_scale_catalog.dart';
 import 'package:intl/intl.dart';
 
 final _en = lookupAppLocalizations(const Locale('en'));
@@ -19,14 +24,95 @@ SavedEntry _saved(
   int id,
   DateTime date, {
   int? minute,
+  String? period,
   Map<String, int> ratings = const {},
+  String? note,
 }) => SavedEntry(
   id: id,
   createdAt: DateTime.utc(date.year, date.month, date.day, 12),
-  entry: Entry(date: date, ratings: ratings, eventMinuteOfDay: minute),
+  entry: Entry(
+    date: date,
+    ratings: ratings,
+    eventMinuteOfDay: minute,
+    historicalEventPeriod: period,
+    note: note,
+  ),
 );
 
+const _mood = DiaryScale(
+  id: 'mood',
+  name: null,
+  isRequired: true,
+  color: 0xff3a7045,
+  marker: ScaleMarker.diamond,
+  contribution: ScaleContribution.direct,
+  isEnabled: true,
+  position: 0,
+);
+const _energy = DiaryScale(
+  id: 'energy',
+  name: null,
+  isRequired: true,
+  color: 0xffa35d02,
+  marker: ScaleMarker.square,
+  contribution: ScaleContribution.direct,
+  isEnabled: true,
+  position: 1,
+);
+const _anxiety = DiaryScale(
+  id: 'anxiety',
+  name: null,
+  isRequired: true,
+  color: 0xff89529b,
+  marker: ScaleMarker.circle,
+  contribution: ScaleContribution.reverse,
+  isEnabled: true,
+  position: 2,
+);
+const _historical = DiaryScale(
+  id: 'historical',
+  name: 'Historical',
+  isRequired: false,
+  color: 0xff7239a1,
+  marker: ScaleMarker.square,
+  contribution: ScaleContribution.direct,
+  isEnabled: false,
+  position: 3,
+);
+
+class _Catalog implements DiaryScaleCatalog {
+  _Catalog(this.scales);
+  List<DiaryScale> scales;
+
+  @override
+  Future<List<DiaryScale>> readAll() async => scales;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _MemoryPreferences implements DayReviewScalePreferenceStore {
+  _MemoryPreferences([this.value]);
+  Set<String>? value;
+  final writes = <Set<String>>[];
+  bool failWrite = false;
+
+  @override
+  Future<Set<String>?> readSelectedScaleIds() async =>
+      value == null ? null : Set<String>.of(value!);
+
+  @override
+  Future<void> writeSelectedScaleIds(Set<String> ids) async {
+    if (failWrite) throw StateError('synthetic preference failure');
+    writes.add(Set<String>.of(ids));
+    value = Set<String>.of(ids);
+  }
+}
+
 class _Store implements EntryStore {
+  final scales = <DiaryScale>[_mood, _energy, _anxiety, _historical];
+  @override
+  late final DiaryScaleCatalog scaleCatalog = _Catalog(scales);
   final entries = <DateTime, List<SavedEntry>>{};
   final failing = <DateTime>{};
   final pending = <DateTime, Completer<List<SavedEntry>>>{};
@@ -81,6 +167,15 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
+bool _scaleSelected(WidgetTester tester, String id) => tester
+    .widget<FilterChip>(
+      find.descendant(
+        of: find.byKey(ValueKey('day-review-scale-$id')),
+        matching: find.byType(FilterChip),
+      ),
+    )
+    .selected;
+
 void main() {
   test('day review count strings localize zero and Russian plural forms', () {
     expect(_en.dayReviewEntryCount(0), '0 entries');
@@ -118,8 +213,8 @@ void main() {
       expect(_dateTitle(tester), _titleFor(date));
       expect(find.text(_en.dayReviewEntryCount(1)), findsOneWidget);
       expect(find.byKey(const ValueKey('day-review-count')), findsOneWidget);
-      // Ratings belong to the next slice; the shell must not invent scores.
-      expect(find.text('7'), findsNothing);
+      expect(find.text('7'), findsWidgets);
+      expect(find.byKey(const ValueKey('day-review-entry-1')), findsOneWidget);
 
       await _tap(tester, find.byKey(const ValueKey('day-review-previous')));
       expect(_dateTitle(tester), _titleFor(DateTime(2026, 12, 14)));
@@ -440,4 +535,477 @@ void main() {
     await _tap(tester, find.byType(BackButton));
     expect(find.byKey(const ValueKey('open-day')), findsOneWidget);
   });
+  testWidgets(
+    'defaults to mood only, keeps enabled scales across dates and restart',
+    (tester) async {
+      final date = DateTime(2026, 12, 15);
+      final preferences = _MemoryPreferences();
+      final store = _Store()
+        ..entries[date] = [
+          _saved(
+            1,
+            date,
+            minute: 600,
+            ratings: const {'mood': 7, 'energy': 5},
+            note: 'Morning walk',
+          ),
+        ];
+      await tester.pumpWidget(
+        _app(
+          DayReviewScreen(
+            store: store,
+            initialDate: date,
+            now: _clock,
+            scalePreferenceStore: preferences,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(_scaleSelected(tester, 'mood'), isTrue);
+      expect(_scaleSelected(tester, 'energy'), isFalse);
+      expect(_scaleSelected(tester, 'anxiety'), isFalse);
+      expect(find.byType(DayReviewChart), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('day-review-comparison-name-mood')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('day-review-comparison-name-energy')),
+        findsNothing,
+      );
+
+      await _tap(
+        tester,
+        find.byKey(const ValueKey('day-review-scale-energy')),
+      );
+      expect(_scaleSelected(tester, 'mood'), isTrue);
+      expect(_scaleSelected(tester, 'energy'), isTrue);
+      expect(preferences.value, {'mood', 'energy'});
+      expect(
+        find.byKey(const ValueKey('day-review-comparison-name-energy')),
+        findsOneWidget,
+      );
+
+      // The empty next day keeps both selected scales even without values.
+      await _tap(tester, find.byKey(const ValueKey('day-review-next')));
+      expect(find.text(_en.dayReviewEmptyTitle), findsOneWidget);
+      expect(_scaleSelected(tester, 'mood'), isTrue);
+      expect(_scaleSelected(tester, 'energy'), isTrue);
+
+      await _tap(tester, find.byKey(const ValueKey('day-review-previous')));
+      expect(_scaleSelected(tester, 'mood'), isTrue);
+      expect(_scaleSelected(tester, 'energy'), isTrue);
+
+      await tester.pumpWidget(
+        _app(
+          DayReviewScreen(
+            key: const ValueKey('reopened'),
+            store: store,
+            initialDate: date,
+            now: _clock,
+            scalePreferenceStore: preferences,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(_scaleSelected(tester, 'mood'), isTrue);
+      expect(_scaleSelected(tester, 'energy'), isTrue);
+    },
+  );
+
+  testWidgets('disabling every scale is distinct from the default', (
+    tester,
+  ) async {
+    final date = DateTime(2026, 12, 15);
+    final preferences = _MemoryPreferences(<String>{});
+    final store = _Store()
+      ..entries[date] = [
+        _saved(1, date, minute: 600, ratings: const {'mood': 7}),
+      ];
+    await tester.pumpWidget(
+      _app(
+        DayReviewScreen(
+          store: store,
+          initialDate: date,
+          now: _clock,
+          scalePreferenceStore: preferences,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(_scaleSelected(tester, 'mood'), isFalse);
+    expect(_scaleSelected(tester, 'energy'), isFalse);
+    expect(find.byType(DayReviewChart), findsNothing);
+    expect(find.text(_en.dayReviewChartNoScales), findsOneWidget);
+    expect(find.byKey(const ValueKey('day-review-comparison')), findsNothing);
+    expect(find.byKey(const ValueKey('day-review-entry-1')), findsOneWidget);
+    expect(find.text('7'), findsNothing);
+
+    await _tap(tester, find.byKey(const ValueKey('day-review-scale-mood')));
+    expect(_scaleSelected(tester, 'mood'), isTrue);
+    expect(preferences.value, {'mood'});
+    await _tap(tester, find.byKey(const ValueKey('day-review-scale-mood')));
+    expect(_scaleSelected(tester, 'mood'), isFalse);
+    expect(preferences.value, isEmpty);
+    expect(preferences.value, isNotNull);
+  });
+
+  testWidgets('unavailable mood does not substitute another scale', (
+    tester,
+  ) async {
+    final date = DateTime(2026, 12, 15);
+    final preferences = _MemoryPreferences();
+    final store = _Store()
+      ..scales.removeWhere((scale) => scale.id == 'mood')
+      ..entries[date] = [
+        _saved(1, date, minute: 600, ratings: const {'energy': 5}),
+      ];
+    await tester.pumpWidget(
+      _app(
+        DayReviewScreen(
+          store: store,
+          initialDate: date,
+          now: _clock,
+          scalePreferenceStore: preferences,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('day-review-scale-mood')),
+      findsNothing,
+    );
+    expect(_scaleSelected(tester, 'energy'), isFalse);
+    expect(_scaleSelected(tester, 'anxiety'), isFalse);
+    expect(find.byType(DayReviewChart), findsNothing);
+    expect(find.text(_en.dayReviewChartNoScales), findsOneWidget);
+    expect(preferences.value, isNull);
+
+    await _tap(
+      tester,
+      find.byKey(const ValueKey('day-review-scale-energy')),
+    );
+    expect(preferences.value, {'energy'});
+    expect(_scaleSelected(tester, 'energy'), isTrue);
+  });
+
+  testWidgets('hidden selections survive catalog changes', (tester) async {
+    final date = DateTime(2026, 12, 15);
+    final preferences = _MemoryPreferences({'mood', 'historical'});
+    final store = _Store()
+      ..entries[date] = [
+        _saved(1, date, minute: 600, ratings: const {'mood': 7}),
+      ];
+    await tester.pumpWidget(
+      _app(
+        DayReviewScreen(
+          store: store,
+          initialDate: date,
+          now: _clock,
+          scalePreferenceStore: preferences,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('day-review-scale-historical')),
+      findsNothing,
+    );
+    expect(_scaleSelected(tester, 'mood'), isTrue);
+
+    await _tap(
+      tester,
+      find.byKey(const ValueKey('day-review-scale-energy')),
+    );
+    expect(preferences.value, {'mood', 'historical', 'energy'});
+    expect(preferences.writes.single, {'mood', 'historical', 'energy'});
+
+    // Re-enabling the hidden scale makes the preserved choice visible again.
+    final index = store.scales.indexWhere((scale) => scale.id == 'historical');
+    store.scales[index] = const DiaryScale(
+      id: 'historical',
+      name: 'Historical',
+      isRequired: false,
+      color: 0xff7239a1,
+      marker: ScaleMarker.square,
+      contribution: ScaleContribution.direct,
+      isEnabled: true,
+      position: 3,
+    );
+    await tester.pumpWidget(
+      _app(
+        DayReviewScreen(
+          key: const ValueKey('reevaluated'),
+          store: store,
+          initialDate: date,
+          now: _clock,
+          scalePreferenceStore: preferences,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(_scaleSelected(tester, 'historical'), isTrue);
+  });
+
+  testWidgets(
+    'selection shows time, every selected score, and highlights the whole minute group',
+    (tester) async {
+      final date = DateTime(2026, 12, 15);
+      final preferences = _MemoryPreferences({'mood', 'energy'});
+      final store = _Store()
+        ..entries[date] = [
+          _saved(
+            1,
+            date,
+            minute: 600,
+            ratings: const {'mood': 7, 'energy': 5},
+            note: 'First',
+          ),
+          _saved(2, date, minute: 600, note: 'No scores'),
+          _saved(
+            3,
+            date,
+            minute: 720,
+            ratings: const {'mood': 3},
+            note: 'Later',
+          ),
+          _saved(4, date, period: 'morning', ratings: const {'mood': 4}),
+        ];
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(
+        _app(
+          DayReviewScreen(
+            store: store,
+            initialDate: date,
+            now: _clock,
+            scalePreferenceStore: preferences,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final chart = tester.widget<DayReviewChart>(
+        find.byType(DayReviewChart),
+      );
+      chart.onSelectMinute(600);
+      await tester.pump();
+
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const ValueKey('day-review-selection-time')),
+            )
+            .data,
+        '10:00',
+      );
+      final firstSelection = find.byKey(
+        const ValueKey('day-review-selection-entry-1'),
+      );
+      expect(firstSelection, findsOneWidget);
+      expect(
+        find.descendant(of: firstSelection, matching: find.text('7')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: firstSelection, matching: find.text('5')),
+        findsOneWidget,
+      );
+      final secondSelection = find.byKey(
+        const ValueKey('day-review-selection-entry-2'),
+      );
+      expect(secondSelection, findsOneWidget);
+      expect(
+        find.descendant(
+          of: secondSelection,
+          matching: find.text(_en.dayReviewNoSelectedScores),
+        ),
+        findsOneWidget,
+      );
+
+      bool selected(String key) =>
+          tester
+              .getSemantics(find.byKey(ValueKey(key)))
+              .getSemanticsData()
+              .flagsCollection
+              .isSelected ==
+          Tristate.isTrue;
+      expect(selected('day-review-entry-1'), isTrue);
+      expect(selected('day-review-entry-2'), isTrue);
+      expect(selected('day-review-entry-3'), isFalse);
+      expect(selected('day-review-entry-4'), isFalse);
+
+      // Tapping the same minute again clears the selection.
+      chart.onSelectMinute(600);
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('day-review-selection')),
+        findsNothing,
+      );
+      expect(selected('day-review-entry-1'), isFalse);
+      semantics.dispose();
+    },
+  );
+
+  testWidgets(
+    'timeline keeps all entries, ID order for duplicates, and separate untimed labels',
+    (tester) async {
+      final date = DateTime(2026, 12, 15);
+      final store = _Store()
+        ..entries[date] = [
+          _saved(2, date, minute: 600, ratings: const {'mood': 5}, note: 'Second ten'),
+          _saved(1, date, minute: 600, ratings: const {'mood': 4}, note: 'First ten'),
+          _saved(3, date, minute: 60, ratings: const {'mood': 6}, note: 'Early'),
+          _saved(
+            4,
+            date,
+            period: 'morning',
+            ratings: const {'mood': 3},
+            note: 'Approx note',
+          ),
+          _saved(5, date, note: 'Unknown note'),
+          _saved(6, date, minute: 700, note: 'Timed note only'),
+        ];
+      await tester.pumpWidget(
+        _app(DayReviewScreen(store: store, initialDate: date, now: _clock)),
+      );
+      await tester.pumpAndSettle();
+
+      for (final id in [1, 2, 3, 4, 5, 6]) {
+        expect(
+          find.byKey(ValueKey('day-review-entry-$id')),
+          findsOneWidget,
+          reason: 'entry $id',
+        );
+      }
+      final chart = tester.widget<DayReviewChart>(
+        find.byType(DayReviewChart),
+      );
+      expect(chart.timedEntries.map((entry) => entry.id), [3, 1, 2, 6]);
+
+      double y(String key) =>
+          tester.getTopLeft(find.byKey(ValueKey(key))).dy;
+      expect(y('day-review-entry-3'), lessThan(y('day-review-entry-1')));
+      expect(y('day-review-entry-1'), lessThan(y('day-review-entry-2')));
+      expect(y('day-review-entry-2'), lessThan(y('day-review-entry-6')));
+
+      expect(find.text(_en.dayReviewApproximateTime), findsOneWidget);
+      expect(find.text(_en.dayReviewUnknownTime), findsOneWidget);
+      expect(find.text(_en.dayReviewPeriodMorning), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const ValueKey('day-review-entry-time-4')),
+            )
+            .data,
+        _en.dayReviewPeriodMorning,
+      );
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const ValueKey('day-review-entry-time-5')),
+            )
+            .data,
+        '—',
+      );
+      expect(y('day-review-entry-4'), greaterThan(y('day-review-entry-6')));
+      expect(y('day-review-entry-5'), greaterThan(y('day-review-entry-4')));
+      expect(find.text('Approx note'), findsOneWidget);
+      expect(find.text('Unknown note'), findsOneWidget);
+      expect(find.text('Timed note only'), findsOneWidget);
+    },
+  );
+
+  testWidgets('no ratings still show the entry, dashes in comparison, and no plot',
+      (tester) async {
+    final date = DateTime(2026, 12, 15);
+    final store = _Store()
+      ..entries[date] = [
+        _saved(7, date, minute: 300, note: 'Only note'),
+      ];
+    await tester.pumpWidget(
+      _app(DayReviewScreen(store: store, initialDate: date, now: _clock)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DayReviewChart), findsNothing);
+    expect(find.text(_en.dayReviewChartNoTimed), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey('day-review-comparison-mood-minimum')),
+          )
+          .data,
+      '—',
+    );
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey('day-review-comparison-mood-delta')),
+          )
+          .data,
+      '—',
+    );
+    expect(find.byKey(const ValueKey('day-review-entry-7')), findsOneWidget);
+    expect(find.text('Only note'), findsOneWidget);
+  });
+
+  testWidgets(
+    'loaded day review stays usable in Russian dark theme with large text at 320dp',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final date = DateTime(2026, 12, 15);
+      final store = _Store()
+        ..entries[date] = [
+          _saved(
+            1,
+            date,
+            minute: 600,
+            ratings: const {'mood': 7, 'energy': 5},
+            note: 'Очень длинная заметка для проверки переноса и прокрутки',
+          ),
+          _saved(2, date, period: 'evening', ratings: const {'mood': 4}),
+        ];
+      await tester.pumpWidget(
+        _app(
+          DayReviewScreen(store: store, initialDate: date, now: _clock),
+          locale: const Locale('ru'),
+          theme: ThemeData.dark(),
+          scaler: const TextScaler.linear(2),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(
+        find.byKey(const ValueKey('day-review-previous')).hitTestable(),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('day-review-date')).hitTestable(),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('day-review-next')).hitTestable(),
+        findsOneWidget,
+      );
+      expect(find.text(_ru.dayReviewTimelineTitle), findsOneWidget);
+      expect(find.text(_ru.dayReviewApproximateTime), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('day-review-comparison-name-mood')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('day-review-entry-1')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
 }

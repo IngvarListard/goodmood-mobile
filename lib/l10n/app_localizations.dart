@@ -3211,6 +3211,144 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not read this day. Please try again.'**
   String get dayReviewReadError;
+
+  /// No description provided for @dayReviewScales.
+  ///
+  /// In en, this message translates to:
+  /// **'Scales'**
+  String get dayReviewScales;
+
+  /// No description provided for @dayReviewNoActiveScales.
+  ///
+  /// In en, this message translates to:
+  /// **'No active scales in the catalog.'**
+  String get dayReviewNoActiveScales;
+
+  /// No description provided for @dayReviewScaleSaveError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the scale selection.'**
+  String get dayReviewScaleSaveError;
+
+  /// No description provided for @dayReviewChartTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Ratings through the day'**
+  String get dayReviewChartTitle;
+
+  /// No description provided for @dayReviewChartHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Points are entries at their time. Missing ratings are not zero.'**
+  String get dayReviewChartHint;
+
+  /// No description provided for @dayReviewChartNoScales.
+  ///
+  /// In en, this message translates to:
+  /// **'Select at least one scale to build the chart and summary.'**
+  String get dayReviewChartNoScales;
+
+  /// No description provided for @dayReviewChartNoTimed.
+  ///
+  /// In en, this message translates to:
+  /// **'No ratings with an exact time to plot.'**
+  String get dayReviewChartNoTimed;
+
+  /// No description provided for @dayReviewChartSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'{scales} for {date}: ratings from 0 to 10 through the day'**
+  String dayReviewChartSemantics(String scales, String date);
+
+  /// No description provided for @dayReviewComparisonTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Scales summary'**
+  String get dayReviewComparisonTitle;
+
+  /// No description provided for @dayReviewScaleHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Scale'**
+  String get dayReviewScaleHeader;
+
+  /// No description provided for @dayReviewMinimum.
+  ///
+  /// In en, this message translates to:
+  /// **'Min'**
+  String get dayReviewMinimum;
+
+  /// No description provided for @dayReviewMean.
+  ///
+  /// In en, this message translates to:
+  /// **'Mean'**
+  String get dayReviewMean;
+
+  /// No description provided for @dayReviewMaximum.
+  ///
+  /// In en, this message translates to:
+  /// **'Max'**
+  String get dayReviewMaximum;
+
+  /// No description provided for @dayReviewRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Range'**
+  String get dayReviewRange;
+
+  /// No description provided for @dayReviewDeltaHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Δ is the change: last rating minus first. With one rating, range and Δ are “—”; with inexact times Δ is “—”.'**
+  String get dayReviewDeltaHint;
+
+  /// No description provided for @dayReviewAmbiguousDelta.
+  ///
+  /// In en, this message translates to:
+  /// **'— (inexact time)'**
+  String get dayReviewAmbiguousDelta;
+
+  /// No description provided for @dayReviewTimelineTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Timeline'**
+  String get dayReviewTimelineTitle;
+
+  /// No description provided for @dayReviewApproximateTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Approximate time'**
+  String get dayReviewApproximateTime;
+
+  /// No description provided for @dayReviewUnknownTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Time unknown'**
+  String get dayReviewUnknownTime;
+
+  /// No description provided for @dayReviewPeriodMorning.
+  ///
+  /// In en, this message translates to:
+  /// **'Morning'**
+  String get dayReviewPeriodMorning;
+
+  /// No description provided for @dayReviewPeriodDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Day'**
+  String get dayReviewPeriodDay;
+
+  /// No description provided for @dayReviewPeriodEvening.
+  ///
+  /// In en, this message translates to:
+  /// **'Evening'**
+  String get dayReviewPeriodEvening;
+
+  /// No description provided for @dayReviewNoSelectedScores.
+  ///
+  /// In en, this message translates to:
+  /// **'No ratings on the selected scales'**
+  String get dayReviewNoSelectedScores;
 }
 
 class _AppLocalizationsDelegate

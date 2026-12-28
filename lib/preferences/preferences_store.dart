@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import '../entries/entry_repository.dart';
@@ -27,10 +28,25 @@ abstract interface class PreferencesStore {
   Future<void> write(AppPreferences value);
 }
 
-class SqlitePreferencesStore implements PreferencesStore {
+/// Local, device-only day-review scale selection.
+///
+/// A `null` read means no choice has been stored yet, so the screen applies
+/// its default selection. An empty set is an intentional choice with every
+/// scale turned off. Only stable scale IDs are stored, in a sidecar file that
+/// is not part of the canonical backup.
+abstract interface class DayReviewScalePreferenceStore {
+  Future<Set<String>?> readSelectedScaleIds();
+  Future<void> writeSelectedScaleIds(Set<String> ids);
+}
+
+class SqlitePreferencesStore
+    implements PreferencesStore, DayReviewScalePreferenceStore {
   const SqlitePreferencesStore({this.databasePath});
 
   final String? databasePath;
+
+  static Future<void> _dayReviewWriteTail = Future<void>.value();
+  static int _dayReviewTempCounter = 0;
 
   Future<Database> _open() async {
     final location =
@@ -63,6 +79,62 @@ class SqlitePreferencesStore implements PreferencesStore {
     final temporary = File('${file.path}.tmp');
     await temporary.writeAsString(enabled ? 'true' : 'false', flush: true);
     await temporary.rename(file.path);
+  }
+
+  Future<File> _dayReviewScalesFile() async {
+    final location =
+        databasePath ?? path.join(await getDatabasesPath(), 'entries.db');
+    return File(path.join(path.dirname(location), 'day_review_scales'));
+  }
+
+  @override
+  Future<Set<String>?> readSelectedScaleIds() async {
+    try {
+      final file = await _dayReviewScalesFile();
+      if (!await file.exists()) return null;
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is! List) return null;
+      final ids = <String>{};
+      for (final raw in decoded) {
+        if (raw is! String) return null;
+        ids.add(raw);
+      }
+      return Set.unmodifiable(ids);
+    } catch (_) {
+      // An unreadable preference falls back to the default selection.
+      return null;
+    }
+  }
+
+  Future<void> _writeDayReviewScaleIds(List<String> sorted) async {
+    final file = await _dayReviewScalesFile();
+    await file.parent.create(recursive: true);
+    final temporary = File(
+      '${file.path}.$pid.${DateTime.now().microsecondsSinceEpoch}'
+      '.${_dayReviewTempCounter++}.tmp',
+    );
+    try {
+      await temporary.writeAsString(jsonEncode(sorted), flush: true);
+      await temporary.rename(file.path);
+    } catch (_) {
+      if (await temporary.exists()) {
+        try {
+          await temporary.delete();
+        } catch (_) {}
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> writeSelectedScaleIds(Set<String> ids) {
+    final sorted = List<String>.of(ids)..sort();
+    // Chain synchronously so rapid callers reach disk in invocation order.
+    final next = _dayReviewWriteTail
+        .catchError((Object _) {})
+        .then((_) => _writeDayReviewScaleIds(sorted));
+    _dayReviewWriteTail = next;
+    return next;
   }
 
   static Future<AppPreferences> readLegacy(String location) async {

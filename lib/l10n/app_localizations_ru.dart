@@ -1838,4 +1838,79 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get dayReviewReadError =>
       'Не удалось прочитать этот день. Попробуйте снова.';
+
+  @override
+  String get dayReviewScales => 'Шкалы';
+
+  @override
+  String get dayReviewNoActiveScales => 'В каталоге нет активных шкал.';
+
+  @override
+  String get dayReviewScaleSaveError => 'Не удалось сохранить выбор шкал.';
+
+  @override
+  String get dayReviewChartTitle => 'Оценки в течение дня';
+
+  @override
+  String get dayReviewChartHint =>
+      'Точки — записи в своё время. Пропуски не считаются нулём.';
+
+  @override
+  String get dayReviewChartNoScales =>
+      'Выберите хотя бы одну шкалу, чтобы построить график и сводку.';
+
+  @override
+  String get dayReviewChartNoTimed =>
+      'Нет оценок с точным временем для графика.';
+
+  @override
+  String dayReviewChartSemantics(String scales, String date) {
+    return '$scales за $date: оценки от 0 до 10 в течение дня';
+  }
+
+  @override
+  String get dayReviewComparisonTitle => 'Сводка по шкалам';
+
+  @override
+  String get dayReviewScaleHeader => 'Шкала';
+
+  @override
+  String get dayReviewMinimum => 'Мин';
+
+  @override
+  String get dayReviewMean => 'Сред';
+
+  @override
+  String get dayReviewMaximum => 'Макс';
+
+  @override
+  String get dayReviewRange => 'Размах';
+
+  @override
+  String get dayReviewDeltaHint =>
+      'Δ — изменение: последняя оценка минус первая. При одной оценке размах и Δ — «—»; при неточном времени Δ — «—».';
+
+  @override
+  String get dayReviewAmbiguousDelta => '— (время неточное)';
+
+  @override
+  String get dayReviewTimelineTitle => 'Хронология';
+
+  @override
+  String get dayReviewApproximateTime => 'Примерное время';
+
+  @override
+  String get dayReviewUnknownTime => 'Время не указано';
+
+  @override
+  String get dayReviewPeriodMorning => 'Утро';
+
+  @override
+  String get dayReviewPeriodDay => 'День';
+
+  @override
+  String get dayReviewPeriodEvening => 'Вечер';
+
+  @override
+  String get dayReviewNoSelectedScores => 'Нет оценок по выбранным шкалам';
 }

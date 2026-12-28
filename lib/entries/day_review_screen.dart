@@ -2,10 +2,15 @@ import 'dart:async';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:intl/intl.dart' show DateFormat;
 
 import '../l10n/app_localizations.dart';
+import '../preferences/preferences_store.dart';
+import '../scales/diary_scale.dart';
+import 'day_review_content.dart';
 import 'day_review_data.dart';
+import 'entry.dart';
 import 'entry_repository.dart';
 import 'history_summary.dart';
 
@@ -41,20 +46,29 @@ String _dateKey(DateTime date) =>
 
 /// Read-only day review reached from a non-empty summary row.
 ///
-/// This shell owns date navigation, loading, empty and retry states. The
-/// detailed chart, table, timeline and entry routes plug into the loaded page
-/// in later slices.
+/// This shell owns date navigation, scale selection, loading, empty and retry
+/// states. Chart, comparison, timeline and entry routes live in the loaded
+/// page.
 class DayReviewScreen extends StatefulWidget {
   const DayReviewScreen({
     super.key,
     required this.store,
     required this.initialDate,
     this.now,
+    this.scales,
+    this.scalePreferenceStore,
   });
 
   final EntryStore store;
   final DateTime initialDate;
   final DateTime Function()? now;
+
+  /// Catalog definitions already loaded by the caller. When null the screen
+  /// reads the store's scale catalog.
+  final List<DiaryScale>? scales;
+
+  /// Device-local scale selection. Null keeps the selection in memory.
+  final DayReviewScalePreferenceStore? scalePreferenceStore;
 
   @override
   State<DayReviewScreen> createState() => _DayReviewScreenState();
@@ -65,6 +79,10 @@ class _DayReviewScreenState extends State<DayReviewScreen>
   late final PageController _pages;
   late int _pageIndex;
   late int _lastIndex;
+  List<DiaryScale>? _scales;
+  Set<String>? _storedScaleIds;
+  bool _preparing = true;
+  Future<void> _selectionWrite = Future<void>.value();
 
   DateTime _readToday() => DateUtils.dateOnly((widget.now ?? DateTime.now)());
 
@@ -85,6 +103,83 @@ class _DayReviewScreenState extends State<DayReviewScreen>
       maxIndex: _lastIndex,
     );
     _pages = PageController(initialPage: _pageIndex);
+    _scales = widget.scales;
+    _preparing = widget.scales == null || widget.scalePreferenceStore != null;
+    if (_preparing) unawaited(_prepare());
+  }
+
+  Future<void> _prepare() async {
+    List<DiaryScale>? scales = widget.scales;
+    if (scales == null) {
+      try {
+        scales = await widget.store.scaleCatalog.readAll();
+      } catch (_) {
+        scales = const [];
+      }
+    }
+    Set<String>? stored;
+    final preferences = widget.scalePreferenceStore;
+    if (preferences != null) {
+      try {
+        stored = await preferences.readSelectedScaleIds();
+      } catch (_) {
+        stored = null;
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _scales = List.unmodifiable(scales!);
+      _storedScaleIds = stored;
+      _preparing = false;
+    });
+  }
+
+  List<DiaryScale> get _allScales => _scales ?? const [];
+
+  List<DiaryScale> get _activeScales => [
+    for (final scale in _allScales)
+      if (scale.isEnabled) scale,
+  ];
+
+  Set<String> get _defaultSelection =>
+      _activeScales.any((scale) => scale.id == 'mood') ? {'mood'} : {};
+
+  Set<String> get _effectiveSelection {
+    final active = {for (final scale in _activeScales) scale.id};
+    final chosen = _storedScaleIds ?? _defaultSelection;
+    return {
+      for (final id in chosen)
+        if (active.contains(id)) id,
+    };
+  }
+
+  List<String> get _selectedScaleIds => [
+    for (final scale in _activeScales)
+      if (_effectiveSelection.contains(scale.id)) scale.id,
+  ];
+
+  void _toggleScale(String id) {
+    final next = Set<String>.of(_storedScaleIds ?? _defaultSelection);
+    if (!next.remove(id)) next.add(id);
+    setState(() => _storedScaleIds = next);
+    final preferences = widget.scalePreferenceStore;
+    if (preferences == null) return;
+    final snapshot = Set<String>.of(next);
+    _selectionWrite = _selectionWrite.then((_) async {
+      try {
+        await preferences.writeSelectedScaleIds(snapshot);
+      } catch (_) {
+        if (!mounted) return;
+        final messenger = ScaffoldMessenger.maybeOf(context);
+        messenger?.showSnackBar(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context)!.dayReviewScaleSaveError,
+            ),
+          ),
+        );
+      }
+    });
   }
 
   @override
@@ -256,21 +351,38 @@ class _DayReviewScreenState extends State<DayReviewScreen>
                 ],
               ),
             ),
-            Expanded(
-              child: PageView.builder(
-                key: const ValueKey('day-review-pages'),
-                controller: _pages,
-                itemCount: maxIndex + 1,
-                onPageChanged: _onPageChanged,
-                itemBuilder: (context, index) {
-                  final day = _civilDate(index);
-                  return _DayReviewPage(
-                    key: ValueKey('day-review-page-${_dateKey(day)}'),
-                    store: widget.store,
-                    date: day,
-                  );
-                },
+            if (!_preparing)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: DayReviewScaleSelector(
+                  scales: _activeScales,
+                  selectedIds: _effectiveSelection,
+                  onToggle: _toggleScale,
+                ),
               ),
+            Expanded(
+              child: _preparing
+                  ? const Center(
+                      child: CircularProgressIndicator(
+                        key: ValueKey('day-review-preparing'),
+                      ),
+                    )
+                  : PageView.builder(
+                      key: const ValueKey('day-review-pages'),
+                      controller: _pages,
+                      itemCount: maxIndex + 1,
+                      onPageChanged: _onPageChanged,
+                      itemBuilder: (context, index) {
+                        final day = _civilDate(index);
+                        return _DayReviewPage(
+                          key: ValueKey('day-review-page-${_dateKey(day)}'),
+                          store: widget.store,
+                          date: day,
+                          scales: _allScales,
+                          selectedScaleIds: _selectedScaleIds,
+                        );
+                      },
+                    ),
             ),
           ],
         ),
@@ -280,10 +392,18 @@ class _DayReviewScreenState extends State<DayReviewScreen>
 }
 
 class _DayReviewPage extends StatefulWidget {
-  const _DayReviewPage({super.key, required this.store, required this.date});
+  const _DayReviewPage({
+    super.key,
+    required this.store,
+    required this.date,
+    required this.scales,
+    required this.selectedScaleIds,
+  });
 
   final EntryStore store;
   final DateTime date;
+  final List<DiaryScale> scales;
+  final List<String> selectedScaleIds;
 
   @override
   State<_DayReviewPage> createState() => _DayReviewPageState();
@@ -293,6 +413,7 @@ class _DayReviewPageState extends State<_DayReviewPage> {
   int _generation = 0;
   bool _loading = true;
   bool _failed = false;
+  List<SavedEntry>? _entries;
   DayReviewProjection? _projection;
 
   @override
@@ -306,13 +427,30 @@ class _DayReviewPageState extends State<_DayReviewPage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.date != widget.date || oldWidget.store != widget.store) {
       _start();
+    } else if (!_loading &&
+        _entries != null &&
+        (!listEquals(oldWidget.scales, widget.scales) ||
+            !listEquals(oldWidget.selectedScaleIds, widget.selectedScaleIds))) {
+      setState(_rebuildProjection);
     }
+  }
+
+  void _rebuildProjection() {
+    final entries = _entries;
+    if (entries == null) return;
+    _projection = DayReviewProjection.fromEntries(
+      date: widget.date,
+      entries: entries,
+      selectedScaleIds: widget.selectedScaleIds,
+      scales: widget.scales,
+    );
   }
 
   void _start() {
     final generation = ++_generation;
     _loading = true;
     _failed = false;
+    _entries = null;
     _projection = null;
     unawaited(_read(generation));
   }
@@ -321,14 +459,11 @@ class _DayReviewPageState extends State<_DayReviewPage> {
 
   Future<void> _read(int generation) async {
     try {
-      final projection = await loadDayReview(
-        store: widget.store,
-        date: widget.date,
-        selectedScaleIds: const [],
-      );
+      final entries = await widget.store.readDay(widget.date);
       if (!mounted || generation != _generation) return;
       setState(() {
-        _projection = projection;
+        _entries = entries;
+        _rebuildProjection();
         _loading = false;
       });
     } catch (_) {
@@ -355,7 +490,11 @@ class _DayReviewPageState extends State<_DayReviewPage> {
     } else if (_projection!.isEmpty) {
       contents = const _DayReviewEmpty();
     } else {
-      contents = _DayReviewLoaded(projection: _projection!);
+      contents = _DayReviewLoaded(
+        projection: _projection!,
+        scales: widget.scales,
+        selectedScaleIds: widget.selectedScaleIds,
+      );
     }
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -365,44 +504,25 @@ class _DayReviewPageState extends State<_DayReviewPage> {
 }
 
 class _DayReviewLoaded extends StatelessWidget {
-  const _DayReviewLoaded({required this.projection});
+  const _DayReviewLoaded({
+    required this.projection,
+    required this.scales,
+    required this.selectedScaleIds,
+  });
 
   final DayReviewProjection projection;
+  final List<DiaryScale> scales;
+  final List<String> selectedScaleIds;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final date = MaterialLocalizations.of(context)
-        .formatFullDate(projection.date);
-    return Card.outlined(
+    final byId = {for (final scale in scales) scale.id: scale};
+    final selected = [for (final id in selectedScaleIds) ?byId[id]];
+    return DayReviewContent(
       key: const ValueKey('day-review-loaded'),
-      margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: colors.outlineVariant),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              date,
-              key: const ValueKey('day-review-loaded-date'),
-              style: theme.textTheme.titleMedium,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              dayReviewEntryCount(context, projection.entryCount),
-              key: const ValueKey('day-review-count'),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-      ),
+      projection: projection,
+      allScales: scales,
+      selectedScales: selected,
     );
   }
 }

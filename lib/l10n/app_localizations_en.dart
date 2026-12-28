@@ -1812,4 +1812,78 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dayReviewReadError => 'Could not read this day. Please try again.';
+
+  @override
+  String get dayReviewScales => 'Scales';
+
+  @override
+  String get dayReviewNoActiveScales => 'No active scales in the catalog.';
+
+  @override
+  String get dayReviewScaleSaveError => 'Could not save the scale selection.';
+
+  @override
+  String get dayReviewChartTitle => 'Ratings through the day';
+
+  @override
+  String get dayReviewChartHint =>
+      'Points are entries at their time. Missing ratings are not zero.';
+
+  @override
+  String get dayReviewChartNoScales =>
+      'Select at least one scale to build the chart and summary.';
+
+  @override
+  String get dayReviewChartNoTimed => 'No ratings with an exact time to plot.';
+
+  @override
+  String dayReviewChartSemantics(String scales, String date) {
+    return '$scales for $date: ratings from 0 to 10 through the day';
+  }
+
+  @override
+  String get dayReviewComparisonTitle => 'Scales summary';
+
+  @override
+  String get dayReviewScaleHeader => 'Scale';
+
+  @override
+  String get dayReviewMinimum => 'Min';
+
+  @override
+  String get dayReviewMean => 'Mean';
+
+  @override
+  String get dayReviewMaximum => 'Max';
+
+  @override
+  String get dayReviewRange => 'Range';
+
+  @override
+  String get dayReviewDeltaHint =>
+      'Δ is the change: last rating minus first. With one rating, range and Δ are “—”; with inexact times Δ is “—”.';
+
+  @override
+  String get dayReviewAmbiguousDelta => '— (inexact time)';
+
+  @override
+  String get dayReviewTimelineTitle => 'Timeline';
+
+  @override
+  String get dayReviewApproximateTime => 'Approximate time';
+
+  @override
+  String get dayReviewUnknownTime => 'Time unknown';
+
+  @override
+  String get dayReviewPeriodMorning => 'Morning';
+
+  @override
+  String get dayReviewPeriodDay => 'Day';
+
+  @override
+  String get dayReviewPeriodEvening => 'Evening';
+
+  @override
+  String get dayReviewNoSelectedScores => 'No ratings on the selected scales';
 }

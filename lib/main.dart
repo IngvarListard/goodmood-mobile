@@ -41,6 +41,7 @@ class GoodMoodApp extends StatefulWidget {
     this.insightStore,
     this.insightDismissalStore,
     this.preferencesStore,
+    this.dayReviewScalePreferenceStore,
     this.now,
     this.reminderLaunches,
   });
@@ -49,6 +50,7 @@ class GoodMoodApp extends StatefulWidget {
   final InsightStore? insightStore;
   final InsightDismissalStore? insightDismissalStore;
   final PreferencesStore? preferencesStore;
+  final DayReviewScalePreferenceStore? dayReviewScalePreferenceStore;
 
   /// Источник текущего времени для тестов; null — системные часы.
   final DateTime Function()? now;
@@ -63,6 +65,9 @@ class GoodMoodApp extends StatefulWidget {
 class _GoodMoodAppState extends State<GoodMoodApp> {
   late final PreferencesStore? store =
       widget.preferencesStore ??
+      (widget.openStore == null ? const SqlitePreferencesStore() : null);
+  late final DayReviewScalePreferenceStore? dayReviewScalePreferenceStore =
+      widget.dayReviewScalePreferenceStore ??
       (widget.openStore == null ? const SqlitePreferencesStore() : null);
   late final Future<void> _initialPreferencesRead;
   AppPreferences preferences = const AppPreferences();
@@ -221,6 +226,7 @@ class _GoodMoodAppState extends State<GoodMoodApp> {
           openStore: widget.openStore ?? _openDiary,
           insightStore: widget.insightStore,
           insightDismissalStore: widget.insightDismissalStore,
+          dayReviewScalePreferenceStore: dayReviewScalePreferenceStore,
           now: widget.now,
         ),
       ),
@@ -761,12 +767,14 @@ class HistoryScreen extends StatefulWidget {
     required this.openStore,
     this.insightStore,
     this.insightDismissalStore,
+    this.dayReviewScalePreferenceStore,
     this.readOnly = false,
     this.now,
   });
   final Future<EntryStore> Function() openStore;
   final InsightStore? insightStore;
   final InsightDismissalStore? insightDismissalStore;
+  final DayReviewScalePreferenceStore? dayReviewScalePreferenceStore;
   final bool readOnly;
   final DateTime Function()? now;
 
@@ -1828,6 +1836,8 @@ class _HistoryScreenState extends State<HistoryScreen>
                     key: ValueKey(('summary', tabGeneration)),
                     store: currentStore,
                     now: widget.now,
+                    dayReviewScalePreferenceStore:
+                        widget.dayReviewScalePreferenceStore,
                   )
                 else
                   unavailable(),
