@@ -568,6 +568,29 @@ class FakeStore implements EntryStore {
     return null;
   }
 
+  @override
+  Future<List<SavedEntry>> readDay(DateTime date) async {
+    if (failRead) throw StateError('synthetic read failure');
+    return entries
+        .where(
+          (saved) =>
+              saved.entry.date.year == date.year &&
+              saved.entry.date.month == date.month &&
+              saved.entry.date.day == date.day,
+        )
+        .toList()
+      ..sort((a, b) {
+        final aMinute = a.entry.eventMinuteOfDay;
+        final bMinute = b.entry.eventMinuteOfDay;
+        if (aMinute != bMinute) {
+          if (aMinute == null) return 1;
+          if (bMinute == null) return -1;
+          return aMinute.compareTo(bMinute);
+        }
+        return a.id.compareTo(b.id);
+      });
+  }
+
   List<SavedEntry> _activeByRecency() {
     final sorted = List<SavedEntry>.of(entries);
     sorted.sort((a, b) {

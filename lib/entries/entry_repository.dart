@@ -98,6 +98,7 @@ abstract interface class EntryStore {
   Future<SavedEntry> replaceActivities(int entryId, Set<int> activityIds);
   Future<SavedEntry?> readById(int id);
   Future<SavedEntry?> readLatest();
+  Future<List<SavedEntry>> readDay(DateTime date);
   Future<List<SavedEntry>> readPage({DateTime? before});
   Future<HistorySummary> readSummary({
     required int days,
@@ -2143,6 +2144,24 @@ class EntryRepository
     ),
   );
 
+  /// Active entries of one civil local day, without inferring missing times.
+  ///
+  /// Exact event minutes sort first in ascending order; entries without an
+  /// exact minute follow by ascending ID so approximate periods never order
+  /// them. Callers still project and sort independently for presentation.
+  @override
+  Future<List<SavedEntry>> readDay(DateTime date) {
+    final day = _calendarDate(date);
+    return _database.transaction(
+      (txn) => _readEntries(
+        txn,
+        'deleted_at IS NULL AND date = ?',
+        [day],
+        orderBy: 'event_minute_of_day IS NULL, event_minute_of_day, id',
+      ),
+    );
+  }
+
   @override
   Future<List<SavedEntry>> readPage({DateTime? before}) {
     final beforeDate = before == null ? null : _calendarDate(before);
@@ -2170,10 +2189,9 @@ class EntryRepository
       final scales = await SqliteDiaryScaleCatalog.readDefinitions(txn);
       final rows = await txn.rawQuery(
         '''
-         SELECT e.id, e.date, e.sleep_minutes, r.scale_id, r.value
-         FROM entries e LEFT JOIN entry_ratings r ON r.entry_id = e.id
-         WHERE e.deleted_at IS NULL AND e.date >= ? AND e.date <= ?
-           AND (e.sleep_minutes IS NOT NULL OR r.scale_id IS NOT NULL)
+        SELECT e.id, e.date, e.sleep_minutes, r.scale_id, r.value
+        FROM entries e LEFT JOIN entry_ratings r ON r.entry_id = e.id
+        WHERE e.deleted_at IS NULL AND e.date >= ? AND e.date <= ?
       ''',
         [_calendarDate(window.start), _calendarDate(window.through)],
       );
@@ -2196,7 +2214,9 @@ class EntryRepository
      final entries = byEntry.values;
      return HistorySummary.fromWindow(
        window: window,
-       entries: entries.where((entry) => entry.ratings.isNotEmpty).map(
+       // Every active row is passed once so counts also include entries with
+       // only a note; sleep rows stay separate and never add counts.
+       entries: entries.map(
          (entry) => (date: entry.date, ratings: entry.ratings),
        ),
        scales: snapshot.scales,

@@ -109,7 +109,54 @@ void main() {
      expect(summary.average(summaryScaleId), 6);
    });
  
-   test('sleep averages include observed zero but exclude missing sleep', () async {
+  test('counts every active entry once including note-only and sleep-only', () async {
+    for (final scale in await repository.scaleCatalog.readAll()) {
+      if (!scale.isRequired) continue;
+      await repository.scaleCatalog.update(
+        scale.id,
+        DiaryScaleDraft(
+          name: scale.name,
+          isRequired: false,
+          color: scale.color,
+          marker: scale.marker,
+          contribution: scale.contribution,
+        ),
+      );
+    }
+    final day = DateTime(2024, 3, 10);
+    await repository.create(Entry(date: day, ratings: const {'mood': 6}));
+    await repository.create(
+      Entry(date: day, ratings: const {}, note: 'Note only'),
+    );
+    await repository.create(
+      Entry(date: day, ratings: const {}, sleepMinutes: 0),
+    );
+    await repository.create(
+      Entry(date: day, ratings: const {'energy': 4}, sleepMinutes: 300),
+    );
+    final trashed = await repository.create(
+      Entry(date: day, ratings: const {'mood': 1}, note: 'Trashed'),
+    );
+    await repository.moveToTrash(trashed);
+    final noteDay = DateTime(2024, 3, 11);
+    await repository.create(
+      Entry(date: noteDay, ratings: const {}, note: 'Only note'),
+    );
+
+    final summary = await repository.readSummary(days: 2, through: noteDay);
+    expect(summary.days.map((day) => day.entryCount), [4, 1]);
+    expect(summary.days[0].values, {
+      'mood': 6,
+      'energy': 4,
+      summaryScaleId: 5,
+    });
+    expect(summary.days[0].sleepMinutes, 300);
+    expect(summary.days[1].values, isEmpty);
+    expect(summary.days[1].sleepMinutes, isNull);
+    expect(summary.recordedDays.map((day) => day.date), [day]);
+  });
+
+  test('sleep averages include observed zero but exclude missing sleep', () async {
      await repository.create(
        Entry(
          date: DateTime(2024, 3, 10),

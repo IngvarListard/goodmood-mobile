@@ -63,6 +63,85 @@ void main() {
     expect(summary.average('energy'), isNull);
   });
 
+  test('days without entries report zero counts', () {
+    final summary = HistorySummary.calculate(
+      days: 3,
+      through: date,
+      entries: const [],
+      scales: [mood],
+    );
+    expect(summary.days.map((day) => day.entryCount), [0, 0, 0]);
+    expect(summary.days.map((day) => day.date), [
+      DateTime(2024, 2, 28),
+      DateTime(2024, 2, 29),
+      date,
+    ]);
+    expect(summary.recordedDays, isEmpty);
+  });
+
+  test(
+    'counts active entries per floating local date independently of ratings',
+    () {
+      final summary = HistorySummary.calculate(
+        days: 3,
+        through: date,
+        scales: [mood, anxiety, focus],
+        entries: [
+          (date: DateTime(2024, 2, 29, 23, 59), ratings: const {}),
+          (date: DateTime(2024, 2, 29, 8), ratings: const {'unknown': 7}),
+          (date: DateTime(2024, 3, 1, 0, 15), ratings: const {'focus': 5}),
+          (date: DateTime.utc(2024, 3, 1, 23, 30), ratings: const {}),
+          (date: DateTime(2024, 2, 27, 23, 59), ratings: const {'mood': 6}),
+          (date: DateTime(2024, 3, 2, 0, 1), ratings: const {'mood': 6}),
+        ],
+      );
+      expect(summary.days.map((day) => day.entryCount), [0, 2, 2]);
+      expect(summary.days[1].values, isEmpty);
+      expect(summary.days[1].sleepMinutes, isNull);
+      expect(summary.days[2].values['focus'], 5);
+      // Count-only days stay out of the existing ratings/sleep day collection.
+      expect(summary.recordedDays.map((day) => day.date), [date]);
+    },
+  );
+
+  test('entry counts ignore scale selection and sleep entries', () {
+    final entries = <({DateTime date, Map<String, int> ratings})>[
+      (date: date, ratings: const {}),
+      (date: date, ratings: const {'focus': 0}),
+      (date: date, ratings: const {'mood': 8}),
+    ];
+    for (final scales in [
+      [mood],
+      [anxiety],
+      [mood, anxiety, focus],
+      const <DiaryScale>[],
+    ]) {
+      final summary = HistorySummary.calculate(
+        days: 1,
+        through: date,
+        entries: entries,
+        scales: scales,
+        sleepEntries: [
+          (date: date, sleepMinutes: 420),
+          (date: date, sleepMinutes: 60),
+        ],
+      );
+      expect(summary.days.single.entryCount, 3);
+      expect(summary.days.single.sleepMinutes, 480);
+      expect(summary.averageSleepMinutes, 480);
+    }
+    final changed = HistorySummary.calculate(
+      days: 1,
+      through: date,
+      entries: entries,
+      scales: [
+        mood,
+        _scale('focus', ScaleContribution.none, enabled: false),
+      ],
+    );
+    expect(changed.days.single.entryCount, 3);
+  });
+
   test(
     'changing a disabled scale formula recomputes without rewriting ratings',
     () {

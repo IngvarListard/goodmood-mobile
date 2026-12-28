@@ -82,23 +82,34 @@ class SummaryWindow {
 }
 
  class SummaryDay {
-   const SummaryDay(this.date, this.values, {this.sleepMinutes});
+   const SummaryDay(
+     this.date,
+     this.values, {
+     this.sleepMinutes,
+     this.entryCount = 0,
+   });
  
    final DateTime date;
    final Map<String, double> values;
    final int? sleepMinutes;
+ 
+   /// Active diary entries on this local calendar date, including entries
+   /// without ratings or sleep.
+   final int entryCount;
  }
  
  class _Daily {
    Map<String, _Mean>? ratings;
    int? sleepMinutes;
+   int entryCount = 0;
  }
-
-class _SummaryDays extends ListBase<SummaryDay> {
-  _SummaryDays(this.window, this.recorded);
-
-  final SummaryWindow window;
-  final Map<int, SummaryDay> recorded;
+ 
+ class _SummaryDays extends ListBase<SummaryDay> {
+   _SummaryDays(this.window, this.recorded, this.entryCounts);
+ 
+   final SummaryWindow window;
+   final Map<int, SummaryDay> recorded;
+   final Map<int, int> entryCounts;
 
   @override
   int get length => window.days;
@@ -106,23 +117,29 @@ class _SummaryDays extends ListBase<SummaryDay> {
   @override
   set length(int value) => throw UnsupportedError('Summary days are read-only');
 
-  @override
-  SummaryDay operator [](int index) =>
-      recorded[index] ?? SummaryDay(window.dateAt(index), const {});
+   @override
+   SummaryDay operator [](int index) =>
+       recorded[index] ??
+       SummaryDay(
+         window.dateAt(index),
+         const {},
+         entryCount: entryCounts[index] ?? 0,
+       );
 
   @override
   void operator []=(int index, SummaryDay value) =>
       throw UnsupportedError('Summary days are read-only');
 }
 
-class HistorySummary {
-  HistorySummary._(
-    SummaryWindow window,
-     Map<int, SummaryDay> recorded,
-     this.scales,
-     this.averageSleepMinutes,
-   )
-    : days = _SummaryDays(window, recorded),
+ class HistorySummary {
+   HistorySummary._(
+     SummaryWindow window,
+      Map<int, SummaryDay> recorded,
+      Map<int, int> entryCounts,
+      this.scales,
+      this.averageSleepMinutes,
+    )
+    : days = _SummaryDays(window, recorded, entryCounts),
       recordedDays = recorded.values;
 
   /// Scores present participating ratings using the current formula, including
@@ -157,35 +174,39 @@ class HistorySummary {
      sleepEntries: sleepEntries,
   );
 
-  /// The repository supplies only non-deleted entries.
+  /// The repository supplies only active (non-deleted) entries. Every active
+  /// entry appears once in [entries], including entries without ratings or
+  /// sleep; [sleepEntries] contributes sleep data and never adds entry counts.
   factory HistorySummary.fromWindow({
     required SummaryWindow window,
     required Iterable<({DateTime date, Map<String, int> ratings})> entries,
      required List<DiaryScale> scales,
      Iterable<({DateTime date, int sleepMinutes})> sleepEntries = const [],
    }) {
-     final byIndex = <int, _Daily>{};
-    final byId = {for (final scale in scales) scale.id: scale};
-    for (final entry in entries) {
-      final index = window.indexOf(entry.date);
-      if (index == -1) continue;
-      Map<String, _Mean>? daily;
-      var scoreTotal = 0;
-      var scoreCount = 0;
-      for (final MapEntry(key: id, value: raw) in entry.ratings.entries) {
-        final scale = byId[id];
-        if (scale == null) continue;
-         daily ??= (byIndex.putIfAbsent(index, _Daily.new).ratings ??= {});
-        (daily[id] ??= _Mean()).add(raw);
-        final value = _contribution(scale, raw);
-        if (value == null) continue;
-        scoreTotal += value;
-        scoreCount++;
-      }
-      if (scoreCount != 0) {
-        (daily![summaryScaleId] ??= _Mean()).add(scoreTotal / scoreCount);
-      }
-    }
+    final byIndex = <int, _Daily>{};
+     final byId = {for (final scale in scales) scale.id: scale};
+     for (final entry in entries) {
+       final index = window.indexOf(entry.date);
+       if (index == -1) continue;
+       final entryDaily = byIndex.putIfAbsent(index, _Daily.new);
+       entryDaily.entryCount++;
+       Map<String, _Mean>? daily;
+       var scoreTotal = 0;
+       var scoreCount = 0;
+       for (final MapEntry(key: id, value: raw) in entry.ratings.entries) {
+         final scale = byId[id];
+         if (scale == null) continue;
+          daily ??= (entryDaily.ratings ??= {});
+         (daily[id] ??= _Mean()).add(raw);
+         final value = _contribution(scale, raw);
+         if (value == null) continue;
+         scoreTotal += value;
+         scoreCount++;
+       }
+       if (scoreCount != 0) {
+         (daily![summaryScaleId] ??= _Mean()).add(scoreTotal / scoreCount);
+       }
+     }
      var sleepTotal = 0;
      var sleepDays = 0;
      for (final entry in sleepEntries) {
@@ -199,9 +220,12 @@ class HistorySummary {
      }
      final indices = byIndex.keys.toList()..sort();
      final recorded = <int, SummaryDay>{};
+     final entryCounts = <int, int>{};
      for (final index in indices) {
        final daily = byIndex[index]!;
+       if (daily.entryCount != 0) entryCounts[index] = daily.entryCount;
        final ratings = daily.ratings;
+       if (ratings == null && daily.sleepMinutes == null) continue;
        recorded[index] = SummaryDay(
          window.dateAt(index),
          ratings == null
@@ -211,18 +235,20 @@ class HistorySummary {
                    item.key: item.value.value,
                }),
          sleepMinutes: daily.sleepMinutes,
+         entryCount: daily.entryCount,
        );
      }
      return HistorySummary._(
        window,
        recorded,
+       entryCounts,
        List.unmodifiable(scales),
        sleepDays == 0 ? null : (sleepTotal + sleepDays ~/ 2) ~/ sleepDays,
      );
   }
 
-  final List<SummaryDay> days;
-
+   final List<SummaryDay> days;
+ 
    /// Days with ratings or sleep, in ascending civil-date order.
    final Iterable<SummaryDay> recordedDays;
  

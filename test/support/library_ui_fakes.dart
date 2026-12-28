@@ -443,6 +443,29 @@ class FakeEntryStore implements EntryStore {
   }
 
   @override
+  Future<List<SavedEntry>> readDay(DateTime date) async {
+    if (failRead) throw StateError('read entries');
+    return items.values
+        .where(
+          (item) =>
+              item.entry.date.year == date.year &&
+              item.entry.date.month == date.month &&
+              item.entry.date.day == date.day,
+        )
+        .toList()
+      ..sort((a, b) {
+        final aMinute = a.entry.eventMinuteOfDay;
+        final bMinute = b.entry.eventMinuteOfDay;
+        if (aMinute != bMinute) {
+          if (aMinute == null) return 1;
+          if (bMinute == null) return -1;
+          return aMinute.compareTo(bMinute);
+        }
+        return a.id.compareTo(b.id);
+      });
+  }
+
+  @override
   Future<List<SavedEntry>> readPage({DateTime? before}) async {
     if (failRead) throw StateError('read entries');
     final all = items.values.toList()
