@@ -7,14 +7,14 @@ class _DayTable extends StatefulWidget {
     required this.width,
     required this.peakSleep,
     required this.selectedIndex,
-    required this.onSelect,
+    required this.onOpenDay,
   });
   final HistorySummary data;
   final List<_Series> series;
   final double width;
   final int peakSleep;
   final int selectedIndex;
-  final ValueChanged<int> onSelect;
+  final ValueChanged<DateTime> onOpenDay;
 
   @override
   State<_DayTable> createState() => _DayTableState();
@@ -22,12 +22,28 @@ class _DayTable extends StatefulWidget {
 
 class _DayTableState extends State<_DayTable> {
   final _horizontal = ScrollController(keepScrollOffset: false);
+  final _horizontalOffset = ValueNotifier<double>(0);
   Drag? _drag;
+  double? _manualDragOffset;
+  double _maxHorizontalExtent = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _horizontal.addListener(_trackHorizontalOffset);
+  }
+
+  void _trackHorizontalOffset() {
+    if (!_horizontal.hasClients) return;
+    _horizontalOffset.value = _horizontal.offset;
+  }
 
   @override
   void dispose() {
     _drag?.cancel();
+    _horizontal.removeListener(_trackHorizontalOffset);
     _horizontal.dispose();
+    _horizontalOffset.dispose();
     super.dispose();
   }
 
@@ -102,8 +118,30 @@ class _DayTableState extends State<_DayTable> {
       );
     }
     final available = widget.width;
-    // Retain a touch target for horizontal scrolling next to the frozen date.
-    final maxFrozen = math.max(available / 2, available - 48);
+    final cap = digits.copyWith(fontWeight: FontWeight.w700);
+    final maxCount = days.fold<int>(
+      0,
+      (value, day) => math.max(value, day.entryCount),
+    );
+    final badgeWidth = math.max(24.0, measure('$maxCount', cap, 14));
+    final countHeader = measure(l.dayReviewEntries, bold, 0);
+    final countContentWidth = badgeWidth + 4 + 16 + cellPadding.horizontal;
+    final measuredCountWidth = math.max(
+      56.0,
+      math.max(countContentWidth, countHeader / 2 + cellPadding.horizontal),
+    );
+    // Keep room for the frozen date and a scrollable metrics target even at
+    // extreme text scaling.
+    final countWidth = math.min(
+      measuredCountWidth,
+      math.max(56.0, available - 96),
+    );
+    final countHeaderLines = countHeader + cellPadding.horizontal <= countWidth
+        ? 1
+        : 2;
+    final maxFrozen = series.isEmpty
+        ? math.max(0.0, available - countWidth)
+        : math.max(48.0, available - countWidth - 32);
     final wrapDate = !singleYear && dateWidth > maxFrozen;
     final dayAndMonth = wrapDate ? DateFormat.Md(l.localeName) : null;
     final year = wrapDate ? DateFormat.y(l.localeName) : null;
@@ -122,7 +160,10 @@ class _DayTableState extends State<_DayTable> {
       );
     }
     painter.text = TextSpan(text: '0', style: dateStyle);
-    final headerHeight = math.max(18.0, painter.preferredLineHeight + 3);
+    final headerHeight = math.max(
+      18.0,
+      painter.preferredLineHeight * countHeaderLines + 3,
+    );
     final rowHeight = math.max(
       48.0,
       painter.preferredLineHeight * (wrapDate ? 2 : 1) + 3,
@@ -150,13 +191,17 @@ class _DayTableState extends State<_DayTable> {
     painter.dispose();
 
     final total = widths.fold<double>(0, (a, b) => a + b);
-    final frozen = math.min(dateWidth, maxFrozen);
-    final scroll = total + dateWidth > available;
-    final space = scroll
+    final naturalTotal = dateWidth + total + countWidth;
+    final scroll = series.isNotEmpty && naturalTotal > available;
+    final frozen = scroll || series.isEmpty
+        ? math.min(dateWidth, maxFrozen)
+        : dateWidth;
+    final space = scroll || series.isEmpty
         ? 0.0
-        : (available - dateWidth - total) / series.length;
-    final viewportWidth = available - frozen;
-    final contentWidth = math.max(total, viewportWidth);
+        : (available - dateWidth - countWidth - total) / series.length;
+    final viewportWidth = math.max(0.0, available - frozen - countWidth);
+    final contentWidth = math.max(total + space * series.length, viewportWidth);
+    _maxHorizontalExtent = math.max(0.0, contentWidth - viewportWidth);
 
     Widget cell(
       String value,
@@ -164,6 +209,8 @@ class _DayTableState extends State<_DayTable> {
       required bool header,
       bool date = false,
       Key? textKey,
+      TextStyle? style,
+      int? maxLines,
     }) => Container(
       height: header ? headerHeight : rowHeight,
       alignment: date ? AlignmentDirectional.centerStart : Alignment.center,
@@ -173,12 +220,14 @@ class _DayTableState extends State<_DayTable> {
         key: textKey,
         semanticsLabel: label,
         locale: locale,
-        style: date
-            ? dateStyle
-            : header
-            ? bold
-            : digits,
-        maxLines: date && !header && wrapDate ? 2 : 1,
+        style:
+            style ??
+            (date
+                ? dateStyle
+                : header
+                ? bold
+                : digits),
+        maxLines: maxLines ?? (date && !header && wrapDate ? 2 : 1),
         overflow: TextOverflow.ellipsis,
       ),
     );
@@ -202,11 +251,74 @@ class _DayTableState extends State<_DayTable> {
       );
     }
 
+    Widget countBadge(SummaryDay day, String key) {
+      final zero = day.entryCount == 0;
+      return Container(
+        constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: zero
+              ? Color.alphaBlend(
+                  colors.outlineVariant.withValues(alpha: .55),
+                  colors.surface,
+                )
+              : colors.primaryContainer,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          '${day.entryCount}',
+          key: ValueKey('summary-day-count-$key'),
+          semanticsLabel: dayReviewEntryCount(context, day.entryCount),
+          locale: locale,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: cap.copyWith(
+            color: zero ? colors.onSurfaceVariant : colors.onPrimaryContainer,
+          ),
+        ),
+      );
+    }
+
+    Widget countCell(SummaryDay? day, String key, String semanticDate) {
+      if (day == null) {
+        return cell(
+          l.dayReviewEntries,
+          l.dayReviewEntries,
+          header: true,
+          maxLines: countHeaderLines,
+        );
+      }
+      final openable = day.entryCount > 0;
+      return Container(
+        height: rowHeight,
+        padding: cellPadding,
+        alignment: Alignment.center,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Flexible(child: countBadge(day, key)),
+            if (openable) ...[
+              const SizedBox(width: 4),
+              Icon(
+                Icons.chevron_right,
+                key: ValueKey('summary-day-arrow-$key'),
+                size: 16,
+                color: colors.primary,
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
     Widget row(int row) {
       final header = row < 0;
       final index = days.length - 1 - row;
       final day = header ? null : days[index];
       final semanticDate = day == null ? l.date : fullDates.format(day.date);
+      final key = day == null ? '' : keyDates.format(day.date);
       final date = cell(
         day == null
             ? dateHeading
@@ -219,23 +331,24 @@ class _DayTableState extends State<_DayTable> {
         header: header,
         date: true,
       );
-      final metrics = Row(
-        children: [
-          for (var i = 0; i < series.length; i++)
-            SizedBox(
-              width: widths[i] + space,
-              child: metricCell(series[i], day, semanticDate),
-            ),
-        ],
-      );
+      final metrics = series.isEmpty
+          ? const SizedBox.shrink()
+          : Row(
+              children: [
+                for (var i = 0; i < series.length; i++)
+                  SizedBox(
+                    width: widths[i] + space,
+                    child: metricCell(series[i], day, semanticDate),
+                  ),
+              ],
+            );
       final Widget contents;
-      if (!scroll) {
+      if (series.isEmpty || !scroll) {
         contents = metrics;
       } else if (header) {
-        contents = SingleChildScrollView(
-          key: const ValueKey('summary-metrics-scroll'),
+        contents = _MetricsHeader(
           controller: _horizontal,
-          scrollDirection: Axis.horizontal,
+          offset: _horizontalOffset,
           child: metrics,
         );
       } else {
@@ -246,71 +359,106 @@ class _DayTableState extends State<_DayTable> {
           onHorizontalDragStart: (details) {
             if (_horizontal.hasClients) {
               _drag = _horizontal.position.drag(details, () => _drag = null);
+            } else {
+              _manualDragOffset = _horizontalOffset.value;
             }
           },
-          onHorizontalDragUpdate: (details) => _drag?.update(details),
-          onHorizontalDragEnd: (details) => _drag?.end(details),
-          onHorizontalDragCancel: () => _drag?.cancel(),
+          onHorizontalDragUpdate: (details) {
+            if (_drag case final drag?) {
+              drag.update(details);
+            } else if (_manualDragOffset case final start?) {
+              final delta = details.primaryDelta ?? 0;
+              final next =
+                  (start +
+                          (Directionality.of(context) == TextDirection.ltr
+                              ? -delta
+                              : delta))
+                      .clamp(0.0, _maxHorizontalExtent)
+                      .toDouble();
+              _manualDragOffset = next;
+              _horizontalOffset.value = next;
+            }
+          },
+          onHorizontalDragEnd: (details) {
+            _drag?.end(details);
+            _drag = null;
+            _manualDragOffset = null;
+          },
+          onHorizontalDragCancel: () {
+            _drag?.cancel();
+            _drag = null;
+            _manualDragOffset = null;
+          },
           child: ClipRect(
             child: OverflowBox(
               minWidth: contentWidth,
               maxWidth: contentWidth,
               alignment: AlignmentDirectional.centerStart,
               child: AnimatedBuilder(
-                animation: _horizontal,
+                animation: _horizontalOffset,
                 child: metrics,
-                builder: (context, child) {
-                  final offset = _horizontal.hasClients
-                      ? _horizontal.offset
-                      : 0.0;
-                  return Transform.translate(
-                    offset: Offset(
-                      Directionality.of(context) == TextDirection.ltr
-                          ? -offset
-                          : offset,
-                      0,
-                    ),
-                    child: child,
-                  );
-                },
+                builder: (context, child) => Transform.translate(
+                  offset: Offset(
+                    Directionality.of(context) == TextDirection.ltr
+                        ? -_horizontalOffset.value
+                        : _horizontalOffset.value,
+                    0,
+                  ),
+                  child: child,
+                ),
               ),
             ),
           ),
         );
       }
-      return ColoredBox(
-        color: header
-            ? headerColor
-            : row.isOdd
-            ? stripe
-            : colors.surface,
-        child: Semantics(
-          header: header,
-          child: Row(
-            children: [
-              SizedBox(
-                width: scroll ? frozen : dateWidth,
-                child: day == null
-                    ? date
-                    : Semantics(
-                        button: true,
-                        selected: index == widget.selectedIndex,
-                        child: Material(
-                          color: index == widget.selectedIndex
-                              ? colors.primaryContainer
-                              : Colors.transparent,
-                          child: InkWell(
-                            key: ValueKey(
-                              'summary-day-${keyDates.format(day.date)}',
-                            ),
-                            onTap: () => widget.onSelect(index),
-                            child: date,
-                          ),
-                        ),
-                      ),
+      final dateCell = SizedBox(
+        width: frozen,
+        child: header
+            ? date
+            : ColoredBox(
+                color: index == widget.selectedIndex
+                    ? colors.primaryContainer
+                    : Colors.transparent,
+                child: date,
               ),
-              Expanded(child: contents),
-            ],
+      );
+      final count = SizedBox(
+        width: countWidth,
+        child: countCell(day, key, semanticDate),
+      );
+      final line = Row(
+        children: [
+          dateCell,
+          Expanded(child: contents),
+          count,
+        ],
+      );
+      if (header) {
+        return ColoredBox(
+          color: headerColor,
+          child: Semantics(header: true, child: line),
+        );
+      }
+      final openable = day!.entryCount > 0;
+      final label = [
+        semanticDate,
+        for (final item in series)
+          '${item.name}: ${_dayValue(l, number, item, day) ?? l.summaryNoData}',
+        dayReviewEntryCount(context, day.entryCount),
+      ].join(', ');
+      return Semantics(
+        button: openable,
+        enabled: openable,
+        label: label,
+        onTap: openable ? () => widget.onOpenDay(day.date) : null,
+        excludeSemantics: true,
+        child: Material(
+          color: row.isOdd ? stripe : colors.surface,
+          child: InkWell(
+            key: ValueKey('summary-day-$key'),
+            excludeFromSemantics: true,
+            onTap: openable ? () => widget.onOpenDay(day.date) : null,
+            child: line,
           ),
         ),
       );
@@ -327,4 +475,46 @@ class _DayTableState extends State<_DayTable> {
       ],
     );
   }
+}
+
+class _MetricsHeader extends StatefulWidget {
+  const _MetricsHeader({
+    required this.controller,
+    required this.offset,
+    required this.child,
+  });
+
+  final ScrollController controller;
+  final ValueListenable<double> offset;
+  final Widget child;
+
+  @override
+  State<_MetricsHeader> createState() => _MetricsHeaderState();
+}
+
+class _MetricsHeaderState extends State<_MetricsHeader> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _restore());
+  }
+
+  void _restore() {
+    if (!mounted || !widget.controller.hasClients) return;
+    final position = widget.controller.position;
+    final target = widget.offset.value
+        .clamp(0.0, position.maxScrollExtent)
+        .toDouble();
+    if ((position.pixels - target).abs() > .5) {
+      widget.controller.jumpTo(target);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    key: const ValueKey('summary-metrics-scroll'),
+    controller: widget.controller,
+    scrollDirection: Axis.horizontal,
+    child: widget.child,
+  );
 }

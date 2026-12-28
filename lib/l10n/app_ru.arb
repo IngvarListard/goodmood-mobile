@@ -553,5 +553,16 @@
   "matchConditionMissing": "{name} — нет оценки",
   "@matchConditionMissing": {"placeholders": {"name": {"type": "String"}}},
   "matchDayToday": "сегодня",
-  "matchDayYesterday": "вчера"
+  "matchDayYesterday": "вчера",
+  "dayReviewTitle": "Обзор дня",
+  "dayReviewPreviousDay": "Предыдущий день",
+  "dayReviewNextDay": "Следующий день",
+  "dayReviewChooseDate": "Выбрать дату: {date}",
+  "@dayReviewChooseDate": {"placeholders": {"date": {"type": "String"}}},
+  "dayReviewEntries": "Записи",
+  "dayReviewEntryCount": "{count, plural, one{{count} запись} few{{count} записи} many{{count} записей} other{{count} записей}}",
+  "@dayReviewEntryCount": {"placeholders": {"count": {"type": "int"}}},
+  "dayReviewEmptyTitle": "В этот день записей нет",
+  "dayReviewEmptyText": "Записи можно добавлять не каждый день. Откройте соседний день или выберите дату в календаре.",
+  "dayReviewReadError": "Не удалось прочитать этот день. Попробуйте снова."
 }

@@ -3,7 +3,10 @@ import 'dart:async';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:goodmood_mobile/entries/day_review_screen.dart';
+import 'package:goodmood_mobile/entries/entry.dart';
 import 'package:goodmood_mobile/entries/entry_repository.dart';
 import 'package:goodmood_mobile/entries/history_summary.dart';
 import 'package:goodmood_mobile/entries/summary_screen.dart';
@@ -84,9 +87,14 @@ class _Store implements EntryStore {
 
   final List<DiaryScale> _scales;
   bool failRead = false;
+  bool failDayRead = false;
   DateTime? emptyBefore;
   final pending = <int, Completer<HistorySummary>>{};
   final sleepByDaysAgo = <int, int>{};
+  List<({DateTime date, Map<String, int> ratings})>? summaryEntries;
+  final dayEntries = <DateTime, List<SavedEntry>>{};
+  int readSummaryCalls = 0;
+  int readDayCalls = 0;
 
   @override
   final _Catalog scaleCatalog = _Catalog();
@@ -96,8 +104,27 @@ class _Store implements EntryStore {
     required int days,
     required DateTime through,
   }) async {
+    readSummaryCalls++;
     if (failRead) throw StateError('synthetic read failure');
     if (pending[days] case final read?) return read.future;
+    final entries =
+        summaryEntries ??
+        (through.isBefore(emptyBefore ?? through)
+            ? const <({DateTime date, Map<String, int> ratings})>[]
+            : <({DateTime date, Map<String, int> ratings})>[
+                (
+                  date: DateTime(through.year, through.month, through.day),
+                  ratings: {
+                    for (final scale in _scales)
+                      if (scale.id == 'current' || scale.id.startsWith('wide'))
+                        scale.id: 0,
+                  },
+                ),
+                (
+                  date: DateTime(through.year, through.month, through.day - 10),
+                  ratings: const {'historical': 9},
+                ),
+              ]);
     return HistorySummary.calculate(
       days: days,
       through: through,
@@ -109,28 +136,31 @@ class _Store implements EntryStore {
             sleepMinutes: episode.value,
           ),
       ],
-      entries: through.isBefore(emptyBefore ?? through)
-          ? const []
-          : [
-              (
-                date: DateTime(through.year, through.month, through.day),
-                ratings: {
-                  for (final scale in _scales)
-                    if (scale.id == 'current' || scale.id.startsWith('wide'))
-                      scale.id: 0,
-                },
-              ),
-              (
-                date: DateTime(through.year, through.month, through.day - 10),
-                ratings: const {'historical': 9},
-              ),
-            ],
+      entries: entries,
     );
+  }
+
+  @override
+  Future<List<SavedEntry>> readDay(DateTime date) async {
+    readDayCalls++;
+    if (failDayRead) throw StateError('synthetic day read failure');
+    return dayEntries[DateTime(date.year, date.month, date.day)] ?? const [];
   }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
+
+SavedEntry _savedEntry(
+  int id,
+  DateTime date, {
+  Map<String, int> ratings = const {},
+  int? minute,
+}) => SavedEntry(
+  id: id,
+  createdAt: DateTime.utc(date.year, date.month, date.day, 12),
+  entry: Entry(date: date, ratings: ratings, eventMinuteOfDay: minute),
+);
 
 /// Локализация захватывается при первой сборке, чтобы ожидания не зависели
 /// от точного текста ARB (значение переименовывается отдельно).
@@ -163,6 +193,11 @@ Widget _app(
 );
 
 String get _stateName => _l10n!.summaryOverall;
+
+String _keyDate(DateTime date) =>
+    '${date.year.toString().padLeft(4, '0')}-'
+    '${date.month.toString().padLeft(2, '0')}-'
+    '${date.day.toString().padLeft(2, '0')}';
 
 Finder _chip(String id) => find.descendant(
   of: find.byKey(ValueKey('summary-series-$id')),
@@ -221,6 +256,15 @@ Future<void> _reveal(WidgetTester tester, Finder target) async {
     200,
     scrollable: find.byType(Scrollable).first,
   );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tapChartDay(WidgetTester tester, int index, int days) async {
+  await _showControls(tester);
+  final rect = tester.getRect(_control('chart'));
+  const inset = 14.0;
+  final x = inset + index * (rect.width - 2 * inset) / (days - 1);
+  await tester.tapAt(Offset(rect.left + x, rect.center.dy));
   await tester.pumpAndSettle();
 }
 
@@ -313,10 +357,7 @@ void main() {
     await _showAverages(tester);
     expect(_text(tester, 'average-sleep'), _sleepLabel(3, '38'));
 
-    await _showControls(tester);
-    await _reveal(tester, _control('day-2026-12-15'));
-    await _tap(tester, _control('day-2026-12-15'));
-    await _showControls(tester);
+    await _tapChartDay(tester, 5, 7); // Dec 15 is second from the right.
     expect(_text(tester, 'selected-value-sleep'), _sleepLabel(0, '00'));
 
     await _tap(tester, _chip(sleepSeriesId));
@@ -721,7 +762,8 @@ void main() {
       await tester.tap(_chip('current'));
       await tester.pumpAndSettle();
       expect(find.text('Current scale: 0'), findsNothing);
-      expect(find.text('Date'), findsNothing);
+      expect(find.text(_l10n!.summarySelect), findsOneWidget);
+      expect(find.text('Date'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(preview, findsOneWidget);
@@ -796,6 +838,241 @@ void main() {
     expect(find.text('No data'), findsOneWidget);
     expect(find.text('0'), findsNothing);
   });
+
+  testWidgets(
+    'summary rows count active entries and open day review for the same date',
+    (tester) async {
+      tester.view.physicalSize = const Size(420, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final store = _Store();
+      const ratings = <Map<String, int>>[
+        {'current': 1},
+        {'current': 2},
+        {'current': 3},
+        {'current': 4},
+        <String, int>{},
+      ];
+      store.summaryEntries = [
+        for (final entry in ratings) (date: _today, ratings: entry),
+      ];
+      store.dayEntries[_today] = [
+        for (var i = 0; i < ratings.length; i++)
+          _savedEntry(i + 1, _today, ratings: ratings[i], minute: 60 * (i + 1)),
+      ];
+      await tester.pumpWidget(_app(SummaryScreen(store: store, now: _clock)));
+      await tester.pumpAndSettle();
+
+      expect(find.text(_l10n!.dayReviewEntries), findsOneWidget);
+      for (var offset = 0; offset < 7; offset++) {
+        final date = DateTime(_today.year, _today.month, _today.day - offset);
+        final key = _keyDate(date);
+        expect(_text(tester, 'day-count-$key'), offset == 0 ? '5' : '0');
+        expect(
+          find.byKey(ValueKey('summary-day-arrow-$key')),
+          offset == 0 ? findsOneWidget : findsNothing,
+        );
+      }
+      final fullDate = DateFormat.yMMMd('en').format(_today);
+      final dateCell = _tableCell(fullDate);
+      final metric = _tableCell('$fullDate, Current scale: 2.5');
+      final count = _control('day-count-2026-12-16');
+      final arrow = _control('day-arrow-2026-12-16');
+      for (final target in [dateCell, metric, count, arrow]) {
+        await _tap(tester, target);
+        expect(find.byType(DayReviewScreen), findsOneWidget);
+        final review = tester.widget<DayReviewScreen>(
+          find.byType(DayReviewScreen),
+        );
+        expect(review.store, same(store));
+        expect(review.initialDate, _today);
+        expect(review.now!(), _today);
+        expect(
+          tester
+              .widget<Text>(find.byKey(const ValueKey('day-review-count')))
+              .data,
+          _l10n!.dayReviewEntryCount(5),
+        );
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.byType(DayReviewScreen), findsNothing);
+      }
+      expect(store.readSummaryCalls, 1);
+
+      // Deselect every scale: counts and active-row navigation remain.
+      await _showControls(tester);
+      await _tap(tester, _chip(summaryScaleId));
+      await _tap(tester, _chip('current'));
+      expect(find.text(_l10n!.summarySelect), findsOneWidget);
+      expect(_control('chart'), findsNothing);
+      expect(find.text(_l10n!.dayReviewEntries), findsOneWidget);
+      expect(_text(tester, 'day-count-2026-12-16'), '5');
+      expect(_text(tester, 'day-count-2026-12-15'), '0');
+      await _showControls(tester);
+      await _reveal(tester, _control('day-2026-12-16'));
+      await _tap(tester, _control('day-2026-12-16'));
+      expect(find.byType(DayReviewScreen), findsOneWidget);
+      expect(
+        tester
+            .widget<DayReviewScreen>(find.byType(DayReviewScreen))
+            .initialDate,
+        _today,
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(store.readSummaryCalls, 1);
+    },
+  );
+
+  testWidgets('zero-count rows are disabled and have no arrow', (tester) async {
+    tester.view.physicalSize = const Size(420, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final store = _Store();
+    store.dayEntries[_today] = [
+      _savedEntry(1, _today, ratings: const {'current': 5}, minute: 60),
+    ];
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(_app(SummaryScreen(store: store, now: _clock)));
+    await tester.pumpAndSettle();
+
+    final zeroDate = DateTime(_today.year, _today.month, _today.day - 1);
+    final zeroKey = _keyDate(zeroDate);
+    expect(_text(tester, 'day-count-$zeroKey'), '0');
+    expect(find.byKey(ValueKey('summary-day-arrow-$zeroKey')), findsNothing);
+    SemanticsData rowData(DateTime date, int count) => find.semantics
+        .byPredicate((node) {
+          final data = node.getSemanticsData();
+          return data.label.startsWith(
+                '${DateFormat.yMMMd('en').format(date)}, ',
+              ) &&
+              data.label.endsWith(_l10n!.dayReviewEntryCount(count));
+        })
+        .evaluate()
+        .single
+        .getSemanticsData();
+    final zero = rowData(zeroDate, 0);
+    expect(zero.hasAction(SemanticsAction.tap), isFalse);
+    final active = rowData(_today, 1);
+    expect(active.hasAction(SemanticsAction.tap), isTrue);
+    semantics.dispose();
+
+    await _tap(tester, _control('day-$zeroKey'));
+    expect(find.byType(DayReviewScreen), findsNothing);
+    expect(store.readDayCalls, 0);
+    await _tap(tester, _control('day-${_keyDate(_today)}'));
+    expect(find.byType(DayReviewScreen), findsOneWidget);
+    expect(store.readDayCalls, 1);
+  });
+
+  testWidgets(
+    'day review route preserves range, scale selection and both scroll offsets',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final store = _Store(_wideScales.take(6).toList());
+      final end = DateTime(2026, 11, 16);
+      store.dayEntries[end] = [
+        _savedEntry(1, end, ratings: const {'wide0': 4}, minute: 600),
+      ];
+      await tester.pumpWidget(_app(SummaryScreen(store: store, now: _clock)));
+      await tester.pumpAndSettle();
+
+      await _tap(tester, find.text(_l10n!.summaryWindow(30)));
+      await _tap(tester, _control('prev'));
+      final range = _visibleRange(tester);
+      expect(range, contains('Nov 16, 2026'));
+      await _tap(tester, _chip('wide0'));
+      expect(tester.widget<FilterChip>(_chip('wide0')).selected, isFalse);
+      expect(store.scaleCatalog.hidden, {'wide0'});
+
+      final row = find.byKey(ValueKey('summary-day-${_keyDate(end)}'));
+      final outer = find.byType(Scrollable).first;
+      final scroll = find.byKey(const ValueKey('summary-metrics-scroll'));
+      await tester.scrollUntilVisible(scroll, 50, scrollable: outer);
+      await tester.pumpAndSettle();
+      expect(row, findsOneWidget);
+      final vertical = _summaryPosition(tester);
+      if (vertical.pixels < 10) {
+        vertical.jumpTo(10);
+        await tester.pump();
+      }
+      expect(scroll, findsOneWidget);
+      final horizontal = tester
+          .widget<SingleChildScrollView>(scroll)
+          .controller!;
+      expect(horizontal.position.maxScrollExtent, greaterThan(0));
+      horizontal.jumpTo(60);
+      await tester.pump();
+      final verticalOffset = _summaryPosition(tester).pixels;
+      final horizontalOffset = horizontal.offset;
+      expect(verticalOffset, greaterThan(0));
+      expect(horizontalOffset, greaterThan(0));
+      final reads = store.readSummaryCalls;
+      final dayReads = store.readDayCalls;
+
+      await _tap(tester, row);
+      expect(find.byType(DayReviewScreen), findsOneWidget);
+      expect(
+        tester
+            .widget<DayReviewScreen>(find.byType(DayReviewScreen))
+            .initialDate,
+        end,
+      );
+      expect(store.readSummaryCalls, reads);
+      expect(store.readDayCalls, dayReads + 1);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DayReviewScreen), findsNothing);
+      expect(store.scaleCatalog.hidden, {'wide0'});
+      expect(store.readSummaryCalls, reads);
+      expect(_summaryPosition(tester).pixels, verticalOffset);
+      expect(
+        tester.widget<SingleChildScrollView>(scroll).controller!.offset,
+        horizontalOffset,
+      );
+      await _showControls(tester);
+      expect(_visibleRange(tester), range);
+      expect(tester.widget<FilterChip>(_chip('wide0')).selected, isFalse);
+
+      // A row reached after the table header scrolled away still pushes and
+      // returns without losing either offset; the header restores horizontal
+      // position when it scrolls back into view.
+      final older = find.byKey(const ValueKey('summary-day-2026-11-06'));
+      await _reveal(tester, older);
+      final olderVertical = _summaryPosition(tester).pixels;
+      final dayReadsBeforeOlder = store.readDayCalls;
+      await _tap(tester, older);
+      expect(find.byType(DayReviewScreen), findsOneWidget);
+      expect(
+        tester
+            .widget<DayReviewScreen>(find.byType(DayReviewScreen))
+            .initialDate,
+        DateTime(2026, 11, 6),
+      );
+      expect(store.readDayCalls, dayReadsBeforeOlder + 1);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(_summaryPosition(tester).pixels, olderVertical);
+      await _showControls(tester);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        scroll,
+        50,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<SingleChildScrollView>(scroll).controller!.offset,
+        horizontalOffset,
+      );
+    },
+  );
 
   testWidgets('large text scrolls only the metric columns and pins the date', (
     tester,

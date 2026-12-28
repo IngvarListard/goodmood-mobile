@@ -1774,4 +1774,42 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get matchDayYesterday => 'yesterday';
+
+  @override
+  String get dayReviewTitle => 'Day review';
+
+  @override
+  String get dayReviewPreviousDay => 'Previous day';
+
+  @override
+  String get dayReviewNextDay => 'Next day';
+
+  @override
+  String dayReviewChooseDate(String date) {
+    return 'Choose date: $date';
+  }
+
+  @override
+  String get dayReviewEntries => 'Entries';
+
+  @override
+  String dayReviewEntryCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count entries',
+      one: '$count entry',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get dayReviewEmptyTitle => 'No entries on this day';
+
+  @override
+  String get dayReviewEmptyText =>
+      'Entries are not added every day. Open a neighboring day or pick a date in the calendar.';
+
+  @override
+  String get dayReviewReadError => 'Could not read this day. Please try again.';
 }

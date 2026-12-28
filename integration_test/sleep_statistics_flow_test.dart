@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 // ignore: deprecated_member_use
@@ -7,7 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:goodmood_mobile/entries/entry.dart';
 import 'package:goodmood_mobile/entries/entry_repository.dart';
-import 'package:goodmood_mobile/entries/entry_schema.dart';
 import 'package:goodmood_mobile/entries/summary_screen.dart';
 import 'package:goodmood_mobile/l10n/app_localizations.dart';
 import 'package:goodmood_mobile/main.dart';
@@ -175,10 +175,18 @@ Future<void> _show(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _selectTableDay(WidgetTester tester, int age) async {
-  final date = _key('summary-day-${EntrySchema.formatDay(_day(age))}');
-  await _show(tester, date);
-  await tester.tap(date);
+Future<void> _selectChartDay(WidgetTester tester, int age) async {
+  final chart = _key('summary-chart');
+  await _show(tester, chart);
+  final context = tester.element(chart);
+  final labelWidth = MediaQuery.textScalerOf(context).scale(10) * 1.6;
+  final inset = math.max(14.0, labelWidth / 2);
+  final rect = tester.getRect(chart);
+  final margin = math.min(inset, rect.width / 2);
+  final span = rect.width - 2 * margin;
+  final index = (_week.length - 1) - age;
+  final x = margin + index * span / math.max(1, _week.length - 1);
+  await tester.tapAt(Offset(rect.left + x, rect.center.dy));
   await tester.pumpAndSettle();
 }
 
@@ -342,7 +350,7 @@ void main() {
           (2, l.summarySleepDuration(0, '00')),
           (3, l.summarySleepDuration(7, '15')),
         ]) {
-          await _selectTableDay(tester, age);
+          await _selectChartDay(tester, age);
           expect(tester.widget<Text>(selected).data, '$sleepName: $duration');
           await tester.ensureVisible(_chip(sleepSeriesId));
           await tester.pumpAndSettle();

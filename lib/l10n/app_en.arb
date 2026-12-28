@@ -556,5 +556,16 @@
   "matchConditionMissing": "{name} — no score",
   "@matchConditionMissing": {"placeholders": {"name": {"type": "String"}}},
   "matchDayToday": "today",
-  "matchDayYesterday": "yesterday"
+  "matchDayYesterday": "yesterday",
+  "dayReviewTitle": "Day review",
+  "dayReviewPreviousDay": "Previous day",
+  "dayReviewNextDay": "Next day",
+  "dayReviewChooseDate": "Choose date: {date}",
+  "@dayReviewChooseDate": {"placeholders": {"date": {"type": "String"}}},
+  "dayReviewEntries": "Entries",
+  "dayReviewEntryCount": "{count, plural, one{{count} entry} other{{count} entries}}",
+  "@dayReviewEntryCount": {"placeholders": {"count": {"type": "int"}}},
+  "dayReviewEmptyTitle": "No entries on this day",
+  "dayReviewEmptyText": "Entries are not added every day. Open a neighboring day or pick a date in the calendar.",
+  "dayReviewReadError": "Could not read this day. Please try again."
 }

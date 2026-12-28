@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show Drag;
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, ValueNotifier, listEquals;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat, NumberFormat;
@@ -10,6 +11,7 @@ import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 import '../l10n/app_localizations.dart';
 import '../scales/diary_scale.dart';
 import '../scales/diary_scale_presentation.dart';
+import 'day_review_screen.dart';
 import 'entry_repository.dart';
 import 'history_summary.dart';
 
@@ -448,6 +450,20 @@ class _SummaryScreenState extends State<SummaryScreen>
     }
   }
 
+  void _openDay(DateTime date) {
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => DayReviewScreen(
+            store: widget.store,
+            initialDate: date,
+            now: widget.now,
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _results(
     BuildContext context,
     (HistorySummary, Set<String>) result,
@@ -556,63 +572,62 @@ class _SummaryScreenState extends State<SummaryScreen>
                         _average(context, l, number, item, data),
                     ],
                   ),
-                  const SizedBox(height: 14),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: colors.primaryContainer,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      child: Text(
-                        _daysHeading(data, l),
-                        style: TextStyle(
-                          color: colors.onPrimaryContainer,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
                 ],
-              ],
-            ),
-          ),
-          if (series.isNotEmpty) ...[
-            _DayTable(
-              data: data,
-              series: series,
-              width: width,
-              peakSleep: peakSleep,
-              selectedIndex: selectedIndex,
-              onSelect: _selectDay,
-            ),
-            if (data.recordedDays.length != data.days.length ||
-                data.recordedDays.any(
-                  (day) => series.any(
-                    (item) => item.id == sleepSeriesId
-                        ? day.sleepMinutes == null
-                        : !day.values.containsKey(item.id),
+                const SizedBox(height: 14),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.primaryContainer,
+                    borderRadius: BorderRadius.circular(8),
                   ),
-                ))
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(
-                    '— ${l.summaryNoData.toLowerCase()}',
-                    style: TextStyle(
-                      color: colors.onSurfaceVariant,
-                      fontSize: 10,
-                      fontStyle: FontStyle.italic,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    child: Text(
+                      _daysHeading(data, l),
+                      style: TextStyle(
+                        color: colors.onPrimaryContainer,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ),
+                const SizedBox(height: 6),
+              ],
+            ),
+          ),
+          _DayTable(
+            data: data,
+            series: series,
+            width: width,
+            peakSleep: peakSleep,
+            selectedIndex: selectedIndex,
+            onOpenDay: _openDay,
+          ),
+          if (series.isNotEmpty &&
+              (data.recordedDays.length != data.days.length ||
+                  data.recordedDays.any(
+                    (day) => series.any(
+                      (item) => item.id == sleepSeriesId
+                          ? day.sleepMinutes == null
+                          : !day.values.containsKey(item.id),
+                    ),
+                  )))
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  '— ${l.summaryNoData.toLowerCase()}',
+                  style: TextStyle(
+                    color: colors.onSurfaceVariant,
+                    fontSize: 10,
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
               ),
-          ],
+            ),
         ],
       ),
     );

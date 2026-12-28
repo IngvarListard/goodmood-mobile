@@ -1797,4 +1797,45 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get matchDayYesterday => 'вчера';
+
+  @override
+  String get dayReviewTitle => 'Обзор дня';
+
+  @override
+  String get dayReviewPreviousDay => 'Предыдущий день';
+
+  @override
+  String get dayReviewNextDay => 'Следующий день';
+
+  @override
+  String dayReviewChooseDate(String date) {
+    return 'Выбрать дату: $date';
+  }
+
+  @override
+  String get dayReviewEntries => 'Записи';
+
+  @override
+  String dayReviewEntryCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count записей',
+      many: '$count записей',
+      few: '$count записи',
+      one: '$count запись',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get dayReviewEmptyTitle => 'В этот день записей нет';
+
+  @override
+  String get dayReviewEmptyText =>
+      'Записи можно добавлять не каждый день. Откройте соседний день или выберите дату в календаре.';
+
+  @override
+  String get dayReviewReadError =>
+      'Не удалось прочитать этот день. Попробуйте снова.';
 }

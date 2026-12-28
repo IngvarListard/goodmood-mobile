@@ -3157,6 +3157,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'yesterday'**
   String get matchDayYesterday;
+
+  /// No description provided for @dayReviewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Day review'**
+  String get dayReviewTitle;
+
+  /// No description provided for @dayReviewPreviousDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous day'**
+  String get dayReviewPreviousDay;
+
+  /// No description provided for @dayReviewNextDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Next day'**
+  String get dayReviewNextDay;
+
+  /// No description provided for @dayReviewChooseDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose date: {date}'**
+  String dayReviewChooseDate(String date);
+
+  /// No description provided for @dayReviewEntries.
+  ///
+  /// In en, this message translates to:
+  /// **'Entries'**
+  String get dayReviewEntries;
+
+  /// No description provided for @dayReviewEntryCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} entry} other{{count} entries}}'**
+  String dayReviewEntryCount(int count);
+
+  /// No description provided for @dayReviewEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No entries on this day'**
+  String get dayReviewEmptyTitle;
+
+  /// No description provided for @dayReviewEmptyText.
+  ///
+  /// In en, this message translates to:
+  /// **'Entries are not added every day. Open a neighboring day or pick a date in the calendar.'**
+  String get dayReviewEmptyText;
+
+  /// No description provided for @dayReviewReadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read this day. Please try again.'**
+  String get dayReviewReadError;
 }
 
 class _AppLocalizationsDelegate
