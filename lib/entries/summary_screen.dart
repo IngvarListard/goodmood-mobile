@@ -111,12 +111,16 @@ class SummaryPreview extends StatelessWidget {
     required this.store,
     required this.summary,
     required this.retry,
+    this.now,
+    this.dayReviewScalePreferenceStore,
     this.onReturn,
     this.openEntryById,
   });
   final EntryStore store;
   final Future<HistorySummary> summary;
   final VoidCallback retry;
+  final DateTime Function()? now;
+  final DayReviewScalePreferenceStore? dayReviewScalePreferenceStore;
   final VoidCallback? onReturn;
   final Future<bool> Function(BuildContext context, int id)? openEntryById;
 
@@ -126,8 +130,12 @@ class SummaryPreview extends StatelessWidget {
     Future<void> openSummary() async {
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) =>
-              SummaryScreen(store: store, openEntryById: openEntryById),
+          builder: (_) => SummaryScreen(
+            store: store,
+            now: now,
+            dayReviewScalePreferenceStore: dayReviewScalePreferenceStore,
+            openEntryById: openEntryById,
+          ),
         ),
       );
       onReturn?.call();

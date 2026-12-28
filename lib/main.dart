@@ -1306,21 +1306,34 @@ class _HistoryScreenState extends State<HistoryScreen>
   ///
   /// Returns true when the day and summary should be reread: the entry is
   /// missing or trashed, or the existing detail reported a change.
+  ///
+  /// Actual edits/deletes also run the feed's normal mutation reconciliation,
+  /// while a merely unavailable entry only refreshes the day and summary.
   Future<bool> _openEntryFromDayReview(BuildContext context, int id) async {
     final current = store;
     if (current == null) return false;
     var changed = false;
+    var mutated = false;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => _EntryByIdRoute(
           store: current,
           entryId: id,
           readOnly: widget.readOnly,
+          now: widget.now,
           onMissing: () => changed = true,
-          onChanged: () => changed = true,
+          onChanged: () {
+            changed = true;
+            mutated = true;
+            if (!widget.readOnly) unawaited(_open());
+          },
         ),
       ),
     );
+    if (mounted && mutated) {
+      entryChanges.value++;
+      _onInsightChanged();
+    }
     return changed;
   }
 
@@ -1634,6 +1647,9 @@ class _HistoryScreenState extends State<HistoryScreen>
                               store: store!,
                               summary: summary!,
                               retry: _refreshSummary,
+                              now: widget.now,
+                              dayReviewScalePreferenceStore:
+                                  widget.dayReviewScalePreferenceStore,
                               openEntryById: _openEntryFromDayReview,
                               onReturn: () {
                                 entryChanges.value++;
@@ -2720,10 +2736,10 @@ class _EntryFormState extends State<EntryForm> {
     setState(() => selectingActivities = false);
   }
 
-  void _close(bool refreshHistory) {
+  void _close(Object? result) {
     if (leaving) return;
     setState(() => leaving = true);
-    Navigator.of(context).pop(refreshHistory);
+    Navigator.of(context).pop(result);
   }
 
   Future<void> _exit() async {
@@ -2856,7 +2872,9 @@ class _EntryFormState extends State<EntryForm> {
           activityIds: activityIds,
         );
       } else {
-        await widget.store.update(initial, entry);
+        final saved = await widget.store.update(initial, entry);
+        if (mounted) _close(saved);
+        return;
       }
     } on EntryWriteRolledBack catch (_) {
       if (mounted) {
@@ -3293,6 +3311,7 @@ class _EntryFormState extends State<EntryForm> {
                         textStyle: textStyle,
                       );
                       final dateButton = TextButton.icon(
+                        key: const ValueKey('event-date'),
                         style: buttonStyle,
                         onPressed: saving
                             ? null
@@ -3546,6 +3565,7 @@ class _EntryByIdRoute extends StatefulWidget {
     required this.readOnly,
     required this.onMissing,
     required this.onChanged,
+    this.now,
   });
 
   final EntryStore store;
@@ -3553,6 +3573,7 @@ class _EntryByIdRoute extends StatefulWidget {
   final bool readOnly;
   final VoidCallback onMissing;
   final VoidCallback onChanged;
+  final DateTime Function()? now;
 
   @override
   State<_EntryByIdRoute> createState() => _EntryByIdRouteState();
@@ -3630,6 +3651,7 @@ class _EntryByIdRouteState extends State<_EntryByIdRoute> {
         saved: saved,
         store: widget.store,
         readOnly: widget.readOnly,
+        now: widget.now,
         onChanged: widget.onChanged,
       );
     }
@@ -3697,11 +3719,13 @@ class EntryDetail extends StatefulWidget {
     required this.saved,
     required this.store,
     this.readOnly = false,
+    this.now,
     this.onChanged,
   });
   final SavedEntry saved;
   final EntryStore store;
   final bool readOnly;
+  final DateTime Function()? now;
   final VoidCallback? onChanged;
   @override
   State<EntryDetail> createState() => _EntryDetailState();
@@ -3767,15 +3791,24 @@ class _EntryDetailState extends State<EntryDetail> {
   }
 
   Future<void> _edit() async {
-    final changed = await Navigator.of(context).push<bool>(
+    final result = await Navigator.of(context).push<Object?>(
       MaterialPageRoute(
-        builder: (_) => EntryForm(store: widget.store, initial: saved),
+        builder: (_) => EntryForm(
+          store: widget.store,
+          initial: saved,
+          now: widget.now ?? DateTime.now,
+        ),
       ),
     );
     if (!mounted) return;
     _readScales();
-    if (changed != true) return;
+    if (result == null || result == false) return;
+    if (result is! SavedEntry && result != true) return;
     widget.onChanged?.call();
+    if (result is SavedEntry) {
+      setState(() => saved = result);
+      return;
+    }
     SavedEntry? fresh;
     try {
       fresh = await widget.store.readById(saved.id);
