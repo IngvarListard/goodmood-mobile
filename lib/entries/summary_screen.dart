@@ -269,6 +269,7 @@ class SummaryScreen extends StatefulWidget {
 
 class _SummaryScreenState extends State<SummaryScreen>
     with WidgetsBindingObserver {
+  final _scroll = ScrollController();
   int _days = 7;
   DateTime? _pinnedEnd;
   late DateTime _today;
@@ -334,6 +335,7 @@ class _SummaryScreenState extends State<SummaryScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -355,10 +357,6 @@ class _SummaryScreenState extends State<SummaryScreen>
     }
     updatedHidden = null;
     _readSummary();
-  }
-
-  void _refreshSummary() {
-    setState(_readSummary);
   }
 
   void _readSummary() {
@@ -432,6 +430,7 @@ class _SummaryScreenState extends State<SummaryScreen>
                         _range.through,
                       );
                   return CustomScrollView(
+                    controller: _scroll,
                     slivers: [
                       SliverPadding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -488,25 +487,47 @@ class _SummaryScreenState extends State<SummaryScreen>
     final open = widget.openEntryById;
     if (open == null) return false;
     final changed = await open(context, id);
-    if (changed && mounted) _refreshSummary();
+    if (changed && mounted) setState(_readSummary);
     return changed;
   }
 
   void _openDay(DateTime date, List<DiaryScale> scales) {
-    unawaited(
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => DayReviewScreen(
-            store: widget.store,
-            initialDate: date,
-            now: widget.now,
-            scales: scales,
-            scalePreferenceStore: widget.dayReviewScalePreferenceStore,
-            openEntryById: widget.openEntryById == null ? null : _openEntry,
+    final range = _range;
+    final offset = _scroll.offset;
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => DayReviewScreen(
+              store: widget.store,
+              initialDate: date,
+              now: widget.now,
+              scales: scales,
+              scalePreferenceStore: widget.dayReviewScalePreferenceStore,
+              openEntryById: widget.openEntryById == null ? null : _openEntry,
+            ),
           ),
-        ),
-      ),
-    );
+        )
+        .then<void>((_) async {
+          if (!mounted || !identical(range, _range)) return;
+          final read = summary;
+          await read;
+          if (!mounted || !identical(read, summary)) return;
+          // Пока сводка скрыта, клавиатура и новые данные могут менять её разметку.
+          final binding = WidgetsBinding.instance;
+          binding.addPostFrameCallback((_) {
+            if (!mounted || !identical(read, summary) || !_scroll.hasClients) {
+              return;
+            }
+            final position = _scroll.position;
+            if (position.isScrollingNotifier.value) return;
+            final target = offset
+                .clamp(position.minScrollExtent, position.maxScrollExtent)
+                .toDouble();
+            if (position.pixels != target) position.jumpTo(target);
+          });
+          binding.ensureVisualUpdate();
+        })
+        .ignore();
   }
 
   Widget _results(
