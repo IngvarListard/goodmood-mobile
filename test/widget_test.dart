@@ -2154,7 +2154,7 @@ void main() {
   }
 
   testWidgets(
-    'root nav reserves raised plus above snackbar and scrolling body',
+    'root nav lets the scrolling body reach the bar behind the raised plus',
     (tester) async {
       tester.view.physicalSize = const Size(360, 800);
       tester.view.devicePixelRatio = 1;
@@ -2187,7 +2187,7 @@ void main() {
       );
       expect(
         tester.getRect(list).bottom,
-        lessThanOrEqualTo(plusRect.top + 0.1),
+        closeTo(barRect.top, 0.1),
       );
       final rootScaffold = tester.widget<Scaffold>(
         find.ancestor(of: nav, matching: find.byType(Scaffold)).first,
@@ -2197,9 +2197,8 @@ void main() {
       ScaffoldMessenger.of(tester.element(find.byType(HistoryScreen)))
           .showSnackBar(const SnackBar(content: Text('Synthetic snackbar')));
       await tester.pumpAndSettle();
-      final snack = tester.getRect(find.byType(SnackBar));
-      expect(snack.bottom, lessThanOrEqualTo(plusRect.top + 0.1));
-      expect(find.text('Synthetic snackbar'), findsOneWidget);
+      final snackText = find.text('Synthetic snackbar');
+      expect(tester.getRect(snackText).bottom, lessThanOrEqualTo(plusRect.top));
     },
   );
 

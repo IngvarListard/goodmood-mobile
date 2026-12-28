@@ -1348,7 +1348,7 @@ class _HistoryScreenState extends State<HistoryScreen>
     final navObject = navBarKey.currentContext?.findRenderObject();
     final screenHeight = MediaQuery.sizeOf(context).height;
     final bottomInset = navObject is RenderBox
-        ? screenHeight - navObject.localToGlobal(Offset.zero).dy + 64
+        ? screenHeight - navObject.localToGlobal(Offset.zero).dy + 76
         : 156.0;
     setState(() => createMenuOpen = true);
     final future = showGeneralDialog<void>(
@@ -1856,47 +1856,40 @@ class _HistoryScreenState extends State<HistoryScreen>
           ),
         ],
       ),
-      bottomNavigationBar: Stack(
+      bottomNavigationBar: ExcludeSemantics(
         key: navBarKey,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: ExcludeSemantics(
-              excluding: createMenuOpen,
-              child: NavigationBar(
-                selectedIndex: selectedTab,
-                onDestinationSelected: (index) {
-                  if (preferences?.saving == true || createMenuOpen) return;
-                  setState(() {
-                    createMenuOpen = false;
-                    tabGeneration++;
-                    selectedTab = index;
-                  });
-                  if (index == 0) _refreshMatch();
-                  if (index == 2) libraryKey.currentState?.reload();
-                },
-                destinations: [
-                  NavigationDestination(
-                    icon: const Icon(Icons.view_agenda_outlined),
-                    label: l.feedTitle,
-                  ),
-                  NavigationDestination(
-                    icon: const Icon(Icons.bar_chart),
-                    label: l.summary,
-                  ),
-                  NavigationDestination(
-                    icon: const Icon(Icons.lightbulb_outline),
-                    label: l.insightsTitle,
-                  ),
-                  NavigationDestination(
-                    icon: const Icon(Icons.settings_outlined),
-                    label: l.settings,
-                  ),
-                ],
-              ),
+        excluding: createMenuOpen,
+        child: NavigationBar(
+          selectedIndex: selectedTab,
+          onDestinationSelected: (index) {
+            if (preferences?.saving == true || createMenuOpen) return;
+            setState(() {
+              createMenuOpen = false;
+              tabGeneration++;
+              selectedTab = index;
+            });
+            if (index == 0) _refreshMatch();
+            if (index == 2) libraryKey.currentState?.reload();
+          },
+          destinations: [
+            NavigationDestination(
+              icon: const Icon(Icons.view_agenda_outlined),
+              label: l.feedTitle,
             ),
-          ),
-        ],
+            NavigationDestination(
+              icon: const Icon(Icons.bar_chart),
+              label: l.summary,
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.lightbulb_outline),
+              label: l.insightsTitle,
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.settings_outlined),
+              label: l.settings,
+            ),
+          ],
+        ),
       ),
       floatingActionButtonLocation: const _RootAddLocation(),
       floatingActionButton: Material(
@@ -2099,9 +2092,8 @@ class _RootAddLocation extends FloatingActionButtonLocation {
   @override
   Offset getOffset(ScaffoldPrelayoutGeometry geometry) => Offset(
     (geometry.scaffoldSize.width - geometry.floatingActionButtonSize.width) / 2,
-    // The bottom bar reserves its top 12 dp for the raised plus, so the
-    // scaffold's content bottom is already the button's top edge.
-    geometry.contentBottom,
+    // Кнопка выступает над панелью, не уменьшая высоту ленты.
+    geometry.contentBottom - 12,
   );
 }
 
