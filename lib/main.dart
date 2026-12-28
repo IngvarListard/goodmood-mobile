@@ -1302,6 +1302,28 @@ class _HistoryScreenState extends State<HistoryScreen>
     _onInsightChanged();
   }
 
+  /// Opens the exact entry ID with a fresh read for the day review route.
+  ///
+  /// Returns true when the day and summary should be reread: the entry is
+  /// missing or trashed, or the existing detail reported a change.
+  Future<bool> _openEntryFromDayReview(BuildContext context, int id) async {
+    final current = store;
+    if (current == null) return false;
+    var changed = false;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _EntryByIdRoute(
+          store: current,
+          entryId: id,
+          readOnly: widget.readOnly,
+          onMissing: () => changed = true,
+          onChanged: () => changed = true,
+        ),
+      ),
+    );
+    return changed;
+  }
+
   Widget _helpedBuilder(BuildContext context, SavedInsight insight) {
     final insights = _insightStore;
     if (insights == null) return const SizedBox.shrink();
@@ -1612,6 +1634,7 @@ class _HistoryScreenState extends State<HistoryScreen>
                               store: store!,
                               summary: summary!,
                               retry: _refreshSummary,
+                              openEntryById: _openEntryFromDayReview,
                               onReturn: () {
                                 entryChanges.value++;
                                 _refreshMatch();
@@ -1838,6 +1861,7 @@ class _HistoryScreenState extends State<HistoryScreen>
                     now: widget.now,
                     dayReviewScalePreferenceStore:
                         widget.dayReviewScalePreferenceStore,
+                    openEntryById: _openEntryFromDayReview,
                   )
                 else
                   unavailable(),
@@ -3504,6 +3528,162 @@ class _EntryFormState extends State<EntryForm> {
                 ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Loads one active entry by ID before showing the existing full detail route.
+///
+/// Missing or trashed entries show their own unavailable page instead of a
+/// stale row snapshot; read failures show a distinct retry page.
+class _EntryByIdRoute extends StatefulWidget {
+  const _EntryByIdRoute({
+    required this.store,
+    required this.entryId,
+    required this.readOnly,
+    required this.onMissing,
+    required this.onChanged,
+  });
+
+  final EntryStore store;
+  final int entryId;
+  final bool readOnly;
+  final VoidCallback onMissing;
+  final VoidCallback onChanged;
+
+  @override
+  State<_EntryByIdRoute> createState() => _EntryByIdRouteState();
+}
+
+class _EntryByIdRouteState extends State<_EntryByIdRoute> {
+  int _generation = 0;
+  bool _loading = true;
+  bool _failed = false;
+  SavedEntry? _saved;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final generation = ++_generation;
+    try {
+      final saved = await widget.store.readById(widget.entryId);
+      if (!mounted || generation != _generation) return;
+      if (saved == null) {
+        widget.onMissing();
+        setState(() => _loading = false);
+      } else {
+        setState(() {
+          _saved = saved;
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
+    }
+  }
+
+  void _retry() {
+    setState(() {
+      _loading = true;
+      _failed = false;
+      _saved = null;
+    });
+    unawaited(_load());
+  }
+
+  Widget _message(
+    BuildContext context,
+    Key key, {
+    required IconData icon,
+    required String text,
+    Widget? action,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    return Column(
+      key: key,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 32, color: colors.error),
+        const SizedBox(height: 12),
+        Text(text, textAlign: TextAlign.center),
+        if (action != null) ...[const SizedBox(height: 12), action],
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    if (_saved case final saved?) {
+      return EntryDetail(
+        saved: saved,
+        store: widget.store,
+        readOnly: widget.readOnly,
+        onChanged: widget.onChanged,
+      );
+    }
+    final Widget body;
+    if (_loading) {
+      body = const CircularProgressIndicator(
+        key: ValueKey('day-review-entry-loading'),
+      );
+    } else if (_failed) {
+      body = _message(
+        context,
+        const ValueKey('day-review-entry-error'),
+        icon: Icons.error_outline,
+        text: l.historyError,
+        action: FilledButton.tonal(
+          key: const ValueKey('day-review-entry-retry'),
+          onPressed: _retry,
+          child: Text(l.retry),
+        ),
+      );
+    } else {
+      body = Column(
+        key: const ValueKey('day-review-entry-unavailable'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.event_busy_outlined,
+            size: 32,
+            color: Theme.of(context).colorScheme.error,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            l.dayReviewEntryMissingTitle,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            l.dayReviewEntryMissingText,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(title: Text(l.detail)),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: body,
           ),
         ),
       ),

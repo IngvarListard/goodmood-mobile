@@ -244,9 +244,8 @@ String _sleepLabel(int hours, String minutes) =>
     '${_l10n!.summarySleep}: ${_l10n!.summarySleepDuration(hours, minutes)}';
 
 Finder _sleepCell(int decemberDay, String label) {
-  final date = DateFormat.yMMMd(_l10n!.localeName).format(
-    DateTime(_today.year, _today.month, decemberDay),
-  );
+  final date = DateFormat.yMMMd(_l10n!.localeName)
+      .format(DateTime(_today.year, _today.month, decemberDay));
   return _tableCell('$date, $label');
 }
 
@@ -287,9 +286,7 @@ void main() {
     expect(_text(tester, 'axis-max'), '12');
     expect(_text(tester, 'selected-value-sleep'), _sleepLabel(7, '15'));
     expect(
-      find.bySemanticsLabel(
-        RegExp(RegExp.escape(_l10n!.summaryAxisRange(12))),
-      ),
+      find.bySemanticsLabel(RegExp(RegExp.escape(_l10n!.summaryAxisRange(12)))),
       findsOneWidget,
     );
     await _reveal(tester, _control('sleep-heading'));
@@ -303,9 +300,7 @@ void main() {
     expect(_control('chart'), findsOneWidget);
     expect(_control('selected-value-sleep'), findsNothing);
     expect(
-      find.bySemanticsLabel(
-        RegExp(RegExp.escape(_l10n!.summaryAxisRange(12))),
-      ),
+      find.bySemanticsLabel(RegExp(RegExp.escape(_l10n!.summaryAxisRange(12)))),
       findsNothing,
     );
     semantics.dispose();
@@ -350,10 +345,16 @@ void main() {
     expect(tester.widget<Text>(missing).data, '—');
     final zero = _sleepCell(15, _sleepLabel(0, '00'));
     await _reveal(tester, zero);
-    expect(tester.widget<Text>(zero).data, _l10n!.summarySleepDuration(0, '00'));
+    expect(
+      tester.widget<Text>(zero).data,
+      _l10n!.summarySleepDuration(0, '00'),
+    );
     final exact = _sleepCell(13, _sleepLabel(7, '15'));
     await _reveal(tester, exact);
-    expect(tester.widget<Text>(exact).data, _l10n!.summarySleepDuration(7, '15'));
+    expect(
+      tester.widget<Text>(exact).data,
+      _l10n!.summarySleepDuration(7, '15'),
+    );
     await _showAverages(tester);
     expect(_text(tester, 'average-sleep'), _sleepLabel(3, '38'));
 
@@ -401,7 +402,11 @@ void main() {
 
     await tester.pumpWidget(
       _app(
-        SummaryScreen(key: const ValueKey('reopened'), store: store, now: _clock),
+        SummaryScreen(
+          key: const ValueKey('reopened'),
+          store: store,
+          now: _clock,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -607,71 +612,74 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('large text keeps sleep and the pinned date usable across years', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(360, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      _app(
-        SummaryScreen(
-          store: _Store(_wideScales.take(6).toList())
-            ..sleepByDaysAgo.addAll({0: 435, 364: 660}),
-          now: _clock,
+  testWidgets(
+    'large text keeps sleep and the pinned date usable across years',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        _app(
+          SummaryScreen(
+            store: _Store(_wideScales.take(6).toList())
+              ..sleepByDaysAgo.addAll({0: 435, 364: 660}),
+            now: _clock,
+          ),
+          locale: const Locale('ru'),
+          theme: ThemeData.dark(),
+          scaler: const TextScaler.linear(2),
         ),
-        locale: const Locale('ru'),
-        theme: ThemeData.dark(),
-        scaler: const TextScaler.linear(2),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await _tap(tester, _control('more'));
-    await _tap(tester, _control('preset-365'));
-    await _tap(tester, _control('apply'));
+      );
+      await tester.pumpAndSettle();
+      await _tap(tester, _control('more'));
+      await _tap(tester, _control('preset-365'));
+      await _tap(tester, _control('apply'));
 
-    await _reveal(tester, _control('axis-max'));
-    expect(_text(tester, 'axis-max'), '12');
-    final date = _tableCell(DateFormat.yMMMd('ru').format(_today));
-    final metrics = _control('metrics-scroll');
-    await _reveal(tester, metrics);
-    final horizontal = tester
-        .widget<SingleChildScrollView>(metrics)
-        .controller!;
-    await _reveal(tester, date);
-    expect(tester.widget<Text>(date).data, '16.12.2026');
-    expect(date.hitTestable(), findsOneWidget);
-    final paragraph = find.descendant(of: date, matching: find.byType(RichText));
-    expect(
-      tester.renderObject<RenderParagraph>(paragraph).didExceedMaxLines,
-      isFalse,
-    );
-    final datePosition = tester.getCenter(date);
-    horizontal.jumpTo(horizontal.position.maxScrollExtent);
-    await tester.pumpAndSettle();
-    expect(tester.getCenter(date), datePosition);
-    final sleep = _sleepCell(16, _sleepLabel(7, '15'));
-    expect(sleep, findsOneWidget);
-    expect(
-      sleep.hitTestable(at: const Alignment(0.9, 0)),
-      findsOneWidget,
-    );
-    expect(tester.widget<Text>(sleep).data, _l10n!.summarySleepDuration(7, '15'));
+      await _reveal(tester, _control('axis-max'));
+      expect(_text(tester, 'axis-max'), '12');
+      final date = _tableCell(DateFormat.yMMMd('ru').format(_today));
+      final metrics = _control('metrics-scroll');
+      await _reveal(tester, metrics);
+      final horizontal = tester
+          .widget<SingleChildScrollView>(metrics)
+          .controller!;
+      await _reveal(tester, date);
+      expect(tester.widget<Text>(date).data, '16.12.2026');
+      expect(date.hitTestable(), findsOneWidget);
+      final paragraph = find.descendant(
+        of: date,
+        matching: find.byType(RichText),
+      );
+      expect(
+        tester.renderObject<RenderParagraph>(paragraph).didExceedMaxLines,
+        isFalse,
+      );
+      final datePosition = tester.getCenter(date);
+      horizontal.jumpTo(horizontal.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(date), datePosition);
+      final sleep = _sleepCell(16, _sleepLabel(7, '15'));
+      expect(sleep, findsOneWidget);
+      expect(sleep.hitTestable(at: const Alignment(0.9, 0)), findsOneWidget);
+      expect(
+        tester.widget<Text>(sleep).data,
+        _l10n!.summarySleepDuration(7, '15'),
+      );
 
-    final position = _summaryPosition(tester);
-    position.jumpTo(position.maxScrollExtent);
-    await tester.pumpAndSettle();
-    final oldest = DateFormat.yMMMd('ru').format(DateTime(2025, 12, 17));
-    expect(_tableCell(oldest).hitTestable(), findsOneWidget);
-    expect(
-      _tableCell(
-        '$oldest, ${_sleepLabel(11, '00')}',
-      ).hitTestable(at: const Alignment(0.9, 0)),
-      findsOneWidget,
-    );
-    expect(tester.takeException(), isNull);
-  });
+      final position = _summaryPosition(tester);
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      final oldest = DateFormat.yMMMd('ru').format(DateTime(2025, 12, 17));
+      expect(_tableCell(oldest).hitTestable(), findsOneWidget);
+      expect(
+        _tableCell('$oldest, ${_sleepLabel(11, '00')}')
+            .hitTestable(at: const Alignment(0.9, 0)),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'disabled historical data only appears in its window and remembers visibility',
@@ -1118,4 +1126,120 @@ void main() {
     expect(tester.getCenter(firstMetric).dx, lessThan(metricX));
   });
 
+  testWidgets(
+    'true entry result refreshes summary behind without resetting bounds, scales or offsets; false does not',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final store = _Store(_wideScales.take(6).toList());
+      final end = DateTime(2026, 11, 16);
+      Map<String, int> ratings(int value) => {
+        for (var i = 0; i < 6; i++) 'wide$i': value,
+      };
+      store.dayEntries[end] = [
+        _savedEntry(7, end, ratings: const {'wide0': 4}, minute: 600),
+      ];
+      store.summaryEntries = [
+        (date: end, ratings: ratings(2)),
+        (date: DateTime(2026, 11, 6), ratings: const {'wide0': 3}),
+      ];
+      final opened = <int>[];
+      var changed = false;
+      Future<bool> open(BuildContext context, int id) async {
+        opened.add(id);
+        if (changed) {
+          store.dayEntries[end] = [
+            _savedEntry(7, end, ratings: const {'wide0': 9}, minute: 600),
+          ];
+          store.summaryEntries = [
+            (date: end, ratings: ratings(9)),
+            (date: DateTime(2026, 11, 6), ratings: const {'wide0': 3}),
+          ];
+        }
+        return changed;
+      }
+
+      await tester.pumpWidget(
+        _app(SummaryScreen(store: store, now: _clock, openEntryById: open)),
+      );
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text(_l10n!.summaryWindow(30)));
+      await _tap(tester, _control('prev'));
+      final range = _visibleRange(tester);
+      await _tap(tester, _chip('wide1'));
+      expect(tester.widget<FilterChip>(_chip('wide1')).selected, isFalse);
+      expect(store.scaleCatalog.hidden, {'wide1'});
+
+      final row = find.byKey(ValueKey('summary-day-${_keyDate(end)}'));
+      final outer = find.byType(Scrollable).first;
+      final scroll = find.byKey(const ValueKey('summary-metrics-scroll'));
+      await tester.scrollUntilVisible(scroll, 50, scrollable: outer);
+      await tester.pumpAndSettle();
+      expect(row, findsOneWidget);
+      final vertical = _summaryPosition(tester);
+      if (vertical.pixels < 10) {
+        vertical.jumpTo(10);
+        await tester.pump();
+      }
+      final horizontal = tester
+          .widget<SingleChildScrollView>(scroll)
+          .controller!;
+      expect(horizontal.position.maxScrollExtent, greaterThan(0));
+      horizontal.jumpTo(60);
+      await tester.pump();
+      final verticalOffset = _summaryPosition(tester).pixels;
+      final horizontalOffset = horizontal.offset;
+      final summaryReads = store.readSummaryCalls;
+      final dayReads = store.readDayCalls;
+
+      await _tap(tester, row);
+      expect(find.byType(DayReviewScreen), findsOneWidget);
+      expect(store.readDayCalls, dayReads + 1);
+      expect(store.readSummaryCalls, summaryReads);
+      await _tap(tester, find.byKey(const ValueKey('day-review-scale-wide0')));
+      final entry = find.byKey(const ValueKey('day-review-entry-7'));
+      await tester.ensureVisible(entry);
+      await tester.pumpAndSettle();
+      await _tap(tester, entry);
+      expect(opened, [7]);
+      expect(store.readDayCalls, dayReads + 1);
+      expect(store.readSummaryCalls, summaryReads);
+      expect(find.byType(DayReviewScreen), findsOneWidget);
+
+      changed = true;
+      await _tap(tester, entry);
+      expect(opened, [7, 7]);
+      expect(store.readDayCalls, dayReads + 2);
+      expect(store.readSummaryCalls, summaryReads + 1);
+      expect(find.byType(DayReviewScreen), findsOneWidget);
+      expect(find.text('9'), findsWidgets);
+      expect(
+        tester.getSemantics(entry).getSemanticsData().label,
+        contains('Wide scale 0: 9'),
+      );
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byType(DayReviewScreen), findsNothing);
+      expect(store.readSummaryCalls, summaryReads + 1);
+      expect(_summaryPosition(tester).pixels, verticalOffset);
+      expect(
+        tester.widget<SingleChildScrollView>(scroll).controller!.offset,
+        horizontalOffset,
+      );
+      expect(store.scaleCatalog.hidden, {'wide1'});
+      await _showControls(tester);
+      expect(_visibleRange(tester), range);
+      expect(tester.widget<FilterChip>(_chip('wide1')).selected, isFalse);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('summary-selected-value-wide0')),
+          matching: find.text('9'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 }

@@ -591,5 +591,9 @@
   "dayReviewPeriodMorning": "Morning",
   "dayReviewPeriodDay": "Day",
   "dayReviewPeriodEvening": "Evening",
-  "dayReviewNoSelectedScores": "No ratings on the selected scales"
+  "dayReviewNoSelectedScores": "No ratings on the selected scales",
+  "dayReviewOpenEntry": "Open entry",
+  "dayReviewChooseEntry": "Choose entry",
+  "dayReviewEntryMissingTitle": "Entry unavailable",
+  "dayReviewEntryMissingText": "This entry is no longer available. Return to the day to see current entries."
 }

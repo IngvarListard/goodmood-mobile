@@ -112,11 +112,13 @@ class SummaryPreview extends StatelessWidget {
     required this.summary,
     required this.retry,
     this.onReturn,
+    this.openEntryById,
   });
   final EntryStore store;
   final Future<HistorySummary> summary;
   final VoidCallback retry;
   final VoidCallback? onReturn;
+  final Future<bool> Function(BuildContext context, int id)? openEntryById;
 
   @override
   Widget build(BuildContext context) {
@@ -124,7 +126,8 @@ class SummaryPreview extends StatelessWidget {
     Future<void> openSummary() async {
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => SummaryScreen(store: store),
+          builder: (_) =>
+              SummaryScreen(store: store, openEntryById: openEntryById),
         ),
       );
       onReturn?.call();
@@ -242,10 +245,15 @@ class SummaryScreen extends StatefulWidget {
     required this.store,
     this.now,
     this.dayReviewScalePreferenceStore,
+    this.openEntryById,
   });
   final EntryStore store;
   final DateTime Function()? now;
   final DayReviewScalePreferenceStore? dayReviewScalePreferenceStore;
+
+  /// Opens the full entry detail for [id]. Returns true when the underlying
+  /// day and summary should be reread (entry changed or no longer available).
+  final Future<bool> Function(BuildContext context, int id)? openEntryById;
 
   @override
   State<SummaryScreen> createState() => _SummaryScreenState();
@@ -338,6 +346,14 @@ class _SummaryScreenState extends State<SummaryScreen>
       _selectedDate = null;
     }
     updatedHidden = null;
+    _readSummary();
+  }
+
+  void _refreshSummary() {
+    setState(_readSummary);
+  }
+
+  void _readSummary() {
     final next = (
       widget.store.readSummary(days: _range.days, through: _range.through),
       widget.store.scaleCatalog.readHiddenSeries(),
@@ -398,48 +414,55 @@ class _SummaryScreenState extends State<SummaryScreen>
           builder: (context, constraints) =>
               FutureBuilder<(HistorySummary, Set<String>)>(
                 future: summary,
-                builder: (context, snapshot) => CustomScrollView(
-                  slivers: [
-                    SliverPadding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      sliver: SliverList.list(
-                        children: [
-                          _PeriodBar(
-                            window: _range,
-                            onChanged: (days) =>
-                                _select(days: days, end: _range.through),
-                            onMore: _chooseDuration,
-                          ),
-                          _DateBar(
-                            range: _range,
-                            onDate: _chooseEnd,
-                            onPrevious: _range.through.isAfter(_minimumEnd)
-                                ? () => _step(-1)
-                                : null,
-                            onNext: _range.through.isBefore(_today)
-                                ? () => _step(1)
-                                : null,
-                          ),
-                          if (snapshot.connectionState != ConnectionState.done)
-                            const Center(child: CircularProgressIndicator())
-                          else if (snapshot.hasError)
-                            _SummaryError(
-                              message: l.summaryError,
-                              retry: () => setState(_load),
+                builder: (context, snapshot) {
+                  final data = snapshot.data;
+                  final fitsRange =
+                      data != null &&
+                      data.$1.days.length == _range.days &&
+                      DateUtils.isSameDay(
+                        data.$1.days.last.date,
+                        _range.through,
+                      );
+                  return CustomScrollView(
+                    slivers: [
+                      SliverPadding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        sliver: SliverList.list(
+                          children: [
+                            _PeriodBar(
+                              window: _range,
+                              onChanged: (days) =>
+                                  _select(days: days, end: _range.through),
+                              onMore: _chooseDuration,
                             ),
-                        ],
+                            _DateBar(
+                              range: _range,
+                              onDate: _chooseEnd,
+                              onPrevious: _range.through.isAfter(_minimumEnd)
+                                  ? () => _step(-1)
+                                  : null,
+                              onNext: _range.through.isBefore(_today)
+                                  ? () => _step(1)
+                                  : null,
+                            ),
+                            if (snapshot.connectionState !=
+                                    ConnectionState.done &&
+                                !fitsRange)
+                              const Center(child: CircularProgressIndicator())
+                            else if (snapshot.hasError)
+                              _SummaryError(
+                                message: l.summaryError,
+                                retry: () => setState(_load),
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
-                    if (snapshot.connectionState == ConnectionState.done &&
-                        snapshot.hasData)
-                      _results(
-                        context,
-                        snapshot.requireData,
-                        constraints.maxWidth - 32,
-                      ),
-                    const SliverToBoxAdapter(child: SizedBox(height: 16)),
-                  ],
-                ),
+                      if (fitsRange)
+                        _results(context, data, constraints.maxWidth - 32),
+                      const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                    ],
+                  );
+                },
               ),
         ),
       ),
@@ -453,6 +476,14 @@ class _SummaryScreenState extends State<SummaryScreen>
     }
   }
 
+  Future<bool> _openEntry(BuildContext context, int id) async {
+    final open = widget.openEntryById;
+    if (open == null) return false;
+    final changed = await open(context, id);
+    if (changed && mounted) _refreshSummary();
+    return changed;
+  }
+
   void _openDay(DateTime date, List<DiaryScale> scales) {
     unawaited(
       Navigator.of(context).push(
@@ -463,6 +494,7 @@ class _SummaryScreenState extends State<SummaryScreen>
             now: widget.now,
             scales: scales,
             scalePreferenceStore: widget.dayReviewScalePreferenceStore,
+            openEntryById: widget.openEntryById == null ? null : _openEntry,
           ),
         ),
       ),
@@ -701,9 +733,7 @@ class _SelectedDay extends StatelessWidget {
               Wrap(
                 spacing: 14,
                 runSpacing: 4,
-                children: [
-                  for (final item in series) _value(context, l, item),
-                ],
+                children: [for (final item in series) _value(context, l, item)],
               ),
             ],
           ),
@@ -886,10 +916,7 @@ class _Chart extends StatelessWidget {
     );
     // Tick values stay even on large scales; fit the closest pair of labels.
     final minimumTickGap = 2 * (half ~/ intervals);
-    final plotHeight = math.max(
-      102.0,
-      labelHeight * maximum / minimumTickGap,
-    );
+    final plotHeight = math.max(102.0, labelHeight * maximum / minimumTickGap);
     final inset = math.max(14.0, labelWidth / 2);
     final tickWidth = days.length > 7 ? textScaler.scale(10) * 5 : labelWidth;
     final dateFormat = DateFormat.MMMd(l.localeName);
@@ -959,7 +986,8 @@ class _Chart extends StatelessWidget {
 
                       return Semantics(
                         image: true,
-                        label: '$seriesNames. ${l.summaryAxisRange(maximum)}'
+                        label:
+                            '$seriesNames. ${l.summaryAxisRange(maximum)}'
                             '${legend == null ? '' : ' $legend'}',
                         value: dateDescription(selectedIndex),
                         decreasedValue: canDecrease
@@ -1049,9 +1077,8 @@ class _Chart extends StatelessWidget {
               alignment: AlignmentDirectional.centerStart,
               child: Text(
                 legend,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: colors.onSurfaceVariant),
               ),
             ),
           ),

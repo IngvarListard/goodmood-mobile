@@ -3,6 +3,7 @@ import 'dart:ui' show Tristate;
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:goodmood_mobile/entries/day_review_chart.dart';
 import 'package:goodmood_mobile/entries/day_review_screen.dart';
@@ -575,10 +576,7 @@ void main() {
         findsNothing,
       );
 
-      await _tap(
-        tester,
-        find.byKey(const ValueKey('day-review-scale-energy')),
-      );
+      await _tap(tester, find.byKey(const ValueKey('day-review-scale-energy')));
       expect(_scaleSelected(tester, 'mood'), isTrue);
       expect(_scaleSelected(tester, 'energy'), isTrue);
       expect(preferences.value, {'mood', 'energy'});
@@ -674,20 +672,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(
-      find.byKey(const ValueKey('day-review-scale-mood')),
-      findsNothing,
-    );
+    expect(find.byKey(const ValueKey('day-review-scale-mood')), findsNothing);
     expect(_scaleSelected(tester, 'energy'), isFalse);
     expect(_scaleSelected(tester, 'anxiety'), isFalse);
     expect(find.byType(DayReviewChart), findsNothing);
     expect(find.text(_en.dayReviewChartNoScales), findsOneWidget);
     expect(preferences.value, isNull);
 
-    await _tap(
-      tester,
-      find.byKey(const ValueKey('day-review-scale-energy')),
-    );
+    await _tap(tester, find.byKey(const ValueKey('day-review-scale-energy')));
     expect(preferences.value, {'energy'});
     expect(_scaleSelected(tester, 'energy'), isTrue);
   });
@@ -717,10 +709,7 @@ void main() {
     );
     expect(_scaleSelected(tester, 'mood'), isTrue);
 
-    await _tap(
-      tester,
-      find.byKey(const ValueKey('day-review-scale-energy')),
-    );
+    await _tap(tester, find.byKey(const ValueKey('day-review-scale-energy')));
     expect(preferences.value, {'mood', 'historical', 'energy'});
     expect(preferences.writes.single, {'mood', 'historical', 'energy'});
 
@@ -788,9 +777,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final chart = tester.widget<DayReviewChart>(
-        find.byType(DayReviewChart),
-      );
+      final chart = tester.widget<DayReviewChart>(find.byType(DayReviewChart));
       chart.onSelectMinute(600);
       await tester.pump();
 
@@ -841,10 +828,7 @@ void main() {
       // Tapping the same minute again clears the selection.
       chart.onSelectMinute(600);
       await tester.pump();
-      expect(
-        find.byKey(const ValueKey('day-review-selection')),
-        findsNothing,
-      );
+      expect(find.byKey(const ValueKey('day-review-selection')), findsNothing);
       expect(selected('day-review-entry-1'), isFalse);
       semantics.dispose();
     },
@@ -856,9 +840,27 @@ void main() {
       final date = DateTime(2026, 12, 15);
       final store = _Store()
         ..entries[date] = [
-          _saved(2, date, minute: 600, ratings: const {'mood': 5}, note: 'Second ten'),
-          _saved(1, date, minute: 600, ratings: const {'mood': 4}, note: 'First ten'),
-          _saved(3, date, minute: 60, ratings: const {'mood': 6}, note: 'Early'),
+          _saved(
+            2,
+            date,
+            minute: 600,
+            ratings: const {'mood': 5},
+            note: 'Second ten',
+          ),
+          _saved(
+            1,
+            date,
+            minute: 600,
+            ratings: const {'mood': 4},
+            note: 'First ten',
+          ),
+          _saved(
+            3,
+            date,
+            minute: 60,
+            ratings: const {'mood': 6},
+            note: 'Early',
+          ),
           _saved(
             4,
             date,
@@ -881,13 +883,10 @@ void main() {
           reason: 'entry $id',
         );
       }
-      final chart = tester.widget<DayReviewChart>(
-        find.byType(DayReviewChart),
-      );
+      final chart = tester.widget<DayReviewChart>(find.byType(DayReviewChart));
       expect(chart.timedEntries.map((entry) => entry.id), [3, 1, 2, 6]);
 
-      double y(String key) =>
-          tester.getTopLeft(find.byKey(ValueKey(key))).dy;
+      double y(String key) => tester.getTopLeft(find.byKey(ValueKey(key))).dy;
       expect(y('day-review-entry-3'), lessThan(y('day-review-entry-1')));
       expect(y('day-review-entry-1'), lessThan(y('day-review-entry-2')));
       expect(y('day-review-entry-2'), lessThan(y('day-review-entry-6')));
@@ -897,17 +896,13 @@ void main() {
       expect(find.text(_en.dayReviewPeriodMorning), findsOneWidget);
       expect(
         tester
-            .widget<Text>(
-              find.byKey(const ValueKey('day-review-entry-time-4')),
-            )
+            .widget<Text>(find.byKey(const ValueKey('day-review-entry-time-4')))
             .data,
         _en.dayReviewPeriodMorning,
       );
       expect(
         tester
-            .widget<Text>(
-              find.byKey(const ValueKey('day-review-entry-time-5')),
-            )
+            .widget<Text>(find.byKey(const ValueKey('day-review-entry-time-5')))
             .data,
         '—',
       );
@@ -919,39 +914,39 @@ void main() {
     },
   );
 
-  testWidgets('no ratings still show the entry, dashes in comparison, and no plot',
-      (tester) async {
-    final date = DateTime(2026, 12, 15);
-    final store = _Store()
-      ..entries[date] = [
-        _saved(7, date, minute: 300, note: 'Only note'),
-      ];
-    await tester.pumpWidget(
-      _app(DayReviewScreen(store: store, initialDate: date, now: _clock)),
-    );
-    await tester.pumpAndSettle();
+  testWidgets(
+    'no ratings still show the entry, dashes in comparison, and no plot',
+    (tester) async {
+      final date = DateTime(2026, 12, 15);
+      final store = _Store()
+        ..entries[date] = [_saved(7, date, minute: 300, note: 'Only note')];
+      await tester.pumpWidget(
+        _app(DayReviewScreen(store: store, initialDate: date, now: _clock)),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.byType(DayReviewChart), findsNothing);
-    expect(find.text(_en.dayReviewChartNoTimed), findsOneWidget);
-    expect(
-      tester
-          .widget<Text>(
-            find.byKey(const ValueKey('day-review-comparison-mood-minimum')),
-          )
-          .data,
-      '—',
-    );
-    expect(
-      tester
-          .widget<Text>(
-            find.byKey(const ValueKey('day-review-comparison-mood-delta')),
-          )
-          .data,
-      '—',
-    );
-    expect(find.byKey(const ValueKey('day-review-entry-7')), findsOneWidget);
-    expect(find.text('Only note'), findsOneWidget);
-  });
+      expect(find.byType(DayReviewChart), findsNothing);
+      expect(find.text(_en.dayReviewChartNoTimed), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const ValueKey('day-review-comparison-mood-minimum')),
+            )
+            .data,
+        '—',
+      );
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const ValueKey('day-review-comparison-mood-delta')),
+            )
+            .data,
+        '—',
+      );
+      expect(find.byKey(const ValueKey('day-review-entry-7')), findsOneWidget);
+      expect(find.text('Only note'), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'loaded day review stays usable in Russian dark theme with large text at 320dp',
@@ -1000,12 +995,328 @@ void main() {
         find.byKey(const ValueKey('day-review-comparison-name-mood')),
         findsOneWidget,
       );
-      expect(
-        find.byKey(const ValueKey('day-review-entry-1')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const ValueKey('day-review-entry-1')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
 
+  testWidgets(
+    'plotted selection opens explicitly and duplicate minute uses an ID chooser without mutation',
+    (tester) async {
+      final date = DateTime(2026, 12, 15);
+      final opened = <int>[];
+      final store = _Store()
+        ..entries[date] = [
+          _saved(
+            1,
+            date,
+            minute: 600,
+            ratings: const {'mood': 7},
+            note: 'First note',
+          ),
+          _saved(2, date, minute: 600, note: 'Duplicate note'),
+          _saved(3, date, minute: 720, ratings: const {'mood': 4}),
+        ];
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(
+        _app(
+          DayReviewScreen(
+            store: store,
+            initialDate: date,
+            now: _clock,
+            openEntryById: (context, id) async {
+              opened.add(id);
+              return false;
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(store.reads, [date]);
+
+      final chart = tester.widget<DayReviewChart>(find.byType(DayReviewChart));
+      chart.onSelectMinute(600);
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('day-review-selection')),
+        findsOneWidget,
+      );
+      final openButton = find.byKey(const ValueKey('day-review-open-selected'));
+      expect(
+        tester.widget<FilledButton>(openButton).child,
+        isA<Text>().having((text) => text.data, 'data', _en.dayReviewOpenEntry),
+      );
+      expect(tester.getSize(openButton).height, greaterThanOrEqualTo(48));
+      expect(tester.getSize(openButton).width, greaterThanOrEqualTo(48));
+      final selected = tester.getSemantics(
+        find.byKey(const ValueKey('day-review-entry-1')),
+      );
+      expect(selected.flagsCollection.isSelected, Tristate.isTrue);
+      expect(opened, isEmpty);
+      expect(store.reads, [date]);
+
+      await _tap(tester, openButton);
+      expect(
+        find.byKey(const ValueKey('day-review-entry-chooser')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('day-review-choose-entry-1')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('day-review-choose-entry-2')),
+        findsOneWidget,
+      );
+      final row1 = find.byKey(const ValueKey('day-review-choose-entry-1'));
+      final row2 = find.byKey(const ValueKey('day-review-choose-entry-2'));
+      expect(tester.getSize(row1).height, greaterThanOrEqualTo(48));
+      expect(tester.getSize(row2).height, greaterThanOrEqualTo(48));
+      expect(
+        find.descendant(of: row1, matching: find.text('7')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: row2,
+          matching: find.text(_en.dayReviewNoSelectedScores),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: row2, matching: find.text('Duplicate note')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .getSemantics(row2)
+            .getSemanticsData()
+            .hasAction(SemanticsAction.tap),
+        isTrue,
+      );
+      expect(opened, isEmpty);
+      expect(store.reads, [date]);
+
+      await _tap(
+        tester,
+        find.byKey(const ValueKey('day-review-choose-cancel')),
+      );
+      expect(
+        find.byKey(const ValueKey('day-review-entry-chooser')),
+        findsNothing,
+      );
+      expect(opened, isEmpty);
+      expect(store.reads, [date]);
+      expect(
+        find.byKey(const ValueKey('day-review-selection')),
+        findsOneWidget,
+      );
+
+      await _tap(tester, openButton);
+      await _tap(tester, row2);
+      expect(opened, [2]);
+      expect(store.reads, [date]);
+      expect(
+        find.byKey(const ValueKey('day-review-entry-chooser')),
+        findsNothing,
+      );
+
+      tester
+          .widget<DayReviewChart>(find.byType(DayReviewChart))
+          .onSelectMinute(720);
+      await tester.pump();
+      await _tap(
+        tester,
+        find.byKey(const ValueKey('day-review-open-selected')),
+      );
+      expect(
+        find.byKey(const ValueKey('day-review-entry-chooser')),
+        findsNothing,
+      );
+      expect(opened, [2, 3]);
+      expect(store.reads, [date]);
+      semantics.dispose();
+    },
+  );
+
+  testWidgets(
+    'timeline rows open exact IDs for timed, approximate and unknown entries',
+    (tester) async {
+      final date = DateTime(2026, 12, 15);
+      final opened = <int>[];
+      final store = _Store()
+        ..entries[date] = [
+          _saved(5, date, minute: 600, note: 'Timed without scores'),
+          _saved(6, date, period: 'morning', note: 'Approximate'),
+          _saved(7, date, note: 'Unknown'),
+        ];
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(
+        _app(
+          DayReviewScreen(
+            store: store,
+            initialDate: date,
+            now: _clock,
+            openEntryById: (context, id) async {
+              opened.add(id);
+              return false;
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final id in [5, 6, 7]) {
+        final row = find.byKey(ValueKey('day-review-entry-$id'));
+        expect(tester.getSize(row).height, greaterThanOrEqualTo(48));
+        final data = tester.getSemantics(row).getSemanticsData();
+        expect(data.hasAction(SemanticsAction.tap), isTrue);
+        expect(data.flagsCollection.isButton, isTrue);
+      }
+      for (final id in [7, 6, 5]) {
+        await tester.ensureVisible(
+          find.byKey(ValueKey('day-review-entry-$id')),
+        );
+        await _tap(tester, find.byKey(ValueKey('day-review-entry-$id')));
+      }
+      expect(opened, [7, 6, 5]);
+      expect(store.reads, [date]);
+      semantics.dispose();
+    },
+  );
+
+  testWidgets(
+    'true callback rereads and updates the day with scroll preserved and clamped; false does not',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 520);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final date = DateTime(2026, 12, 15);
+      final preferences = _MemoryPreferences();
+      final opened = <int>[];
+      var changed = false;
+      final store = _Store()
+        ..entries[date] = [
+          for (var id = 1; id <= 20; id++)
+            _saved(
+              id,
+              date,
+              minute: id * 10,
+              ratings: const {'mood': 5},
+              note: 'Note for entry $id',
+            ),
+        ];
+      Future<bool> open(BuildContext context, int id) async {
+        opened.add(id);
+        if (changed) {
+          store.entries[date] = [
+            for (var remaining = 1; remaining <= 4; remaining++)
+              _saved(
+                remaining,
+                date,
+                minute: remaining * 10,
+                ratings: const {'mood': 8},
+                note: 'Updated $remaining',
+              ),
+          ];
+        }
+        return changed;
+      }
+
+      await tester.pumpWidget(
+        _app(
+          DayReviewScreen(
+            store: store,
+            initialDate: date,
+            now: _clock,
+            scalePreferenceStore: preferences,
+            openEntryById: open,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _tap(tester, find.byKey(const ValueKey('day-review-scale-energy')));
+      expect(preferences.value, {'mood', 'energy'});
+      final scrollable = find.byKey(const ValueKey('day-review-scroll'));
+      final controller = tester
+          .widget<SingleChildScrollView>(scrollable)
+          .controller!;
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('day-review-entry-20')),
+      );
+      await tester.pumpAndSettle();
+      final beforeFalse = controller.offset;
+      expect(beforeFalse, greaterThan(0));
+
+      await _tap(tester, find.byKey(const ValueKey('day-review-entry-20')));
+      expect(store.reads, [date]);
+      expect(controller.offset, beforeFalse);
+      expect(find.text(_en.dayReviewEntryCount(20)), findsOneWidget);
+
+      changed = true;
+      await _tap(tester, find.byKey(const ValueKey('day-review-entry-20')));
+      expect(opened, [20, 20]);
+      expect(store.reads, [date, date]);
+      expect(find.text(_en.dayReviewEntryCount(4)), findsOneWidget);
+      expect(find.byKey(const ValueKey('day-review-entry-20')), findsNothing);
+      expect(find.byKey(const ValueKey('day-review-entry-4')), findsOneWidget);
+      expect(_dateTitle(tester), _titleFor(date));
+      expect(_scaleSelected(tester, 'mood'), isTrue);
+      expect(_scaleSelected(tester, 'energy'), isTrue);
+      expect(preferences.value, {'mood', 'energy'});
+      expect(
+        controller.offset,
+        lessThanOrEqualTo(controller.position.maxScrollExtent),
+      );
+    },
+  );
+
+  testWidgets(
+    'open targets stay usable with Russian large text and scrolling at 320dp',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final date = DateTime(2026, 12, 15);
+      final opened = <int>[];
+      final store = _Store()
+        ..entries[date] = [
+          for (var id = 1; id <= 10; id++)
+            _saved(
+              id,
+              date,
+              minute: 60 * id,
+              ratings: const {'mood': 5},
+              note: 'Длинная заметка для строки $id',
+            ),
+        ];
+      await tester.pumpWidget(
+        _app(
+          DayReviewScreen(
+            store: store,
+            initialDate: date,
+            now: _clock,
+            openEntryById: (context, id) async {
+              opened.add(id);
+              return false;
+            },
+          ),
+          locale: const Locale('ru'),
+          theme: ThemeData.dark(),
+          scaler: const TextScaler.linear(2),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final row = find.byKey(const ValueKey('day-review-entry-10'));
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(row).height, greaterThanOrEqualTo(48));
+      await _tap(tester, row);
+      expect(opened, [10]);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

@@ -57,6 +57,7 @@ class DayReviewScreen extends StatefulWidget {
     this.now,
     this.scales,
     this.scalePreferenceStore,
+    this.openEntryById,
   });
 
   final EntryStore store;
@@ -69,6 +70,10 @@ class DayReviewScreen extends StatefulWidget {
 
   /// Device-local scale selection. Null keeps the selection in memory.
   final DayReviewScalePreferenceStore? scalePreferenceStore;
+
+  /// Opens the full entry detail for an entry ID and reports whether the day
+  /// must be reread because the entry changed or became unavailable.
+  final Future<bool> Function(BuildContext context, int id)? openEntryById;
 
   @override
   State<DayReviewScreen> createState() => _DayReviewScreenState();
@@ -380,6 +385,7 @@ class _DayReviewScreenState extends State<DayReviewScreen>
                           date: day,
                           scales: _allScales,
                           selectedScaleIds: _selectedScaleIds,
+                          openEntryById: widget.openEntryById,
                         );
                       },
                     ),
@@ -398,21 +404,25 @@ class _DayReviewPage extends StatefulWidget {
     required this.date,
     required this.scales,
     required this.selectedScaleIds,
+    this.openEntryById,
   });
 
   final EntryStore store;
   final DateTime date;
   final List<DiaryScale> scales;
   final List<String> selectedScaleIds;
+  final Future<bool> Function(BuildContext context, int id)? openEntryById;
 
   @override
   State<_DayReviewPage> createState() => _DayReviewPageState();
 }
 
 class _DayReviewPageState extends State<_DayReviewPage> {
+  final _scroll = ScrollController();
   int _generation = 0;
   bool _loading = true;
   bool _failed = false;
+  bool _openingEntry = false;
   List<SavedEntry>? _entries;
   DayReviewProjection? _projection;
 
@@ -420,6 +430,12 @@ class _DayReviewPageState extends State<_DayReviewPage> {
   void initState() {
     super.initState();
     _start();
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
   }
 
   @override
@@ -456,6 +472,49 @@ class _DayReviewPageState extends State<_DayReviewPage> {
   }
 
   void _retry() => setState(_start);
+
+  Future<void> _openEntry(int id) async {
+    if (_openingEntry) return;
+    final open = widget.openEntryById;
+    if (open == null) return;
+    _openingEntry = true;
+    try {
+      final changed = await open(context, id);
+      if (!mounted) return;
+      if (changed) await _refresh();
+    } finally {
+      _openingEntry = false;
+    }
+  }
+
+  Future<void> _refresh() async {
+    final generation = ++_generation;
+    try {
+      final entries = await widget.store.readDay(widget.date);
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _entries = entries;
+        _failed = false;
+        _loading = false;
+        _rebuildProjection();
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) => _clampScroll());
+    } catch (_) {
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _failed = true;
+        _loading = false;
+      });
+    }
+  }
+
+  void _clampScroll() {
+    if (!mounted || !_scroll.hasClients) return;
+    final position = _scroll.position;
+    if (position.pixels > position.maxScrollExtent) {
+      position.jumpTo(position.maxScrollExtent);
+    }
+  }
 
   Future<void> _read(int generation) async {
     try {
@@ -494,9 +553,12 @@ class _DayReviewPageState extends State<_DayReviewPage> {
         projection: _projection!,
         scales: widget.scales,
         selectedScaleIds: widget.selectedScaleIds,
+        onOpenEntry: widget.openEntryById == null ? null : _openEntry,
       );
     }
     return SingleChildScrollView(
+      key: const ValueKey('day-review-scroll'),
+      controller: _scroll,
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       child: Semantics(liveRegion: true, child: contents),
     );
@@ -508,11 +570,13 @@ class _DayReviewLoaded extends StatelessWidget {
     required this.projection,
     required this.scales,
     required this.selectedScaleIds,
+    required this.onOpenEntry,
   });
 
   final DayReviewProjection projection;
   final List<DiaryScale> scales;
   final List<String> selectedScaleIds;
+  final Future<void> Function(int id)? onOpenEntry;
 
   @override
   Widget build(BuildContext context) {
@@ -523,6 +587,7 @@ class _DayReviewLoaded extends StatelessWidget {
       projection: projection,
       allScales: scales,
       selectedScales: selected,
+      onOpenEntry: onOpenEntry,
     );
   }
 }

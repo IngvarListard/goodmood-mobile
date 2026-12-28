@@ -1886,4 +1886,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dayReviewNoSelectedScores => 'No ratings on the selected scales';
+
+  @override
+  String get dayReviewOpenEntry => 'Open entry';
+
+  @override
+  String get dayReviewChooseEntry => 'Choose entry';
+
+  @override
+  String get dayReviewEntryMissingTitle => 'Entry unavailable';
+
+  @override
+  String get dayReviewEntryMissingText =>
+      'This entry is no longer available. Return to the day to see current entries.';
 }

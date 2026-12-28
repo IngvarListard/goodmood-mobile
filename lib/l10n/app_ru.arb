@@ -587,5 +587,9 @@
   "dayReviewPeriodMorning": "Утро",
   "dayReviewPeriodDay": "День",
   "dayReviewPeriodEvening": "Вечер",
-  "dayReviewNoSelectedScores": "Нет оценок по выбранным шкалам"
+  "dayReviewNoSelectedScores": "Нет оценок по выбранным шкалам",
+  "dayReviewOpenEntry": "Открыть запись",
+  "dayReviewChooseEntry": "Выберите запись",
+  "dayReviewEntryMissingTitle": "Запись недоступна",
+  "dayReviewEntryMissingText": "Эта запись больше недоступна. Вернитесь к дню, чтобы увидеть актуальные записи."
 }

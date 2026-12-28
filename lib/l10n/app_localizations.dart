@@ -3349,6 +3349,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No ratings on the selected scales'**
   String get dayReviewNoSelectedScores;
+
+  /// No description provided for @dayReviewOpenEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Open entry'**
+  String get dayReviewOpenEntry;
+
+  /// No description provided for @dayReviewChooseEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose entry'**
+  String get dayReviewChooseEntry;
+
+  /// No description provided for @dayReviewEntryMissingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Entry unavailable'**
+  String get dayReviewEntryMissingTitle;
+
+  /// No description provided for @dayReviewEntryMissingText.
+  ///
+  /// In en, this message translates to:
+  /// **'This entry is no longer available. Return to the day to see current entries.'**
+  String get dayReviewEntryMissingText;
 }
 
 class _AppLocalizationsDelegate

@@ -60,6 +60,27 @@ double? _savedValue(
   return saved.entry.ratings[scaleId]?.toDouble();
 }
 
+String _entryLabel(
+  AppLocalizations l,
+  NumberFormat number,
+  DayReviewEntry entry,
+  List<DiaryScale> selectedScales,
+  List<DiaryScale> allScales, {
+  required String timeLabel,
+}) {
+  final parts = <String>[timeLabel];
+  for (final scale in selectedScales) {
+    final value = _entryValue(entry, scale.id, allScales);
+    if (value != null) {
+      parts.add('${diaryScaleName(l, scale)}: ${number.format(value)}');
+    }
+  }
+  final note = entry.entry.note?.trim();
+  if (note != null && note.isNotEmpty) parts.add(note);
+  if (parts.length == 1) parts.add(l.dayReviewNoSelectedScores);
+  return parts.join(', ');
+}
+
 /// Selectable active diary scales for a day review.
 class DayReviewScaleSelector extends StatelessWidget {
   const DayReviewScaleSelector({
@@ -85,9 +106,8 @@ class DayReviewScaleSelector extends StatelessWidget {
       return Text(
         l.dayReviewNoActiveScales,
         key: const ValueKey('day-review-no-active-scales'),
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: colors.onSurfaceVariant,
-        ),
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: colors.onSurfaceVariant),
       );
     }
     return Semantics(
@@ -176,6 +196,7 @@ class DayReviewContent extends StatefulWidget {
     required this.projection,
     required this.allScales,
     required this.selectedScales,
+    this.onOpenEntry,
   });
 
   final DayReviewProjection projection;
@@ -186,6 +207,9 @@ class DayReviewContent extends StatefulWidget {
 
   /// Selected active scales in display order.
   final List<DiaryScale> selectedScales;
+
+  /// Opens the full entry detail for an entry ID.
+  final Future<void> Function(int id)? onOpenEntry;
 
   @override
   State<DayReviewContent> createState() => _DayReviewContentState();
@@ -218,13 +242,11 @@ class _DayReviewContentState extends State<DayReviewContent> {
         selectedScales.isNotEmpty &&
         projection.timedEntries.any(
           (entry) => selectedScales.any(
-            (scale) =>
-                _entryValue(entry, scale.id, widget.allScales) != null,
+            (scale) => _entryValue(entry, scale.id, widget.allScales) != null,
           ),
         );
-    final date = MaterialLocalizations.of(
-      context,
-    ).formatMediumDate(projection.date);
+    final date = MaterialLocalizations.of(context)
+        .formatMediumDate(projection.date);
     final semanticScales = selectedScales
         .map((scale) => diaryScaleName(l, scale))
         .join(', ');
@@ -246,9 +268,8 @@ class _DayReviewContentState extends State<DayReviewContent> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  MaterialLocalizations.of(
-                    context,
-                  ).formatFullDate(projection.date),
+                  MaterialLocalizations.of(context)
+                      .formatFullDate(projection.date),
                   key: const ValueKey('day-review-loaded-date'),
                   style: theme.textTheme.titleMedium,
                 ),
@@ -330,8 +351,7 @@ class _DayReviewContentState extends State<DayReviewContent> {
                   DayReviewChart(
                     key: const ValueKey('day-review-chart'),
                     timedEntries: [
-                      for (final entry in projection.timedEntries)
-                        entry.saved,
+                      for (final entry in projection.timedEntries) entry.saved,
                     ],
                     scales: selectedScales,
                     valueFor: (saved, scaleId) =>
@@ -359,6 +379,7 @@ class _DayReviewContentState extends State<DayReviewContent> {
                       entries: selectedEntries,
                       selectedScales: selectedScales,
                       allScales: widget.allScales,
+                      onOpenEntry: widget.onOpenEntry,
                     ),
                 ],
               ],
@@ -386,8 +407,11 @@ class _DayReviewContentState extends State<DayReviewContent> {
             allScales: widget.allScales,
             selectedScales: selectedScales,
             highlightedMinute: selectedMinute,
+            onOpenEntry: widget.onOpenEntry,
           ),
-        if (projection.untimedEntries.any((entry) => entry.hasApproximatePeriod)) ...[
+        if (projection.untimedEntries.any(
+          (entry) => entry.hasApproximatePeriod,
+        )) ...[
           if (projection.timedEntries.isNotEmpty) const SizedBox(height: 12),
           Text(
             l.dayReviewApproximateTime,
@@ -405,6 +429,7 @@ class _DayReviewContentState extends State<DayReviewContent> {
             allScales: widget.allScales,
             selectedScales: selectedScales,
             approximate: true,
+            onOpenEntry: widget.onOpenEntry,
           ),
         ],
         if (projection.untimedEntries.any((entry) => entry.hasUnknownTime)) ...[
@@ -428,6 +453,7 @@ class _DayReviewContentState extends State<DayReviewContent> {
             ],
             allScales: widget.allScales,
             selectedScales: selectedScales,
+            onOpenEntry: widget.onOpenEntry,
           ),
         ],
       ],
@@ -441,12 +467,33 @@ class _SelectionSummary extends StatelessWidget {
     required this.entries,
     required this.selectedScales,
     required this.allScales,
+    required this.onOpenEntry,
   });
 
   final int minute;
   final List<DayReviewEntry> entries;
   final List<DiaryScale> selectedScales;
   final List<DiaryScale> allScales;
+  final Future<void> Function(int id)? onOpenEntry;
+
+  Future<void> _open(BuildContext context) async {
+    final open = onOpenEntry;
+    if (open == null) return;
+    if (entries.length == 1) {
+      await open(entries.single.id);
+      return;
+    }
+    final selectedId = await showDialog<int>(
+      context: context,
+      builder: (_) => _EntryChooserDialog(
+        minute: minute,
+        entries: entries,
+        selectedScales: selectedScales,
+        allScales: allScales,
+      ),
+    );
+    if (selectedId != null && context.mounted) await open(selectedId);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -482,7 +529,155 @@ class _SelectionSummary extends StatelessWidget {
                 showNames: true,
               ),
             ),
+          const SizedBox(height: 4),
+          FilledButton.tonal(
+            key: const ValueKey('day-review-open-selected'),
+            onPressed: onOpenEntry == null ? null : () => _open(context),
+            style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+            child: Text(l.dayReviewOpenEntry),
+          ),
         ],
+      ),
+    );
+  }
+}
+
+class _EntryChooserDialog extends StatelessWidget {
+  const _EntryChooserDialog({
+    required this.minute,
+    required this.entries,
+    required this.selectedScales,
+    required this.allScales,
+  });
+
+  final int minute;
+  final List<DayReviewEntry> entries;
+  final List<DiaryScale> selectedScales;
+  final List<DiaryScale> allScales;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    return AlertDialog(
+      key: const ValueKey('day-review-entry-chooser'),
+      scrollable: true,
+      title: Text(l.dayReviewChooseEntry),
+      contentPadding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var index = 0; index < entries.length; index++) ...[
+              if (index > 0) const Divider(height: 1),
+              _ChooserEntryRow(
+                minute: minute,
+                entry: entries[index],
+                selectedScales: selectedScales,
+                allScales: allScales,
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: const ValueKey('day-review-choose-cancel'),
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l.cancel),
+        ),
+      ],
+    );
+  }
+}
+
+class _ChooserEntryRow extends StatelessWidget {
+  const _ChooserEntryRow({
+    required this.minute,
+    required this.entry,
+    required this.selectedScales,
+    required this.allScales,
+  });
+
+  final int minute;
+  final DayReviewEntry entry;
+  final List<DiaryScale> selectedScales;
+  final List<DiaryScale> allScales;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final number = NumberFormat('0.##', l.localeName);
+    final timeLabel = _clock(minute);
+    final note = entry.entry.note?.trim();
+    final hasNote = note != null && note.isNotEmpty;
+    final label = _entryLabel(
+      l,
+      number,
+      entry,
+      selectedScales,
+      allScales,
+      timeLabel: timeLabel,
+    );
+    void select() => Navigator.of(context).pop(entry.id);
+    return Semantics(
+      key: ValueKey('day-review-choose-entry-${entry.id}'),
+      button: true,
+      label: label,
+      onTap: select,
+      excludeSemantics: true,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: select,
+          borderRadius: BorderRadius.circular(8),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minWidth: double.infinity,
+              minHeight: 48,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    timeLabel,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  _ScoreWrap(
+                    entry: entry,
+                    scales: selectedScales,
+                    allScales: allScales,
+                    number: number,
+                    emptyLabel: l.dayReviewNoSelectedScores,
+                    showNames: true,
+                  ),
+                  if (hasNote) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      note,
+                      key: ValueKey('day-review-choose-note-${entry.id}'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -495,6 +690,7 @@ class _TimelineEntryList extends StatelessWidget {
     required this.selectedScales,
     this.highlightedMinute,
     this.approximate = false,
+    this.onOpenEntry,
   });
 
   final List<DayReviewEntry> entries;
@@ -502,6 +698,7 @@ class _TimelineEntryList extends StatelessWidget {
   final List<DiaryScale> selectedScales;
   final int? highlightedMinute;
   final bool approximate;
+  final Future<void> Function(int id)? onOpenEntry;
 
   @override
   Widget build(BuildContext context) {
@@ -510,7 +707,9 @@ class _TimelineEntryList extends StatelessWidget {
       children: [
         for (var index = 0; index < entries.length; index++)
           Padding(
-            padding: EdgeInsets.only(bottom: index + 1 == entries.length ? 0 : 8),
+            padding: EdgeInsets.only(
+              bottom: index + 1 == entries.length ? 0 : 8,
+            ),
             child: _TimelineEntryTile(
               entry: entries[index],
               allScales: allScales,
@@ -519,6 +718,7 @@ class _TimelineEntryList extends StatelessWidget {
                   highlightedMinute != null &&
                   entries[index].eventMinuteOfDay == highlightedMinute,
               approximate: approximate,
+              onOpenEntry: onOpenEntry,
             ),
           ),
       ],
@@ -533,6 +733,7 @@ class _TimelineEntryTile extends StatelessWidget {
     required this.selectedScales,
     required this.highlighted,
     required this.approximate,
+    required this.onOpenEntry,
   });
 
   final DayReviewEntry entry;
@@ -540,6 +741,7 @@ class _TimelineEntryTile extends StatelessWidget {
   final List<DiaryScale> selectedScales;
   final bool highlighted;
   final bool approximate;
+  final Future<void> Function(int id)? onOpenEntry;
 
   @override
   Widget build(BuildContext context) {
@@ -555,12 +757,26 @@ class _TimelineEntryTile extends StatelessWidget {
         : '—';
     final note = entry.entry.note?.trim();
     final hasNote = note != null && note.isNotEmpty;
+    final onOpen = onOpenEntry == null ? null : () => onOpenEntry!(entry.id);
+    final label = _entryLabel(
+      l,
+      number,
+      entry,
+      selectedScales,
+      allScales,
+      timeLabel: timeLabel,
+    );
     return Semantics(
       key: ValueKey('day-review-entry-${entry.id}'),
       container: true,
+      button: onOpen != null,
       selected: highlighted,
+      label: label,
+      onTap: onOpen,
+      excludeSemantics: true,
       child: Card.outlined(
         margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
         color: highlighted
             ? Color.lerp(colors.surface, colors.primary, .06)
             : null,
@@ -571,51 +787,61 @@ class _TimelineEntryTile extends StatelessWidget {
             width: highlighted ? 1.5 : 1,
           ),
         ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 2, right: 8),
-                child: Text(
-                  timeLabel,
-                  key: ValueKey('day-review-entry-time-${entry.id}'),
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+        child: InkWell(
+          onTap: onOpen,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minWidth: double.infinity,
+              minHeight: 48,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2, right: 8),
+                    child: Text(
+                      timeLabel,
+                      key: ValueKey('day-review-entry-time-${entry.id}'),
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
                   ),
-                ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (selectedScales.isNotEmpty)
+                          _ScoreWrap(
+                            entry: entry,
+                            scales: selectedScales,
+                            allScales: allScales,
+                            number: number,
+                            showNames: true,
+                          ),
+                        if (hasNote) ...[
+                          if (selectedScales.isNotEmpty)
+                            const SizedBox(height: 4),
+                          Text(
+                            note,
+                            key: ValueKey('day-review-note-${entry.id}'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (selectedScales.isNotEmpty)
-                      _ScoreWrap(
-                        entry: entry,
-                        scales: selectedScales,
-                        allScales: allScales,
-                        number: number,
-                        showNames: true,
-                      ),
-                    if (hasNote) ...[
-                      if (selectedScales.isNotEmpty) const SizedBox(height: 4),
-                      Text(
-                        note,
-                        key: ValueKey('day-review-note-${entry.id}'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                          height: 1.4,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -651,9 +877,8 @@ class _ScoreWrap extends StatelessWidget {
       if (emptyLabel == null) return const SizedBox.shrink();
       return Text(
         emptyLabel!,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
       );
     }
     return Wrap(

@@ -1913,4 +1913,17 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get dayReviewNoSelectedScores => 'Нет оценок по выбранным шкалам';
+
+  @override
+  String get dayReviewOpenEntry => 'Открыть запись';
+
+  @override
+  String get dayReviewChooseEntry => 'Выберите запись';
+
+  @override
+  String get dayReviewEntryMissingTitle => 'Запись недоступна';
+
+  @override
+  String get dayReviewEntryMissingText =>
+      'Эта запись больше недоступна. Вернитесь к дню, чтобы увидеть актуальные записи.';
 }
