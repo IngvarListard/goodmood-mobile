@@ -2,7 +2,7 @@
 
 ## Context
 
-Ориентиры: [Сводка](../../../design/day-review/index.html) и [Обзор дня](../../../design/day-review/day.html). Последующее решение пользователя заменяет раскрытие записи внутри макета полноценной страницей `offline-entries`.
+Ориентиры: [Сводка](../../../../design/day-review/index.html) и [Обзор дня](../../../../design/day-review/day.html). Последующее решение пользователя заменяет раскрытие записи внутри макета полноценной страницей `offline-entries`.
 
 ## Goals / Non-Goals
 
