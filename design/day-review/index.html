@@ -1,0 +1,634 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fdf6f0">
+<title>GoodMood — сводка</title>
+<script>
+(() => {
+  let stored = null;
+  try { stored = localStorage.getItem('gmTheme'); } catch {}
+  const dark = stored === 'dark' || (stored !== 'light' &&
+    window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  window.__gmStoredTheme = stored === 'light' || stored === 'dark' ? stored : null;
+})();
+</script>
+<style>
+:root{
+  color-scheme:light dark;
+  --background:#fdf6f0;--surface:#fff;--container:#f3ece4;--ink:#242423;
+  --muted:#535a53;--primary:#315c39;--selected:#285631;--on-primary:#fff;--soft:#e6e7d3;
+  --outline:#e5ddd4;--state:#315c39;--mood:#865685;--energy:#80531f;--anxiety:#2b6373;
+  font:100%/1.45 system-ui,sans-serif;
+}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+:root[data-theme=dark]{
+  --background:#171c18;--surface:#222a24;--container:#2a322b;--ink:#f0f2ea;
+  --muted:#bfc8bc;--primary:#b1d1ae;--selected:#b1d1ae;--on-primary:#16331c;--soft:#344632;
+  --outline:#475249;--state:#b1d1ae;--mood:#e0b5de;--energy:#edc196;--anxiety:#9fd0df;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--background);color:var(--ink)}
+main{max-inline-size:420px;margin-inline:auto;padding:max(0px,env(safe-area-inset-top)) 16px 32px}
+h1,h2,h3,p{margin:0}
+.app-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:52px}
+h1{font-size:1.1875rem;font-weight:600;line-height:1.2}
+h2{font-size:1.25rem;font-weight:600}
+.app-actions{display:flex;align-items:center;gap:2px}
+button,input{color:inherit;font:inherit}
+button{min-block-size:48px;min-inline-size:48px;border:0;border-radius:24px;padding:4px 12px;background:none;font-weight:600}
+button:not(:disabled){cursor:pointer}
+button:disabled{opacity:.42}
+button:not(:disabled):hover{background-color:color-mix(in srgb,currentColor 8%,transparent)}
+:is(button,input,.day-table):focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.period{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.35fr);margin-block:4px 8px;background:var(--container);border:1px solid var(--outline);border-radius:8px}
+.period button{min-inline-size:0;padding-inline:4px;border-radius:7px;font-size:.875rem;overflow-wrap:anywhere}
+.period [aria-pressed=true],button.filled{background:var(--selected);color:var(--on-primary)}
+.period [aria-pressed=true]:hover,button.filled:hover{background:color-mix(in srgb,var(--selected) 88%,var(--on-primary))}
+.date-controls{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;align-items:center;gap:4px;margin-block-end:8px}
+.date-controls button{color:var(--primary)}
+.date-controls .icon{display:grid;place-items:center;padding:0}
+.range{background:var(--soft);font-size:.875rem;overflow-wrap:anywhere}
+.range:not(:disabled):hover{background:color-mix(in srgb,var(--soft) 86%,var(--primary))}
+.range .icon-svg{vertical-align:middle;margin-inline:4px 6px}
+.today{color:var(--primary);font-size:.875rem}
+.today:disabled{visibility:hidden}
+.icon-svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.theme-toggle{display:grid;place-items:center;padding:0;color:var(--primary)}
+.theme-toggle svg{width:22px;height:22px}
+.theme-toggle .icon-sun{display:none}
+:root[data-theme=dark] .theme-toggle .icon-sun{display:block}
+:root[data-theme=dark] .theme-toggle .icon-moon{display:none}
+.series{display:flex;flex-wrap:wrap;gap:0 8px;margin-block-end:8px}
+.series button{display:inline-flex;align-items:center;justify-content:center;gap:7px;position:relative;isolation:isolate;border-radius:8px;font-size:.8125rem}
+.series button::before{content:"";position:absolute;inset:7px 0;z-index:-1;background:var(--surface);border:1px solid var(--outline);border-radius:8px}
+.series button[aria-pressed=true]::before{background:color-mix(in srgb,var(--series-ink) 15%,var(--surface));border-color:var(--series-ink)}
+.marker{display:inline-block;width:9px;height:9px;flex:none;background:var(--series-ink)}
+.marker.round{border-radius:50%}
+.marker.diamond{transform:rotate(45deg) scale(.8)}
+.plot{display:block;width:100%;height:auto;max-height:204px}
+.empty{padding:16px;border:1px solid var(--outline);border-radius:16px;background:var(--surface)}
+.days-heading{margin-block:14px 6px;padding:4px 8px;background:var(--soft);border-radius:8px;font-size:.875rem;font-weight:700}
+.day-table{overflow:auto;border:1px solid var(--outline);border-radius:8px;overscroll-behavior:contain}
+.day-table.is-long{max-block-size:17rem}
+table{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0;font-size:.8125rem;font-variant-numeric:tabular-nums;background:var(--surface)}
+th,td{text-align:center;padding:4px 6px;white-space:nowrap}
+th:first-child{position:sticky;inset-inline-start:0;text-align:start;min-width:48px}
+thead th:last-child,tbody td:last-child{width:76px;min-width:76px;max-width:76px}
+tbody td:not(:last-child),thead th:not(:first-child):not(:last-child){min-width:72px}
+.count-head{padding-inline:4px}
+thead th{position:sticky;top:0;background:var(--container);overflow-wrap:anywhere;z-index:1}
+tbody tr:nth-child(even){background:var(--container)}
+tbody th{background:var(--surface)}
+tbody tr:nth-child(even) th{background:var(--container)}
+thead th:first-child{z-index:3}
+thead th:last-child{inset-inline-end:0;z-index:3}
+tbody th,tbody td:last-child{position:sticky}
+tbody td:last-child{inset-inline-end:0;padding:0;background:var(--surface);z-index:1}
+tbody tr:nth-child(even) td:last-child{background:var(--container)}
+tbody th{z-index:2}
+.day-table th,tbody td{height:44px;padding-block:8px}
+tbody tr.has-records{cursor:pointer}
+tbody tr.has-records:hover th,
+tbody tr.has-records:hover td{background:color-mix(in srgb,var(--primary) 8%,var(--surface))}
+tbody tr.has-records:nth-child(even):hover th,
+tbody tr.has-records:nth-child(even):hover td{background:color-mix(in srgb,var(--primary) 8%,var(--container))}
+tbody tr.has-records:hover td:last-child{background:color-mix(in srgb,var(--primary) 8%,var(--surface))}
+tbody tr.has-records:nth-child(even):hover td:last-child{background:color-mix(in srgb,var(--primary) 8%,var(--container))}
+tbody tr.is-empty th,tbody tr.is-empty td:not(:last-child){color:var(--muted)}
+.day-link{display:inline-flex;align-items:center;justify-content:center;gap:4px;width:100%;min-height:44px;color:var(--primary);text-decoration:none;font-weight:700}
+.day-link:focus-visible{outline:2px solid var(--primary);outline-offset:-3px;border-radius:8px}
+.day-link .icon-svg{width:16px;height:16px;stroke-width:2}
+.count{display:inline-flex;align-items:center;justify-content:center;min-inline-size:24px;height:24px;padding:0 7px;border-radius:999px;background:var(--soft);color:var(--ink);font-size:.75rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.count.zero{color:var(--muted);background:color-mix(in srgb,var(--outline) 55%,transparent);font-weight:600}
+.hint,.note,.averages{font-size:.8125rem;color:var(--muted)}
+.note{margin-block-start:6px}
+.average-heading{font-size:.875rem;margin-block:12px 4px}
+.averages{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0}
+.averages div{display:flex;align-items:baseline;gap:4px}
+.averages dd{margin:0;color:var(--ink);font-weight:600}
+.sample{margin-block-start:24px}
+dialog{width:min(380px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;padding:24px;border:0;border-radius:28px;background:var(--container);color:var(--ink)}
+dialog::backdrop{background:#12161166}
+dialog h2{margin-block-end:12px}
+dialog .hint{margin-block:8px 12px}
+footer{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-block-start:12px}
+footer button{color:var(--primary)}
+.duration-options{display:flex;gap:8px;flex-wrap:wrap;margin-block:12px 16px}
+.duration-options button{background:var(--surface);border:1px solid var(--outline)}
+.duration-options [aria-pressed=true],.duration-options [aria-pressed=true]:hover{border-color:var(--primary);background:var(--soft);color:var(--ink)}
+.duration-input{display:grid;gap:6px;font-size:.875rem;font-weight:600}
+.duration-input input{width:100%;min-width:0;min-height:48px;padding:8px 12px;border:1px solid var(--muted);border-radius:8px;background:var(--surface);font-size:1rem}
+@media(max-width:370px){
+  .series{gap:0 6px}
+  .series button{padding-inline:8px}
+}
+@media(forced-colors:active){
+  button[aria-pressed=true],.series button[aria-pressed=true]{outline:2px solid SelectedItem;outline-offset:-3px}
+  .marker{border:2px solid ButtonText}
+}
+</style>
+</head>
+<body>
+<main>
+<header class="app-bar">
+  <h1 id="summary">Сводка</h1>
+  <div class="app-actions">
+    <button id="today" class="today" disabled>К сегодня</button>
+    <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Включить тёмную тему">
+      <svg class="icon-svg icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/></svg>
+      <svg class="icon-svg icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>
+  </div>
+</header>
+<div class="period" role="group" aria-label="Длительность">
+  <button type="button" data-days="3">3 дня</button><button type="button" data-days="7">7 дней</button><button type="button" data-days="30">30 дней</button>
+  <button id="open-duration" type="button" aria-haspopup="dialog">Ещё ▾</button>
+</div>
+<div class="date-controls" role="group" aria-label="Диапазон дат">
+  <button id="previous" class="icon" type="button" aria-label="Предыдущий диапазон"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+  <button id="open-date" class="range" type="button" aria-haspopup="dialog"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></svg><span id="range-label"></span></button>
+  <button id="next" class="icon" type="button" aria-label="Следующий диапазон"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+</div>
+<div id="series" class="series" role="group" aria-label="Шкалы"></div>
+<svg id="chart" class="plot" viewBox="0 0 320 132" role="img" aria-labelledby="chart-label">
+  <title id="chart-label"></title>
+  <path d="M25 10H312 M25 29.6H312 M25 49.2H312 M25 68.8H312 M25 88.4H312 M25 108H312" stroke="var(--outline)"/>
+  <g fill="var(--muted)" font-size="10" text-anchor="end">
+    <text x="19" y="13">10</text><text x="19" y="32.6">8</text><text x="19" y="52.2">6</text>
+    <text x="19" y="71.8">4</text><text x="19" y="91.4">2</text><text x="19" y="111">0</text>
+  </g>
+  <g id="chart-series"></g>
+  <g id="chart-ticks" fill="var(--muted)" font-size="10" text-anchor="middle"></g>
+</svg>
+<p id="chart-empty" class="empty" role="status" hidden></p>
+<section id="daily" aria-labelledby="day-heading">
+  <h2 id="day-heading" class="days-heading"></h2>
+  <div id="day-table" class="day-table" role="region" aria-labelledby="day-heading" tabindex="0">
+    <table aria-labelledby="day-heading"><thead id="day-columns"></thead><tbody id="day-rows"></tbody></table>
+  </div>
+  <p id="day-note" class="note" hidden></p>
+  <h3 class="average-heading">Средние</h3>
+  <dl id="averages" class="averages"></dl>
+</section>
+<p class="hint sample">Вымышленные данные для макета · сегодня 28 декабря 2026</p>
+</main>
+<dialog id="duration-dialog" aria-labelledby="duration">
+<form id="duration-form">
+<h2 id="duration">Длительность</h2>
+<p class="hint">Конечная дата не изменится.</p>
+<div class="duration-options" role="group" aria-label="Готовая длительность">
+<button type="button" data-preset="90">90 дней</button>
+<button type="button" data-preset="365">365 дней</button>
+</div>
+<label class="duration-input">Своя длительность (дни)
+<input id="custom-days" type="number" min="1" step="1" required aria-describedby="duration-hint">
+</label>
+<p id="duration-hint"><small>Целое число от 1 до 730.</small></p>
+<p id="duration-preview" class="hint" aria-live="polite"></p>
+<footer><button id="duration-cancel" type="button">Отмена</button><button class="filled">Применить</button></footer>
+</form>
+</dialog>
+<dialog id="date-dialog" aria-labelledby="picker">
+<form id="date-form">
+<h2 id="picker">Дата окончания</h2>
+<label class="duration-input">Последний день на графике
+<input id="end-date" type="date" required>
+</label>
+<p id="date-preview" class="hint" aria-live="polite"></p>
+<footer><button id="date-cancel" type="button">Отмена</button><button class="filled">Применить</button></footer>
+</form>
+</dialog>
+<script>
+const byId = id => document.getElementById(id);
+const DAY_MS = 86_400_000;
+const TODAY_ISO = '2026-12-28';
+const MAX_DAYS = 730;
+const STATE_KEY = 'gmSummaryV2';
+const VIEW_KEY = 'gmSummaryView';
+const THEME_KEY = 'gmTheme';
+const dayOfIso = iso => Math.round(Date.parse(`${iso}T00:00:00Z`) / DAY_MS);
+const isoOfDay = day => new Date(day * DAY_MS).toISOString().slice(0, 10);
+const today = dayOfIso(TODAY_ISO);
+const firstDay = dayOfIso('0001-01-01');
+const shortDate = new Intl.DateTimeFormat('ru', {day:'numeric', month:'short', timeZone:'UTC'});
+const longDate = new Intl.DateTimeFormat('ru', {day:'numeric', month:'long', timeZone:'UTC'});
+const fullDate = new Intl.DateTimeFormat('ru', {day:'numeric', month:'long', year:'numeric', timeZone:'UTC'});
+const monthDate = new Intl.DateTimeFormat('ru', {month:'long', timeZone:'UTC'});
+const number = new Intl.NumberFormat('ru', {maximumFractionDigits:1});
+const dayLabel = day => shortDate.format(day * DAY_MS).replace('.', '');
+const rangeLabel = (days, end) => fullDate.formatRange((end - days + 1) * DAY_MS, end * DAY_MS);
+const plural = (n, one, few, many) => {
+  const mod100 = n % 100, mod10 = n % 10;
+  return `${n} ${mod100 >= 11 && mod100 <= 14 ? many : mod10 === 1 ? one : [2, 3, 4].includes(mod10) ? few : many}`;
+};
+const durationLabel = days => plural(days, 'день', 'дня', 'дней');
+const recordsLabel = n => plural(n, 'запись', 'записи', 'записей');
+
+function storageGet(key, fallback = null) {
+  try { const value = localStorage.getItem(key); return value == null ? fallback : JSON.parse(value); }
+  catch { return fallback; }
+}
+function storageSet(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+}
+function sessionGet(key, fallback = null) {
+  try { const value = sessionStorage.getItem(key); return value == null ? fallback : JSON.parse(value); }
+  catch { return fallback; }
+}
+function sessionSet(key, value) {
+  try { sessionStorage.setItem(key, JSON.stringify(value)); } catch {}
+}
+
+/* Synthetic data: today is 2026-12-28 (UTC). Counts are fixed per day:
+   28 Dec — 3, 27 Dec — 5, 26 Dec — 1, 25 Dec — 0, 24 Dec — 12, other days — 3. */
+const SERIES = [
+  {id:'mood', label:'Настроение', shape:'diamond'},
+  {id:'energy', label:'Энергия', shape:'square'},
+  {id:'anxiety', label:'Тревога', shape:'round'},
+];
+const SERIES_IDS = SERIES.map(item => item.id);
+
+function recordsFromArrays(date, times, mood, energy, anxiety, notes = []) {
+  return times.map((time, index) => ({
+    date, time,
+    mood: mood[index] ?? null,
+    energy: energy[index] ?? null,
+    anxiety: anxiety[index] ?? null,
+    note: notes[index] || '',
+  }));
+}
+const SPECIAL = {
+  '2026-12-28': recordsFromArrays('2026-12-28',
+    ['09:10','13:20','20:45'], [6,7,5], [5,7,4], [3,2,4],
+    ['Утро началось спокойно','Обед на улице','Тёплый вечер дома']),
+  '2026-12-27': recordsFromArrays('2026-12-27',
+    ['08:00','11:00','14:00','18:00','22:00'], [3,5,8,4,7], [4,6,7,5,6], [5,4,2,6,3],
+    ['Проснулся рано, но без спешки','Спокойная прогулка','Обед с коллегами и хорошая новость',
+     'Устал к вечеру, но настроение выровнялось','Тихий вечер с книгой и планами на завтра']),
+  '2026-12-26': recordsFromArrays('2026-12-26',
+    ['10:30'], [6], [5], [4], ['Суббота без планов']),
+  '2026-12-24': recordsFromArrays('2026-12-24',
+    ['08:10','09:30','10:15','11:40','12:20','13:05','14:30','15:50','17:10','18:25','20:00','21:35'],
+    [4,5,6,3,7,6,8,5,4,6,7,5],
+    [3,5,null,4,6,5,7,4,null,5,6,4],
+    [6,5,4,null,3,5,2,6,4,5,null,3],
+    ['Сочельник: утренний чай','','Быстрая прогулка','','Работа спорилась','','Обед с семьёй','','Печенье и чай','','Фильм вечером','']),
+  '2026-12-25': [],
+};
+function hashDay(day) {
+  let x = Math.imul(day ^ (day >>> 16), 0x45d9f3b);
+  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b);
+  return (x ^ (x >>> 16)) >>> 0;
+}
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+const NOTES = ['Спокойное утро','Прогулка после обеда','Встреча с друзьями','Домашние дела',
+  'Чтение вечером','Работа без спешки','Йога и душ','Кино дома','Разговор по телефону'];
+function genericRecords(day) {
+  const date = isoOfDay(day);
+  const seed = hashDay(day);
+  return ['09:00', '14:00', '20:00'].map((time, index) => ({
+    date, time,
+    mood: clamp(Math.round(4.6 + 2.3 * Math.sin(day / 6 + index * 1.1)), 1, 9),
+    energy: (seed >>> (index * 5)) % 5 === 0 ? null :
+      clamp(Math.round(5 + 2.4 * Math.cos(day / 8 + index * 0.9)), 1, 9),
+    anxiety: (seed >>> (index * 5 + 2)) % 4 === 0 ? null :
+      clamp(Math.round(3.8 + 2.1 * Math.sin(day / 5 + index + 1)), 0, 8),
+    note: index === 0 ? NOTES[seed % NOTES.length] :
+      index === 2 && (seed >>> 4) % 3 === 0 ? NOTES[(seed + 3) % NOTES.length] : '',
+  }));
+}
+const recordsCache = new Map();
+const statsCache = new Map();
+function recordsFor(day) {
+  if (day > today) return [];
+  const iso = isoOfDay(day);
+  if (Object.prototype.hasOwnProperty.call(SPECIAL, iso)) return SPECIAL[iso];
+  if (!recordsCache.has(iso)) recordsCache.set(iso, genericRecords(day));
+  return recordsCache.get(iso);
+}
+function statsFor(day) {
+  if (statsCache.has(day)) return statsCache.get(day);
+  const records = recordsFor(day);
+  const values = {};
+  for (const {id} of SERIES) {
+    let sum = 0, count = 0;
+    for (const record of records) {
+      const value = record[id];
+      if (value == null) continue;
+      sum += value;
+      count++;
+    }
+    values[id] = count ? sum / count : null;
+  }
+  const stat = {count: records.length, values};
+  statsCache.set(day, stat);
+  return stat;
+}
+
+const quick = document.querySelectorAll('[data-days]');
+const durationButton = byId('open-duration');
+const dateButton = byId('open-date');
+const previous = byId('previous');
+const next = byId('next');
+const todayButton = byId('today');
+const filters = byId('series');
+const tableWrap = byId('day-table');
+const themeButton = byId('theme-toggle');
+
+/* Theme: prefers-color-scheme by default, explicit gmTheme = light | dark after toggle. */
+const systemDark = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+let storedTheme = window.__gmStoredTheme;
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = theme === 'dark' ? '#171c18' : '#fdf6f0';
+  const dark = theme === 'dark';
+  themeButton.setAttribute('aria-label', dark ? 'Включить светлую тему' : 'Включить тёмную тему');
+  themeButton.setAttribute('aria-pressed', String(dark));
+}
+applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+themeButton.addEventListener('click', () => {
+  const nextTheme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  storedTheme = nextTheme;
+  try { localStorage.setItem(THEME_KEY, nextTheme); } catch {}
+  applyTheme(nextTheme);
+});
+if (systemDark) systemDark.addEventListener('change', event => {
+  if (storedTheme) return;
+  applyTheme(event.matches ? 'dark' : 'light');
+});
+
+const saved = storageGet(STATE_KEY, null);
+const selected = new Set(
+  saved && Array.isArray(saved.selected)
+    ? saved.selected.filter(id => SERIES_IDS.includes(id))
+    : SERIES_IDS
+);
+let days = saved && Number.isInteger(saved.days) && saved.days >= 1 && saved.days <= MAX_DAYS ? saved.days : 7;
+let end = today;
+if (saved && typeof saved.end === 'string') {
+  const savedEnd = dayOfIso(saved.end);
+  if (Number.isInteger(savedEnd) && savedEnd <= today && savedEnd - days + 1 >= firstDay) end = savedEnd;
+}
+let rows = [];
+let periodStart = end - days + 1;
+let viewReady = false;
+
+for (const item of SERIES) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.style.setProperty('--series-ink', `var(--${item.id})`);
+  button.innerHTML = `<span class="marker ${item.shape}" aria-hidden="true"></span>${item.label}`;
+  button.addEventListener('click', () => {
+    if (!selected.delete(item.id)) selected.add(item.id);
+    render();
+    saveState();
+  });
+  item.button = button;
+  filters.append(button);
+}
+
+function saveState() {
+  storageSet(STATE_KEY, {days, end: isoOfDay(end), selected: [...selected]});
+}
+function saveView() {
+  sessionSet(VIEW_KEY, {scrollY: Math.round(window.scrollY), tableTop: Math.round(tableWrap.scrollTop)});
+}
+function setWindow(length, lastDay, options = {}) {
+  days = clamp(Math.trunc(length), 1, MAX_DAYS);
+  end = clamp(Math.trunc(lastDay), firstDay + days - 1, today);
+  periodStart = end - days + 1;
+  const isQuick = [3, 7, 30].includes(days);
+  for (const button of quick) button.setAttribute('aria-pressed', String(Number(button.dataset.days) === days));
+  durationButton.textContent = isQuick ? 'Ещё ▾' : `${durationLabel(days)} ▾`;
+  durationButton.setAttribute('aria-pressed', String(!isQuick));
+  byId('range-label').textContent = rangeLabel(days, end);
+  dateButton.setAttribute('aria-label', `Выбрать дату окончания: ${rangeLabel(days, end)}`);
+  previous.disabled = periodStart === firstDay;
+  next.disabled = end === today;
+  todayButton.disabled = end === today;
+  tableWrap.classList.toggle('is-long', days > 7);
+  if (!options.restore) tableWrap.scrollTop = 0;
+  render(options);
+  if (!options.restore) saveState();
+}
+
+for (const button of quick) button.addEventListener('click', () => {
+  const length = Number(button.dataset.days);
+  setWindow(length, Math.max(firstDay + length - 1, end));
+});
+previous.addEventListener('click', () => setWindow(days, Math.max(firstDay + days - 1, end - days)));
+next.addEventListener('click', () => setWindow(days, Math.min(today, end + days)));
+todayButton.addEventListener('click', () => {
+  setWindow(days, today);
+  dateButton.focus({preventScroll:true});
+});
+
+{
+  const dialog = byId('duration-dialog');
+  const form = byId('duration-form');
+  const input = byId('custom-days');
+  const preview = byId('duration-preview');
+  const presets = form.querySelectorAll('[data-preset]');
+  const maxDays = () => Math.min(end - firstDay + 1, MAX_DAYS);
+  function updatePreview() {
+    const value = input.valueAsNumber;
+    for (const button of presets) button.setAttribute('aria-pressed', String(Number(button.dataset.preset) === value));
+    preview.textContent = input.validity.valid ? `На графике: ${rangeLabel(value, end)}` : '';
+  }
+  durationButton.addEventListener('click', () => {
+    input.max = maxDays();
+    input.value = days;
+    for (const button of presets) button.disabled = Number(button.dataset.preset) > Number(input.max);
+    updatePreview();
+    dialog.showModal();
+  });
+  input.addEventListener('input', updatePreview);
+  for (const button of presets) button.addEventListener('click', () => {
+    input.value = button.dataset.preset;
+    updatePreview();
+  });
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (!input.validity.valid) return;
+    setWindow(input.valueAsNumber, end);
+    dialog.close();
+  });
+  byId('duration-cancel').addEventListener('click', () => dialog.close());
+}
+
+{
+  const dialog = byId('date-dialog');
+  const input = byId('end-date');
+  const preview = byId('date-preview');
+  function updatePreview() {
+    preview.textContent = input.validity.valid
+      ? `На графике: ${rangeLabel(days, dayOfIso(input.value))}` : '';
+  }
+  dateButton.addEventListener('click', () => {
+    input.min = isoOfDay(firstDay + days - 1);
+    input.max = isoOfDay(today);
+    input.value = isoOfDay(end);
+    updatePreview();
+    dialog.showModal();
+  });
+  input.addEventListener('input', updatePreview);
+  byId('date-form').addEventListener('submit', event => {
+    event.preventDefault();
+    if (!input.validity.valid) return;
+    setWindow(days, dayOfIso(input.value));
+    dialog.close();
+  });
+  byId('date-cancel').addEventListener('click', () => dialog.close());
+}
+
+function render(options = {}) {
+  const active = SERIES.filter(item => selected.has(item.id));
+  for (const item of SERIES) item.button.setAttribute('aria-pressed', String(selected.has(item.id)));
+  const empty = byId('chart-empty');
+  if (!active.length) {
+    byId('chart').hidden = true;
+    byId('chart-series').innerHTML = '';
+    byId('chart-ticks').innerHTML = '';
+    byId('daily').hidden = true;
+    empty.hidden = false;
+    empty.textContent = 'Выберите шкалу, чтобы увидеть сводку.';
+    return;
+  }
+  let total = 0;
+  for (let day = periodStart; day <= end; day++) total += statsFor(day).count;
+  const hasChart = drawChart(active);
+  byId('chart').hidden = !hasChart;
+  if (!hasChart) {
+    byId('chart-series').innerHTML = '';
+    byId('chart-ticks').innerHTML = '';
+    empty.hidden = false;
+    empty.textContent = total ? 'Нет оценок по выбранным шкалам за этот период.' : 'За этот период записей нет.';
+  } else {
+    empty.hidden = true;
+  }
+  if (!total) {
+    byId('daily').hidden = true;
+    return;
+  }
+  byId('daily').hidden = false;
+  drawDaily(active);
+}
+
+function drawChart(active) {
+  const span = days - 1;
+  const x = day => span ? 303 - 270 * ((end - day) / span) : 168;
+  const count = days <= 7 ? days : 5;
+  const ticks = Array.from({length: count}, (_, index) => {
+    const day = end - span + Math.floor(index * span / Math.max(1, count - 1));
+    return `<text x="${x(day)}" y="125">${new Date(day * DAY_MS).getUTCDate()}</text>`;
+  });
+  byId('chart-ticks').innerHTML = ticks.join('');
+  byId('chart-label').textContent = `${active.map(item => item.label).join(', ')} от 0 до 10: ${rangeLabel(days, end)}`;
+  let hasData = false;
+  const groups = active.map(({id, shape}) => {
+    const values = [];
+    for (let day = periodStart; day <= end; day++) values.push(statsFor(day).values[id]);
+    let path = '', markers = '', previous = false;
+    for (let index = 0; index < values.length; index++) {
+      const value = values[index];
+      if (value == null) { previous = false; continue; }
+      hasData = true;
+      const day = periodStart + index;
+      const cx = x(day).toFixed(2), cy = (108 - 9.8 * value).toFixed(2);
+      path += `${previous ? 'L' : 'M'}${cx},${cy}`;
+      const isolated = (index === 0 || values[index - 1] == null) &&
+        (index === values.length - 1 || values[index + 1] == null);
+      if (days <= 30 || isolated) {
+        if (shape === 'round') markers += `<circle cx="${cx}" cy="${cy}" r="2.5"/>`;
+        else markers += `<rect x="-2.2" y="-2.2" width="4.4" height="4.4" transform="translate(${cx} ${cy})${shape === 'diamond' ? ' rotate(45)' : ''}"/>`;
+      }
+      previous = true;
+    }
+    return `<g fill="var(--${id})"><path d="${path}" fill="none" stroke="var(--${id})" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>${markers}</g>`;
+  });
+  byId('chart-series').innerHTML = groups.join('');
+  return hasData;
+}
+
+const CHEVRON = '<svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
+function drawDaily(active) {
+  const month = day => monthDate.format(day * DAY_MS);
+  const firstMonth = month(periodStart), lastMonth = month(end);
+  const oneMonth = isoOfDay(periodStart).slice(0, 7) === isoOfDay(end).slice(0, 7);
+  const monthRange = oneMonth ? lastMonth : days > 365 ? rangeLabel(days, end) : `${firstMonth} – ${lastMonth}`;
+  byId('day-heading').textContent = `По дням · ${monthRange}`;
+  byId('day-columns').innerHTML = `<tr><th scope="col">День</th>${active.map(item => `<th scope="col">${item.label}</th>`).join('')}<th scope="col" class="count-head">Записи</th></tr>`;
+  const html = [];
+  const totals = active.map(() => ({sum: 0, count: 0}));
+  for (let day = end; day >= periodStart; day--) {
+    const stat = statsFor(day);
+    const iso = isoOfDay(day);
+    const label = longDate.format(day * DAY_MS);
+    const date = oneMonth || days <= 7 ? new Date(day * DAY_MS).getUTCDate() : dayLabel(day);
+    const cells = active.map(({id}, index) => {
+      const value = stat.values[id];
+      if (value == null) return '<td>—</td>';
+      for (const record of recordsFor(day)) {
+        if (record[id] == null) continue;
+        totals[index].sum += record[id];
+        totals[index].count++;
+      }
+      return `<td>${number.format(value)}</td>`;
+    });
+    const countCell = stat.count
+      ? `<td class="count-cell"><a class="day-link" href="day.html?date=${iso}" aria-label="${label}: ${recordsLabel(stat.count)} — открыть обзор дня"><span class="count">${stat.count}</span>${CHEVRON}</a></td>`
+      : '<td class="count-cell"><span class="count zero" aria-label="0 записей">0</span></td>';
+    html.push(`<tr class="${stat.count ? 'has-records' : 'is-empty'}" data-date="${iso}"${stat.count ? '' : ' aria-disabled="true"'}><th scope="row" aria-label="${label}">${date}</th>${cells.join('')}${countCell}</tr>`);
+  }
+  byId('day-rows').innerHTML = html.join('');
+  byId('day-note').hidden = true;
+  byId('averages').innerHTML = active.map(({label}, index) => {
+    const {sum, count} = totals[index];
+    return `<div><dt>${label}:</dt><dd>${count ? number.format(sum / count) : '—'}</dd></div>`;
+  }).join('');
+}
+
+byId('day-rows').addEventListener('click', event => {
+  const row = event.target.closest('tr[data-date]');
+  if (!row || row.classList.contains('is-empty')) return;
+  const link = row.querySelector('a.day-link');
+  if (!link) return;
+  saveState();
+  saveView();
+  if (!event.target.closest('a.day-link')) location.href = link.getAttribute('href');
+});
+
+window.addEventListener('scroll', () => {
+  if (!viewReady) return;
+  clearTimeout(scrollTimer);
+  scrollTimer = setTimeout(saveView, 120);
+}, {passive: true});
+let scrollTimer;
+tableWrap.addEventListener('scroll', () => {
+  if (!viewReady) return;
+  clearTimeout(scrollTimer);
+  scrollTimer = setTimeout(saveView, 120);
+}, {passive: true});
+window.addEventListener('pagehide', saveView);
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+
+const savedView = sessionGet(VIEW_KEY, null);
+const savedViewTableTop = savedView && Number.isFinite(savedView.tableTop) ? savedView.tableTop : 0;
+const savedViewScrollY = savedView && Number.isFinite(savedView.scrollY) ? savedView.scrollY : 0;
+
+setWindow(days, end, {restore: true});
+viewReady = true;
+if (savedViewTableTop > 0) tableWrap.scrollTop = savedViewTableTop;
+if (savedViewScrollY > 0) {
+  requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, savedViewScrollY)));
+}
+</script>
+</body>
+</html>

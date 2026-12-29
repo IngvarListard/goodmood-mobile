@@ -1,0 +1,1052 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>GoodMood — обзор дня</title>
+<script>
+(function () {
+  var theme = null;
+  try { theme = localStorage.getItem('gmTheme'); } catch (e) {}
+  if (theme !== 'light' && theme !== 'dark') {
+    theme = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  document.documentElement.dataset.theme = theme;
+}());
+</script>
+<style>
+:root{
+  color-scheme:light;
+  --background:#fdf6f0;--surface:#fff;--container:#f3ece4;--ink:#242423;
+  --muted:#535a53;--primary:#315c39;--selected:#285631;--on-primary:#fff;--soft:#e6e7d3;
+  --outline:#e5ddd4;--mood:#865685;--energy:#80531f;--anxiety:#2f6f73;
+  font:100%/1.45 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+}
+@media(prefers-color-scheme:dark){
+  :root:not([data-theme=light]){
+    color-scheme:dark;
+    --background:#171c18;--surface:#222a24;--container:#2a322b;--ink:#f0f2ea;
+    --muted:#bfc8bc;--primary:#b1d1ae;--selected:#b1d1ae;--on-primary:#16331c;--soft:#344632;
+    --outline:#475249;--mood:#e0b5de;--energy:#edc196;--anxiety:#9bd6d2;
+  }
+}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --background:#171c18;--surface:#222a24;--container:#2a322b;--ink:#f0f2ea;
+  --muted:#bfc8bc;--primary:#b1d1ae;--selected:#b1d1ae;--on-primary:#16331c;--soft:#344632;
+  --outline:#475249;--mood:#e0b5de;--energy:#edc196;--anxiety:#9bd6d2;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;overflow-x:hidden;background:var(--background);color:var(--ink);font:inherit}
+main{max-inline-size:420px;margin-inline:auto;padding:calc(env(safe-area-inset-top,0px) + 4px) 16px calc(env(safe-area-inset-bottom,0px) + 24px)}
+h1,h2,p{margin:0}
+h2{font-size:1.0625rem;font-weight:600;line-height:1.25}
+button{color:inherit;font:inherit;min-block-size:48px;min-inline-size:48px;border:0;border-radius:24px;padding:4px 12px;background:none;font-weight:600}
+button:not(:disabled){cursor:pointer}
+button:disabled{opacity:.4}
+button:not(:disabled):hover{background-color:color-mix(in srgb,currentColor 8%,transparent)}
+:is(button,a,summary):focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+a{color:var(--primary)}
+.icon-svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.icon{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+.app-bar{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;align-items:center;gap:4px;min-block-size:56px}
+.app-bar h1{font-size:1.25rem;font-weight:600;line-height:1.2;text-align:center}
+.icon-btn{display:grid;place-items:center;padding:0;border-radius:50%;color:var(--ink)}
+.back-link{display:grid;place-items:center;inline-size:48px;block-size:48px;border-radius:50%;text-decoration:none;color:var(--ink)}
+.back-link:not(:disabled):hover{background-color:color-mix(in srgb,currentColor 8%,transparent)}
+
+.date-nav{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;align-items:center;gap:4px;margin-block:2px 10px}
+.date-nav .icon-btn{color:var(--primary)}
+.date-button{display:flex;align-items:center;justify-content:center;gap:8px;min-block-size:54px;min-inline-size:0;padding:6px 10px;border-radius:16px;background:var(--soft);color:var(--ink)}
+.date-button:not(:disabled):hover{background-color:color-mix(in srgb,var(--soft) 86%,var(--primary))}
+.date-button .icon-svg{color:var(--primary)}
+.date-text{display:flex;flex-direction:column;min-width:0;line-height:1.2;text-align:start}
+.date-text strong{font-size:1rem;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+.date-text small{font-size:.75rem;font-weight:500;line-height:1.25;color:var(--muted);overflow-wrap:anywhere}
+
+.series{display:flex;flex-wrap:wrap;gap:0 8px;margin-block-end:6px}
+.series button{display:inline-flex;align-items:center;justify-content:center;gap:7px;position:relative;isolation:isolate;min-inline-size:0;padding:4px 10px;border-radius:10px;font-size:.8125rem;color:var(--ink)}
+.series button:not(:disabled):hover{background-color:transparent}
+.series button::before{content:"";position:absolute;inset:7px 0;z-index:-1;border:1px solid var(--outline);border-radius:10px;background:var(--surface)}
+.series button[aria-pressed=true]::before{border-color:var(--series-ink);background:color-mix(in srgb,var(--series-ink) 15%,var(--surface))}
+.series button:not(:disabled):hover::before{background:color-mix(in srgb,var(--series-ink) 8%,var(--surface))}
+.series button[aria-pressed=true]:not(:disabled):hover::before{background:color-mix(in srgb,var(--series-ink) 20%,var(--surface))}
+.marker{display:inline-block;flex:none;inline-size:9px;block-size:9px;background:var(--series-ink)}
+.marker.round{border-radius:50%}
+.marker.square{border-radius:1px}
+.marker.diamond{inline-size:8px;block-size:8px;border-radius:1px;transform:rotate(45deg)}
+.m-mood{--series-ink:var(--mood)}
+.m-energy{--series-ink:var(--energy)}
+.m-anxiety{--series-ink:var(--anxiety)}
+
+.day-view{position:relative}
+.card{background:var(--surface);border:1px solid var(--outline);border-radius:16px}
+.chart-card{padding:12px 12px 10px}
+.stats-card{margin-block-start:12px;padding:12px 12px 10px}
+.section-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-block-end:6px}
+.section-head .hint{flex:none;white-space:nowrap}
+.section-head h2{min-width:0}
+.hint{font-size:.8125rem;line-height:1.4;color:var(--muted)}
+.chart-wrap{position:relative}
+.plot{display:block;inline-size:100%;block-size:auto;touch-action:pan-y}
+.plot .grid{stroke:var(--outline);stroke-width:1}
+.plot .grid.base{stroke:var(--muted);stroke-opacity:.45}
+.plot .grid.vertical{stroke-dasharray:2 4;opacity:.65}
+.plot .axis{fill:var(--muted);font-size:clamp(10px,.625rem,14px);font-variant-numeric:tabular-nums}
+.plot .axis-y{text-anchor:end;dominant-baseline:middle}
+.plot .series-line{fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:.9;pointer-events:none}
+.plot .band{fill:transparent;cursor:pointer;outline:none}
+.plot .band.is-active{fill:color-mix(in srgb,var(--primary) 7%,transparent)}
+@media(hover:hover){.plot .band:hover{fill:color-mix(in srgb,var(--primary) 5%,transparent)}}
+.plot .band:focus-visible{fill:color-mix(in srgb,var(--primary) 6%,transparent);stroke:var(--primary);stroke-width:1.5;stroke-dasharray:3 3}
+.plot .pt{pointer-events:none}
+.plot .pt .halo{fill:none;stroke:var(--c);stroke-width:1.6;opacity:0;pointer-events:none}
+.plot .pt .shape{fill:var(--c);stroke:var(--surface);stroke-width:1.6;pointer-events:none}
+.plot .pt.is-active .halo{opacity:.6}
+.plot .pt.is-active .shape{stroke:var(--ink);stroke-width:1.9}
+.chart-empty{margin:0;padding:30px 8px;text-align:center}
+.chart-info{margin-block-start:6px}
+.chart-note{margin:0}
+.chart-selection{display:flex;flex-direction:column;gap:6px}
+.selection-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.selection-head strong{font-size:.875rem;font-variant-numeric:tabular-nums}
+.selection-open{min-block-size:48px;margin-inline-start:auto;padding:4px 12px;border-radius:24px;color:var(--primary);font-size:.8125rem;line-height:1.2}
+
+.table-wrap{position:relative;margin-block-start:8px}
+.table-wrap::after{content:"";position:absolute;inset-block:1px;inset-inline-end:1px;inline-size:32px;border-radius:0 11px 11px 0;background:linear-gradient(to right,transparent,var(--surface) 88%);opacity:1;transition:opacity .15s ease;pointer-events:none}
+.table-wrap.at-end::after{opacity:0}
+.table-scroll{overflow-x:auto;overscroll-behavior-x:contain;border:1px solid var(--outline);border-radius:12px;background:var(--surface);touch-action:pan-x pan-y}
+.table-scroll:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+table{inline-size:100%;min-inline-size:292px;border-collapse:separate;border-spacing:0;font-size:.8125rem;font-variant-numeric:tabular-nums}
+th,td{padding:7px 4px;text-align:end;white-space:nowrap}
+thead th{background:var(--container);color:var(--muted);font-size:.75rem;font-weight:600}
+.table-scroll abbr{text-decoration:none}
+thead th:first-child,tbody th{position:sticky;inset-inline-start:0;text-align:start}
+thead th:first-child{z-index:2;background:var(--container);box-shadow:1px 0 0 var(--outline);min-inline-size:96px}
+tbody th{z-index:1;background:var(--surface);font-weight:600;color:var(--ink);box-shadow:1px 0 0 var(--outline);min-inline-size:96px}
+tbody td{background:var(--surface)}
+tbody tr:nth-child(even) td,tbody tr:nth-child(even) th{background:color-mix(in srgb,var(--container) 52%,var(--surface))}
+.stats-card tbody th .marker{margin-inline-end:6px;vertical-align:middle}
+.table-hint{margin-block-start:6px}
+
+.chrono{margin-block-start:16px}
+.chrono .section-head{margin-block-end:8px}
+.entries{display:flex;flex-direction:column;gap:8px}
+.entry{background:var(--surface);border:1px solid var(--outline);border-radius:12px;scroll-margin-block:16px}
+.entry.is-linked{border-color:var(--primary);box-shadow:0 0 0 2px color-mix(in srgb,var(--primary) 28%,transparent)}
+.entry-summary{display:flex;align-items:flex-start;gap:8px;min-block-size:48px;padding:10px 10px 10px 12px;border-radius:12px;cursor:pointer;list-style:none}
+.entry-summary::-webkit-details-marker{display:none}
+.entry.is-linked .entry-summary{background:color-mix(in srgb,var(--primary) 6%,var(--surface))}
+.entry-time{flex:none;min-inline-size:42px;padding-block-start:3px;font-size:.8125rem;font-weight:700;font-variant-numeric:tabular-nums}
+.entry-main{display:flex;flex:1;flex-direction:column;gap:4px;min-width:0}
+.entry-chips{display:flex;flex-wrap:wrap;gap:4px}
+.chip,.pill{display:inline-flex;align-items:center;gap:5px;border-radius:999px;background:color-mix(in srgb,var(--series-ink) 12%,var(--surface));white-space:nowrap}
+.chip{padding:2px 8px 2px 6px;font-size:.75rem;line-height:1.4}
+.pill{padding:4px 10px 4px 8px;font-size:.8125rem;line-height:1.3}
+.chip b,.pill b{font-weight:700}
+.chip .marker,.pill .marker{inline-size:7px;block-size:7px}
+.chip .marker.diamond,.pill .marker.diamond{inline-size:6px;block-size:6px}
+.entry-preview{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;font-size:.8125rem;line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
+.entry-preview--empty{font-style:italic;opacity:.85}
+.chevron{flex:none;inline-size:20px;block-size:20px;margin-block-start:2px;fill:none;stroke:var(--muted);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform .18s ease}
+details[open] .chevron{transform:rotate(180deg)}
+.entry[open] .entry-summary{padding-block-end:8px}
+.entry-body{display:flex;flex-direction:column;gap:8px;padding:10px 12px 12px;border-top:1px solid var(--outline)}
+.entry-values{display:flex;flex-wrap:wrap;gap:6px}
+.entry-note{font-size:.875rem;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+
+.empty-state{display:flex;flex-direction:column;align-items:center;gap:8px;margin-block-start:8px;padding:28px 20px;text-align:center}
+.empty-icon{display:grid;place-items:center;inline-size:56px;block-size:56px;margin-block-end:4px;border-radius:50%;background:var(--soft);color:var(--primary)}
+.empty-icon svg{inline-size:28px;block-size:28px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.empty-state p{max-inline-size:32ch;font-size:.875rem;line-height:1.5;color:var(--muted)}
+.empty-state .filled{margin-block-start:8px}
+.filled{background:var(--selected);color:var(--on-primary)}
+.filled:not(:disabled):hover{background-color:color-mix(in srgb,var(--selected) 88%,var(--on-primary))}
+.sample{margin-block-start:20px}
+
+dialog{inline-size:min(380px,calc(100% - 16px));max-height:calc(100% - 32px);overflow:auto;padding:18px 14px 12px;border:0;border-radius:24px;background:var(--container);color:var(--ink);box-shadow:0 12px 40px rgba(0,0,0,.22)}
+dialog::backdrop{background:#12161166}
+dialog h2{margin-block-end:12px;font-size:1.125rem;text-align:center}
+.cal-head{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;align-items:center;gap:4px;margin-block-end:8px}
+.cal-head h2{margin:0;font-size:1.0625rem;text-align:center}
+.cal-head .icon-btn{color:var(--primary)}
+.cal-weekdays,.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px 2px}
+.cal-weekdays{margin-block-end:4px;font-size:.75rem;color:var(--muted);text-align:center}
+.cal-day{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-block-size:48px;min-inline-size:0;padding:0;border-radius:12px;font-size:.875rem;font-weight:600;font-variant-numeric:tabular-nums}
+.cal-day:not(:disabled):hover{background-color:var(--soft)}
+.cal-day.is-today{box-shadow:inset 0 0 0 1px var(--primary);color:var(--primary)}
+.cal-day[aria-current=date],.cal-day[aria-current=date]:not(:disabled):hover{background-color:var(--selected);color:var(--on-primary);box-shadow:none}
+.cal-dot{display:inline-block;inline-size:4px;block-size:4px;border-radius:50%;background:var(--primary)}
+.cal-day[aria-current=date] .cal-dot{background:var(--on-primary)}
+.cal-dot--empty{visibility:hidden}
+.cal-legend{display:flex;align-items:center;gap:6px;margin-block:10px 0}
+dialog footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-block-start:8px}
+#cal-close{color:var(--primary)}
+#cal-today{padding-inline:14px;font-size:.875rem}
+
+@media(prefers-reduced-motion:no-preference){
+  .day-view.dir-next{animation:day-next .18s ease-out}
+  .day-view.dir-prev{animation:day-prev .18s ease-out}
+  @keyframes day-next{from{opacity:.55;transform:translateX(14px)}to{opacity:1;transform:none}}
+  @keyframes day-prev{from{opacity:.55;transform:translateX(-14px)}to{opacity:1;transform:none}}
+}
+@media(max-width:340px){
+  .series{gap:0 4px}
+  .series button{padding-inline:7px;font-size:.75rem}
+}
+@media(forced-colors:active){
+  .series button[aria-pressed=true],.cal-day[aria-current=date]{outline:2px solid SelectedItem;outline-offset:-3px}
+  .marker{border:2px solid ButtonText}
+}
+</style>
+</head>
+<body>
+<main>
+  <header class="app-bar">
+    <a class="back-link" href="index.html" aria-label="Назад к ленте">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+    </a>
+    <h1>Обзор дня</h1>
+    <button id="theme-toggle" class="icon-btn" type="button" aria-label="Включить тёмную тему" title="Тёмная тема"></button>
+  </header>
+
+  <div class="date-nav" role="group" aria-label="Дата">
+    <button id="prev-day" class="icon-btn" type="button" aria-label="Предыдущий день">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+    </button>
+    <button id="open-calendar" class="date-button" type="button" aria-haspopup="dialog" aria-expanded="false">
+      <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>
+      <span class="date-text"><strong id="date-title"></strong><small id="date-sub"></small></span>
+    </button>
+    <button id="next-day" class="icon-btn" type="button" aria-label="Следующий день">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+    </button>
+  </div>
+
+  <div id="series" class="series" role="group" aria-label="Шкалы">
+    <button type="button" class="m-mood" data-scale="mood" aria-pressed="true"><span class="marker diamond m-mood" aria-hidden="true"></span>Настроение</button>
+    <button type="button" class="m-energy" data-scale="energy" aria-pressed="false"><span class="marker square m-energy" aria-hidden="true"></span>Энергия</button>
+    <button type="button" class="m-anxiety" data-scale="anxiety" aria-pressed="false"><span class="marker round m-anxiety" aria-hidden="true"></span>Тревога</button>
+  </div>
+
+  <div id="day-view" class="day-view">
+    <section id="chart-section" class="card chart-card" aria-labelledby="chart-heading" hidden>
+      <div class="section-head">
+        <h2 id="chart-heading">Оценки в течение дня</h2>
+        <span class="hint" aria-hidden="true">0–10</span>
+      </div>
+      <div id="chart-interactive" class="chart-interactive">
+        <div class="chart-wrap" id="chart-wrap">
+          <svg id="chart" class="plot" viewBox="0 0 320 170" role="group" aria-labelledby="chart-label"></svg>
+          <p id="chart-empty" class="chart-empty hint" role="status" hidden></p>
+        </div>
+        <div id="chart-info" class="chart-info">
+          <p id="chart-hint" class="hint chart-note">Точки — записи в своё время. Пропуски не считаются нулём.</p>
+          <div id="chart-selection" class="chart-selection" aria-live="polite" aria-atomic="true" hidden>
+            <div class="selection-head">
+              <strong id="selection-time"></strong>
+              <button type="button" id="selection-open" class="selection-open">Открыть запись</button>
+            </div>
+            <div id="selection-values" class="entry-values"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="stats-section" class="card stats-card" aria-labelledby="stats-heading" hidden>
+      <div class="section-head">
+        <h2 id="stats-heading">Сводка по шкалам</h2>
+      </div>
+      <div class="table-wrap" id="table-wrap">
+      <div class="table-scroll" id="stats-scroll" role="region" aria-labelledby="stats-heading" tabindex="0">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Шкала</th>
+              <th scope="col">Мин</th>
+              <th scope="col">Сред</th>
+              <th scope="col">Макс</th>
+              <th scope="col">Размах</th>
+              <th scope="col"><abbr title="Изменение — последняя оценка минус первая">Δ</abbr></th>
+            </tr>
+          </thead>
+          <tbody id="stats-body"></tbody>
+        </table>
+      </div>
+      </div>
+      <p class="hint table-hint">Δ — изменение: последняя оценка минус первая. При одной оценке размах и Δ — «—».</p>
+    </section>
+
+    <section id="chrono-section" class="chrono" aria-labelledby="chrono-heading" hidden>
+      <div class="section-head">
+        <h2 id="chrono-heading">Хронология</h2>
+        <span id="chrono-count" class="hint"></span>
+      </div>
+      <div id="entries" class="entries"></div>
+    </section>
+
+    <section id="empty-state" class="card empty-state" aria-labelledby="empty-title" hidden>
+      <span class="empty-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M7 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M9 9h6M9 13h4"/></svg>
+      </span>
+      <h2 id="empty-title">В этот день записей нет</h2>
+      <p>Записи можно добавлять не каждый день. Откройте соседний день или выберите дату в календаре.</p>
+      <button type="button" id="nearest-day" class="filled"></button>
+    </section>
+  </div>
+
+  <p class="hint sample">Вымышленные данные для макета</p>
+  <p id="live-region" class="sr-only" aria-live="polite"></p>
+</main>
+
+<dialog id="calendar-dialog" aria-labelledby="calendar-title">
+  <div class="cal-head">
+    <button type="button" id="cal-prev-month" class="icon-btn" aria-label="Предыдущий месяц"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+    <h2 id="calendar-title" aria-live="polite">Декабрь 2026</h2>
+    <button type="button" id="cal-next-month" class="icon-btn" aria-label="Следующий месяц"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+  </div>
+  <div class="cal-weekdays" aria-hidden="true"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span></div>
+  <div id="cal-grid" class="cal-grid"></div>
+  <p class="cal-legend hint"><span class="cal-dot" aria-hidden="true"></span>Есть записи · выберите день</p>
+  <footer>
+    <button type="button" id="cal-today" class="filled"></button>
+    <button type="button" id="cal-close">Закрыть</button>
+  </footer>
+</dialog>
+
+<script>
+(() => {
+  'use strict';
+  const byId = id => document.getElementById(id);
+  const esc = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const DAY_MS = 86_400_000;
+  const TODAY_ISO = '2026-12-28';
+  const DEFAULT_ISO = '2026-12-27';
+  const MIN_ISO = '0001-01-01';
+  const dayNum = iso => {
+    const ms = Date.parse(`${iso}T00:00:00Z`);
+    return Number.isNaN(ms) ? NaN : Math.round(ms / DAY_MS);
+  };
+  const isoFromDay = day => new Date(day * DAY_MS).toISOString().slice(0, 10);
+  const dateFromParts = (year, month, day) => {
+    const date = new Date(0);
+    date.setUTCFullYear(year, month, day);
+    date.setUTCHours(0, 0, 0, 0);
+    return date;
+  };
+  const dayFromParts = (year, month, day) => Math.round(dateFromParts(year, month, day).getTime() / DAY_MS);
+  const MIN_N = dayNum(MIN_ISO);
+  const TODAY_N = dayNum(TODAY_ISO);
+  const DEFAULT_N = dayNum(DEFAULT_ISO);
+  const TODAY_MS = TODAY_N * DAY_MS;
+  const todayDate = new Date(TODAY_MS);
+  const TODAY_YEAR = todayDate.getUTCFullYear();
+  const TODAY_MONTH = todayDate.getUTCMonth();
+
+  const dayMonth = new Intl.DateTimeFormat('ru', {day: 'numeric', month: 'long', timeZone: 'UTC'});
+  const monthOnly = new Intl.DateTimeFormat('ru', {month: 'long', timeZone: 'UTC'});
+  const weekday = new Intl.DateTimeFormat('ru', {weekday: 'long', timeZone: 'UTC'});
+  const number = new Intl.NumberFormat('ru', {maximumFractionDigits: 1});
+  const capitalize = text => text.charAt(0).toUpperCase() + text.slice(1);
+  const plural = (n, forms) => {
+    const n10 = n % 10;
+    const n100 = n % 100;
+    return forms[(n10 === 1 && n100 !== 11) ? 0 : (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) ? 1 : 2];
+  };
+  const entryCount = n => `${n} ${plural(n, ['запись', 'записи', 'записей'])}`;
+  const pad = n => String(n).padStart(2, '0');
+  const minutesToTime = minutes => `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+  const timeToMinutes = time => {
+    const [hours, minutes] = time.split(':').map(Number);
+    return hours * 60 + minutes;
+  };
+
+  const SCALES = [
+    {id: 'mood', label: 'Настроение', shape: 'diamond'},
+    {id: 'energy', label: 'Энергия', shape: 'square'},
+    {id: 'anxiety', label: 'Тревога', shape: 'round'}
+  ];
+  const SCALE_IDS = SCALES.map(scale => scale.id);
+
+  // ---------- Synthetic data (same records as index.html) ----------
+  const NOTES = ['Спокойное утро', 'Прогулка после обеда', 'Встреча с друзьями', 'Домашние дела',
+    'Чтение вечером', 'Работа без спешки', 'Йога и душ', 'Кино дома', 'Разговор по телефону'];
+
+  function recordsFromArrays(date, times, mood, energy, anxiety, notes = []) {
+    return times.map((time, index) => ({
+      date, time,
+      mood: mood[index] ?? null,
+      energy: energy[index] ?? null,
+      anxiety: anxiety[index] ?? null,
+      note: notes[index] || ''
+    }));
+  }
+  const SPECIAL = {
+    '2026-12-28': recordsFromArrays('2026-12-28',
+      ['09:10', '13:20', '20:45'], [6, 7, 5], [5, 7, 4], [3, 2, 4],
+      ['Утро началось спокойно', 'Обед на улице', 'Тёплый вечер дома']),
+    '2026-12-27': recordsFromArrays('2026-12-27',
+      ['08:00', '11:00', '14:00', '18:00', '22:00'], [3, 5, 8, 4, 7], [4, 6, 7, 5, 6], [5, 4, 2, 6, 3],
+      ['Проснулся рано, но без спешки', 'Спокойная прогулка', 'Обед с коллегами и хорошая новость',
+        'Устал к вечеру, но настроение выровнялось', 'Тихий вечер с книгой и планами на завтра']),
+    '2026-12-26': recordsFromArrays('2026-12-26',
+      ['10:30'], [6], [5], [4], ['Суббота без планов']),
+    '2026-12-24': recordsFromArrays('2026-12-24',
+      ['08:10', '09:30', '10:15', '11:40', '12:20', '13:05', '14:30', '15:50', '17:10', '18:25', '20:00', '21:35'],
+      [4, 5, 6, 3, 7, 6, 8, 5, 4, 6, 7, 5],
+      [3, 5, null, 4, 6, 5, 7, 4, null, 5, 6, 4],
+      [6, 5, 4, null, 3, 5, 2, 6, 4, 5, null, 3],
+      ['Сочельник: утренний чай', '', 'Быстрая прогулка', '', 'Работа спорилась', '',
+        'Обед с семьёй', '', 'Печенье и чай', '', 'Фильм вечером', '']),
+    '2026-12-25': []
+  };
+
+  function hashDay(day) {
+    let x = Math.imul(day ^ (day >>> 16), 0x45d9f3b);
+    x = Math.imul(x ^ (x >>> 16), 0x45d9f3b);
+    return (x ^ (x >>> 16)) >>> 0;
+  }
+  const clampNumber = (value, min, max) => Math.min(max, Math.max(min, value));
+  function genericRecords(day) {
+    const date = isoFromDay(day);
+    const seed = hashDay(day);
+    return ['09:00', '14:00', '20:00'].map((time, index) => ({
+      date, time,
+      mood: clampNumber(Math.round(4.6 + 2.3 * Math.sin(day / 6 + index * 1.1)), 1, 9),
+      energy: (seed >>> (index * 5)) % 5 === 0 ? null :
+        clampNumber(Math.round(5 + 2.4 * Math.cos(day / 8 + index * 0.9)), 1, 9),
+      anxiety: (seed >>> (index * 5 + 2)) % 4 === 0 ? null :
+        clampNumber(Math.round(3.8 + 2.1 * Math.sin(day / 5 + index + 1)), 0, 8),
+      note: index === 0 ? NOTES[seed % NOTES.length] :
+        index === 2 && (seed >>> 4) % 3 === 0 ? NOTES[(seed + 3) % NOTES.length] : ''
+    }));
+  }
+
+  const recordsCache = new Map();
+  function normalizeRecords(list, iso) {
+    return list.map(record => {
+      const minutes = timeToMinutes(record.time);
+      return {
+        id: `${iso}T${record.time}`,
+        minutes,
+        time: record.time,
+        mood: record.mood ?? null,
+        energy: record.energy ?? null,
+        anxiety: record.anxiety ?? null,
+        note: (record.note || '').trim()
+      };
+    }).sort((a, b) => a.minutes - b.minutes);
+  }
+  function recordsFor(day) {
+    if (day > TODAY_N || day < MIN_N) return [];
+    const iso = isoFromDay(day);
+    if (!recordsCache.has(iso)) {
+      const list = Object.prototype.hasOwnProperty.call(SPECIAL, iso) ? SPECIAL[iso] : genericRecords(day);
+      recordsCache.set(iso, normalizeRecords(list, iso));
+    }
+    return recordsCache.get(iso);
+  }
+  function countFor(day) {
+    if (day > TODAY_N || day < MIN_N) return 0;
+    const iso = isoFromDay(day);
+    if (Object.prototype.hasOwnProperty.call(SPECIAL, iso)) return SPECIAL[iso].length;
+    return 3;
+  }
+
+  // ---------- Persisted scale selection ----------
+  const SCALE_KEY = 'goodmood.day-review.scales';
+  function loadScales() {
+    let raw = null;
+    try { raw = localStorage.getItem(SCALE_KEY); } catch (error) { /* storage can be unavailable */ }
+    if (raw == null) return new Set(['mood']);
+    if (raw === '') return new Set();
+    const ids = raw.split(',').map(id => id.trim()).filter(id => SCALE_IDS.includes(id));
+    return ids.length ? new Set(ids) : new Set(['mood']);
+  }
+  function saveScales() {
+    const value = SCALES.filter(scale => selectedScales.has(scale.id)).map(scale => scale.id).join(',');
+    try { localStorage.setItem(SCALE_KEY, value); } catch (error) { /* storage can be unavailable */ }
+  }
+
+  function initialDate() {
+    let raw = null;
+    try { raw = new URLSearchParams(location.search).get('date'); } catch (error) { /* ignore */ }
+    if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return isoFromDay(DEFAULT_N);
+    const n = dayNum(raw);
+    if (!Number.isFinite(n) || isoFromDay(n) !== raw) return isoFromDay(DEFAULT_N);
+    return isoFromDay(Math.min(TODAY_N, Math.max(MIN_N, n)));
+  }
+  function syncUrl(iso) {
+    try {
+      const url = new URL(location.href);
+      url.searchParams.set('date', iso);
+      history.replaceState(null, '', url);
+    } catch (error) { /* history may be unavailable on file:// */ }
+  }
+
+  let currentDate = initialDate();
+  let selectedScales = loadScales();
+  let pinnedEntry = null;
+  let previewEntry = null;
+  let entryById = new Map();
+  let nearestIso = null;
+  let calYear = TODAY_YEAR;
+  let calMonth = TODAY_MONTH;
+
+  const chart = byId('chart');
+  const chartInteractive = byId('chart-interactive');
+  const chartEmpty = byId('chart-empty');
+  const chartInfo = byId('chart-info');
+  const chartHint = byId('chart-hint');
+  const chartSelection = byId('chart-selection');
+  const selectionTime = byId('selection-time');
+  const selectionValues = byId('selection-values');
+  const selectionOpen = byId('selection-open');
+  const chartSection = byId('chart-section');
+  const statsSection = byId('stats-section');
+  const statsBody = byId('stats-body');
+  const statsScroll = byId('stats-scroll');
+  const tableWrap = byId('table-wrap');
+  const chronoSection = byId('chrono-section');
+  const entriesEl = byId('entries');
+  const chronoCount = byId('chrono-count');
+  const emptyState = byId('empty-state');
+  const nearestBtn = byId('nearest-day');
+  const dayView = byId('day-view');
+  const prevBtn = byId('prev-day');
+  const nextBtn = byId('next-day');
+  const dateButton = byId('open-calendar');
+  const dateTitle = byId('date-title');
+  const dateSub = byId('date-sub');
+  const live = byId('live-region');
+  const seriesButtons = [...document.querySelectorAll('#series button[data-scale]')];
+  const dialog = byId('calendar-dialog');
+  const calGrid = byId('cal-grid');
+  const calTitle = byId('calendar-title');
+  const calPrev = byId('cal-prev-month');
+  const calNext = byId('cal-next-month');
+  const calToday = byId('cal-today');
+  const openCalendarBtn = byId('open-calendar');
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  // ---------- Theme ----------
+  const SUN_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>';
+  const MOON_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z"/></svg>';
+  const themeRoot = document.documentElement;
+  const themeBtn = byId('theme-toggle');
+  const storedTheme = () => {
+    try {
+      const value = localStorage.getItem('gmTheme');
+      return value === 'light' || value === 'dark' ? value : null;
+    } catch (error) {
+      return null;
+    }
+  };
+  function syncThemeButton() {
+    const isDark = themeRoot.dataset.theme === 'dark';
+    themeBtn.innerHTML = isDark ? SUN_ICON : MOON_ICON;
+    const label = isDark ? 'Включить светлую тему' : 'Включить тёмную тему';
+    themeBtn.setAttribute('aria-label', label);
+    themeBtn.title = label;
+  }
+  function applyTheme(theme, persist) {
+    themeRoot.dataset.theme = theme;
+    if (persist) {
+      try { localStorage.setItem('gmTheme', theme); } catch (error) { /* storage can be unavailable */ }
+    }
+    syncThemeButton();
+  }
+  themeBtn.addEventListener('click', () => {
+    applyTheme(themeRoot.dataset.theme === 'dark' ? 'light' : 'dark', true);
+  });
+  const themeMedia = window.matchMedia('(prefers-color-scheme: dark)');
+  themeMedia.addEventListener?.('change', event => {
+    if (!storedTheme()) applyTheme(event.matches ? 'dark' : 'light', false);
+  });
+  syncThemeButton();
+
+  // ---------- Rendering helpers ----------
+  const marker = scale => `<span class="marker ${scale.shape} m-${scale.id}" aria-hidden="true"></span>`;
+  const xOf = minutes => 26 + 286 * minutes / 1440;
+  const yOf = value => 146 - 13.2 * value;
+  const fmtNumber = value => number.format(value);
+
+  function shapeSvg(shape, x, y) {
+    if (shape === 'round') return `<circle class="shape" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="4"/>`;
+    if (shape === 'square') return `<rect class="shape" x="${(x - 4).toFixed(2)}" y="${(y - 4).toFixed(2)}" width="8" height="8" rx="1.2"/>`;
+    return `<rect class="shape" x="${(x - 4.3).toFixed(2)}" y="${(y - 4.3).toFixed(2)}" width="8.6" height="8.6" rx="1.2" transform="rotate(45 ${x.toFixed(2)} ${y.toFixed(2)})"/>`;
+  }
+
+  function clearSelection() {
+    pinnedEntry = null;
+    previewEntry = null;
+  }
+
+  function renderAll(options = {}) {
+    const entries = recordsFor(dayNum(currentDate));
+    const dateMs = dayNum(currentDate) * DAY_MS;
+    const dayText = dayMonth.format(dateMs);
+    const weekdayText = weekday.format(dateMs);
+    const year = new Date(dateMs).getUTCFullYear();
+    dateTitle.textContent = dayText;
+    dateSub.textContent = `${weekdayText} · ${year}`;
+    dateButton.setAttribute('aria-label', `Выбрать дату: ${dayText} ${year}, ${weekdayText}`);
+    prevBtn.disabled = dayNum(currentDate) <= MIN_N;
+    nextBtn.disabled = dayNum(currentDate) >= TODAY_N;
+    for (const button of seriesButtons) {
+      button.setAttribute('aria-pressed', String(selectedScales.has(button.dataset.scale)));
+    }
+    clearSelection();
+
+    const activeScales = SCALES.filter(scale => selectedScales.has(scale.id));
+
+    if (!entries.length) {
+      chartSection.hidden = true;
+      statsSection.hidden = true;
+      chronoSection.hidden = true;
+      chartInfo.hidden = true;
+      emptyState.hidden = false;
+      renderEmpty();
+      return;
+    }
+
+    emptyState.hidden = true;
+    chartSection.hidden = false;
+    chronoSection.hidden = false;
+    statsSection.hidden = !activeScales.length;
+    renderChart(entries, activeScales);
+    renderStats(entries, activeScales);
+    renderChronology(entries, Boolean(options.keepOpen));
+  }
+
+  function renderEmpty() {
+    const n = dayNum(currentDate);
+    nearestIso = null;
+    for (let distance = 1; distance <= 3660 && !nearestIso; distance++) {
+      for (const candidate of [n - distance, n + distance]) {
+        if (candidate < MIN_N || candidate > TODAY_N) continue;
+        if (countFor(candidate)) {
+          nearestIso = isoFromDay(candidate);
+          break;
+        }
+      }
+    }
+    if (nearestIso) {
+      nearestBtn.hidden = false;
+      nearestBtn.textContent = `Открыть ${dayMonth.format(dayNum(nearestIso) * DAY_MS)}`;
+    } else {
+      nearestBtn.hidden = true;
+    }
+  }
+
+  function renderChart(entries, activeScales) {
+    if (!activeScales.length) {
+      chart.hidden = true;
+      chart.innerHTML = '';
+      chartEmpty.hidden = false;
+      chartEmpty.textContent = 'Выберите хотя бы одну шкалу, чтобы построить график и сводку.';
+      chartInfo.hidden = true;
+      return;
+    }
+
+    const scalesWithData = activeScales.filter(scale => entries.some(entry => entry[scale.id] != null));
+    if (!scalesWithData.length) {
+      chart.hidden = true;
+      chart.innerHTML = '';
+      chartEmpty.hidden = false;
+      chartEmpty.textContent = 'По выбранным шкалам в этот день нет оценок.';
+      chartInfo.hidden = true;
+      return;
+    }
+
+    chart.hidden = false;
+    chartEmpty.hidden = true;
+    chartInfo.hidden = false;
+    entryById = new Map(entries.map(entry => [entry.id, entry]));
+
+    let grid = '';
+    for (const value of [0, 2, 4, 6, 8, 10]) {
+      const y = yOf(value);
+      grid += `<line class="grid${value === 0 ? ' base' : ''}" x1="26" y1="${y}" x2="312" y2="${y}"/>`;
+      grid += `<text class="axis axis-y" x="20" y="${y}">${value}</text>`;
+    }
+    for (const hour of [0, 6, 12, 18, 24]) {
+      const x = xOf(hour * 60);
+      if (hour > 0 && hour < 24) grid += `<line class="grid vertical" x1="${x.toFixed(2)}" y1="14" x2="${x.toFixed(2)}" y2="146"/>`;
+      const anchor = hour === 0 ? 'start' : hour === 24 ? 'end' : 'middle';
+      grid += `<text class="axis" x="${x.toFixed(2)}" y="162" text-anchor="${anchor}">${pad(hour)}:00</text>`;
+    }
+
+    const entriesWithData = entries.filter(entry => scalesWithData.some(scale => entry[scale.id] != null));
+    const xs = entriesWithData.map(entry => xOf(entry.minutes));
+    let bands = '';
+    entriesWithData.forEach((entry, index) => {
+      const x = xs[index];
+      const left = index === 0 ? 26 : (xs[index - 1] + x) / 2;
+      const right = index === entriesWithData.length - 1 ? 312 : (x + xs[index + 1]) / 2;
+      const parts = scalesWithData.filter(scale => entry[scale.id] != null).map(scale => `${scale.label} ${entry[scale.id]}`);
+      bands += `<rect class="band" data-entry="${esc(entry.id)}" x="${left.toFixed(2)}" y="6" width="${Math.max(1, right - left).toFixed(2)}" height="148" rx="4" tabindex="0" role="button" aria-label="${esc(`${entry.time}: ${parts.join(', ')}`)}"/>`;
+    });
+
+    let lines = '';
+    let markers = '';
+    for (const scale of scalesWithData) {
+      let path = '';
+      let penDown = false;
+      for (const entry of entries) {
+        const value = entry[scale.id];
+        if (value == null) {
+          penDown = false;
+          continue;
+        }
+        const x = xOf(entry.minutes);
+        const y = yOf(value);
+        path += `${penDown ? 'L' : 'M'}${x.toFixed(2)} ${y.toFixed(2)}`;
+        penDown = true;
+        markers += `<g class="pt" data-entry="${esc(entry.id)}" style="--c:var(--${scale.id})"><circle class="halo" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="9"/>${shapeSvg(scale.shape, x, y)}</g>`;
+      }
+      if (path) lines += `<path class="series-line" d="${path}" style="stroke:var(--${scale.id})"/>`;
+    }
+
+    const label = `${scalesWithData.map(scale => scale.label).join(', ')} за ${dayMonth.format(dayNum(currentDate) * DAY_MS)}: оценки от 0 до 10 в течение дня`;
+    chart.innerHTML = `<title id="chart-label">${esc(label)}</title>${grid}${bands}${lines}${markers}`;
+    updateActiveEntry();
+  }
+
+  function renderStats(entries, activeScales) {
+    statsBody.innerHTML = activeScales.map(scale => {
+      const values = entries.filter(entry => entry[scale.id] != null).map(entry => entry[scale.id]);
+      const count = values.length;
+      if (!count) {
+        return `<tr><th scope="row">${marker(scale)}${scale.label}</th><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>`;
+      }
+      const min = Math.min(...values);
+      const max = Math.max(...values);
+      const avg = values.reduce((sum, value) => sum + value, 0) / count;
+      const range = count > 1 ? max - min : null;
+      const change = count > 1 ? values[count - 1] - values[0] : null;
+      const changeText = change == null ? '—' : change > 0 ? `+${change}` : change < 0 ? `−${Math.abs(change)}` : '0';
+      return `<tr><th scope="row">${marker(scale)}${scale.label}</th><td>${fmtNumber(min)}</td><td>${fmtNumber(avg)}</td><td>${fmtNumber(max)}</td><td>${range == null ? '—' : fmtNumber(range)}</td><td>${changeText}</td></tr>`;
+    }).join('');
+    statsScroll.scrollLeft = 0;
+    updateTableFade();
+  }
+
+  function updateTableFade() {
+    const atEnd = statsScroll.scrollLeft + statsScroll.clientWidth >= statsScroll.scrollWidth - 1;
+    tableWrap.classList.toggle('at-end', atEnd);
+  }
+
+  function renderChronology(entries, keepOpen) {
+    const openIds = new Set();
+    if (keepOpen) {
+      for (const detail of entriesEl.querySelectorAll('details[open]')) openIds.add(detail.dataset.entry);
+    }
+    chronoCount.textContent = entryCount(entries.length);
+    entriesEl.innerHTML = entries.map(entry => {
+      const selectedChips = SCALES
+        .filter(scale => selectedScales.has(scale.id) && entry[scale.id] != null)
+        .map(scale => `<span class="chip m-${scale.id}">${marker(scale)}${scale.label} <b>${entry[scale.id]}</b></span>`)
+        .join('');
+      const allPills = SCALES
+        .filter(scale => entry[scale.id] != null)
+        .map(scale => `<span class="pill m-${scale.id}">${marker(scale)}${scale.label} <b>${entry[scale.id]}</b></span>`)
+        .join('');
+      const preview = entry.note
+        ? `<span class="entry-preview">${esc(entry.note)}</span>`
+        : '<span class="entry-preview entry-preview--empty">Без заметки</span>';
+      return `<details class="entry" data-entry="${esc(entry.id)}"${openIds.has(entry.id) ? ' open' : ''}>
+        <summary class="entry-summary">
+          <span class="entry-time">${entry.time}</span>
+          <span class="entry-main">
+            ${selectedChips ? `<span class="entry-chips">${selectedChips}</span>` : ''}
+            ${preview}
+          </span>
+          <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </summary>
+        <div class="entry-body">
+          <div class="entry-values">${allPills || '<span class="hint">Оценок нет</span>'}</div>
+          ${entry.note ? `<p class="entry-note">${esc(entry.note)}</p>` : '<p class="hint">Заметки нет.</p>'}
+        </div>
+      </details>`;
+    }).join('');
+  }
+
+  // ---------- Chart selection (whole time slot, all selected values) ----------
+  function selectedChipsFor(entry) {
+    return SCALES
+      .filter(scale => selectedScales.has(scale.id) && entry[scale.id] != null)
+      .map(scale => `<span class="pill m-${scale.id}">${marker(scale)}${scale.label} <b>${entry[scale.id]}</b></span>`)
+      .join('');
+  }
+
+  function activeEntryId() {
+    return pinnedEntry || previewEntry;
+  }
+
+  function updateActiveEntry() {
+    const active = activeEntryId();
+    for (const band of chart.querySelectorAll('.band')) {
+      band.classList.toggle('is-active', band.dataset.entry === active);
+    }
+    for (const point of chart.querySelectorAll('.pt')) {
+      point.classList.toggle('is-active', point.dataset.entry === active);
+    }
+    for (const detail of entriesEl.querySelectorAll('details.entry')) {
+      detail.classList.toggle('is-linked', Boolean(active) && detail.dataset.entry === active);
+    }
+    const entry = active ? entryById.get(active) : null;
+    const chips = entry ? selectedChipsFor(entry) : '';
+    if (entry && chips) {
+      chartHint.hidden = true;
+      chartSelection.hidden = false;
+      selectionTime.textContent = entry.time;
+      selectionValues.innerHTML = chips;
+    } else {
+      chartHint.hidden = false;
+      chartSelection.hidden = true;
+      selectionValues.innerHTML = '';
+    }
+  }
+
+  function togglePinned(entryId) {
+    pinnedEntry = pinnedEntry === entryId ? null : entryId;
+    previewEntry = null;
+    updateActiveEntry();
+  }
+
+  chart.addEventListener('pointerover', event => {
+    if (event.pointerType === 'touch') return;
+    const band = event.target.closest?.('.band');
+    if (!band) return;
+    previewEntry = band.dataset.entry;
+    updateActiveEntry();
+  });
+  chart.addEventListener('pointerout', event => {
+    if (event.pointerType === 'touch') return;
+    const band = event.target.closest?.('.band');
+    if (!band) return;
+    if (event.relatedTarget && chartInteractive.contains(event.relatedTarget)) return;
+    if (previewEntry === band.dataset.entry) {
+      previewEntry = null;
+      updateActiveEntry();
+    }
+  });
+  chart.addEventListener('focusin', event => {
+    const band = event.target.closest?.('.band');
+    if (!band) return;
+    previewEntry = band.dataset.entry;
+    updateActiveEntry();
+  });
+  chart.addEventListener('focusout', event => {
+    const band = event.target.closest?.('.band');
+    if (!band) return;
+    if (event.relatedTarget && chartInteractive.contains(event.relatedTarget)) return;
+    if (previewEntry === band.dataset.entry) {
+      previewEntry = null;
+      updateActiveEntry();
+    }
+  });
+  chartInteractive.addEventListener('pointerleave', event => {
+    if (event.pointerType === 'touch') return;
+    if (previewEntry && !pinnedEntry) {
+      previewEntry = null;
+      updateActiveEntry();
+    }
+  });
+  chartInteractive.addEventListener('focusout', event => {
+    if (!chartInteractive.contains(event.relatedTarget) && previewEntry && !pinnedEntry) {
+      previewEntry = null;
+      updateActiveEntry();
+    }
+  });
+  chart.addEventListener('click', event => {
+    const band = event.target.closest?.('.band');
+    if (band) togglePinned(band.dataset.entry);
+  });
+  chart.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    const band = event.target.closest?.('.band');
+    if (!band) return;
+    event.preventDefault();
+    togglePinned(band.dataset.entry);
+  });
+  selectionOpen.addEventListener('click', () => {
+    const entryId = activeEntryId();
+    if (!entryId) return;
+    pinnedEntry = entryId;
+    previewEntry = null;
+    updateActiveEntry();
+    const detail = [...entriesEl.querySelectorAll('details.entry')].find(item => item.dataset.entry === entryId);
+    if (!detail) return;
+    detail.open = true;
+    detail.scrollIntoView({block: 'start', behavior: reduceMotion.matches ? 'auto' : 'smooth'});
+    detail.querySelector('summary')?.focus({preventScroll: true});
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && (pinnedEntry || previewEntry)) {
+      pinnedEntry = null;
+      previewEntry = null;
+      updateActiveEntry();
+    }
+  });
+  document.addEventListener('click', event => {
+    if (event.target.closest?.('.band') || event.target.closest?.('#chart-info')) return;
+    if (pinnedEntry || previewEntry) {
+      pinnedEntry = null;
+      previewEntry = null;
+      updateActiveEntry();
+    }
+  });
+  statsScroll.addEventListener('scroll', updateTableFade, {passive: true});
+  window.addEventListener('resize', updateTableFade);
+
+  // ---------- Scales ----------
+  for (const button of seriesButtons) {
+    button.addEventListener('click', () => {
+      const id = button.dataset.scale;
+      if (selectedScales.has(id)) selectedScales.delete(id);
+      else selectedScales.add(id);
+      saveScales();
+      clearSelection();
+      renderAll({keepOpen: true});
+    });
+  }
+
+  // ---------- Date navigation ----------
+  function goRelative(delta) {
+    const target = Math.min(TODAY_N, Math.max(MIN_N, dayNum(currentDate) + delta));
+    if (target === dayNum(currentDate)) return;
+    setDate(isoFromDay(target), delta);
+  }
+
+  function setDate(iso, direction = 0) {
+    if (iso === currentDate) return;
+    currentDate = iso;
+    clearSelection();
+    syncUrl(iso);
+    renderAll();
+    const entries = recordsFor(dayNum(iso));
+    live.textContent = `${dayMonth.format(dayNum(iso) * DAY_MS)}, ${entries.length ? entryCount(entries.length) : 'записей нет'}`;
+    if (direction && !reduceMotion.matches) {
+      dayView.classList.remove('dir-next', 'dir-prev');
+      void dayView.offsetWidth;
+      dayView.classList.add(direction > 0 ? 'dir-next' : 'dir-prev');
+    }
+  }
+
+  prevBtn.addEventListener('click', () => goRelative(-1));
+  nextBtn.addEventListener('click', () => goRelative(1));
+  dayView.addEventListener('animationend', () => dayView.classList.remove('dir-next', 'dir-prev'));
+
+  nearestBtn.addEventListener('click', () => {
+    if (!nearestIso) return;
+    const direction = dayNum(nearestIso) > dayNum(currentDate) ? 1 : -1;
+    setDate(nearestIso, direction);
+  });
+
+  // ---------- Swipe ----------
+  let swipeStart = null;
+  dayView.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'mouse') return;
+    if (event.target.closest?.('button, a, summary, input, select, textarea, .table-scroll, .series, .band, #chart-info')) return;
+    swipeStart = {x: event.clientX, y: event.clientY, time: Date.now(), pointerId: event.pointerId};
+  });
+  dayView.addEventListener('pointerup', event => {
+    if (!swipeStart || event.pointerId !== swipeStart.pointerId) return;
+    const dx = event.clientX - swipeStart.x;
+    const dy = event.clientY - swipeStart.y;
+    const elapsed = Date.now() - swipeStart.time;
+    swipeStart = null;
+    if (elapsed > 800) return;
+    if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+    goRelative(dx < 0 ? 1 : -1);
+  });
+  dayView.addEventListener('pointercancel', () => { swipeStart = null; });
+
+  // ---------- Calendar dialog ----------
+  function renderCalendar() {
+    const monthFirstN = dayFromParts(calYear, calMonth, 1);
+    const firstMs = monthFirstN * DAY_MS;
+    calTitle.textContent = `${capitalize(monthOnly.format(firstMs))} ${calYear}`;
+    calPrev.disabled = calYear <= 1 && calMonth <= 0;
+    calNext.disabled = calYear >= TODAY_YEAR && calMonth >= TODAY_MONTH;
+    const daysInMonth = dateFromParts(calYear, calMonth + 1, 0).getUTCDate();
+    const offset = (dateFromParts(calYear, calMonth, 1).getUTCDay() + 6) % 7;
+    let html = '';
+    for (let index = 0; index < offset; index++) html += '<span class="cal-blank" aria-hidden="true"></span>';
+    for (let day = 1; day <= daysInMonth; day++) {
+      const n = monthFirstN + day - 1;
+      const iso = isoFromDay(n);
+      const dateMs = n * DAY_MS;
+      const enabled = n >= MIN_N && n <= TODAY_N;
+      const count = countFor(n);
+      const isSelected = iso === currentDate;
+      const isToday = iso === TODAY_ISO;
+      const countText = count ? entryCount(count) : 'записей нет';
+      const aria = enabled
+        ? `${dayMonth.format(dateMs)}${isToday ? ', сегодня' : ''}, ${countText}`
+        : `${dayMonth.format(dateMs)}, ещё не наступило`;
+      const dot = count ? '<span class="cal-dot" aria-hidden="true"></span>' : '<span class="cal-dot cal-dot--empty" aria-hidden="true"></span>';
+      html += `<button type="button" class="cal-day${isToday ? ' is-today' : ''}" data-date="${iso}"${isSelected ? ' aria-current="date"' : ''}${enabled ? '' : ' disabled'} aria-label="${esc(aria)}"><span>${day}</span>${dot}</button>`;
+    }
+    calGrid.innerHTML = html;
+    calToday.textContent = `Сегодня, ${dayMonth.format(TODAY_MS)}`;
+  }
+
+  function changeMonth(delta) {
+    let month = calMonth + delta;
+    let year = calYear;
+    if (month < 0) { month = 11; year--; } else if (month > 11) { month = 0; year++; }
+    if (year < 1 || year > TODAY_YEAR) return;
+    const prevFocused = document.activeElement === calPrev;
+    const nextFocused = document.activeElement === calNext;
+    calYear = year;
+    calMonth = month;
+    renderCalendar();
+    if (calPrev.disabled && prevFocused) calNext.focus();
+    else if (calNext.disabled && nextFocused) calPrev.focus();
+  }
+  calPrev.addEventListener('click', () => changeMonth(-1));
+  calNext.addEventListener('click', () => changeMonth(1));
+
+  openCalendarBtn.addEventListener('click', () => {
+    const date = new Date(dayNum(currentDate) * DAY_MS);
+    calYear = date.getUTCFullYear();
+    calMonth = date.getUTCMonth();
+    renderCalendar();
+    dialog.showModal();
+    openCalendarBtn.setAttribute('aria-expanded', 'true');
+    requestAnimationFrame(() => {
+      dialog.querySelector('.cal-day[aria-current="date"]')?.focus();
+    });
+  });
+  dialog.addEventListener('close', () => {
+    openCalendarBtn.setAttribute('aria-expanded', 'false');
+  });
+  calGrid.addEventListener('click', event => {
+    const button = event.target.closest?.('button[data-date]');
+    if (!button || button.disabled) return;
+    const iso = button.dataset.date;
+    const direction = dayNum(iso) > dayNum(currentDate) ? 1 : dayNum(iso) < dayNum(currentDate) ? -1 : 0;
+    dialog.close();
+    setDate(iso, direction);
+  });
+  calToday.addEventListener('click', () => {
+    dialog.close();
+    setDate(TODAY_ISO, dayNum(currentDate) < TODAY_N ? 1 : dayNum(currentDate) > TODAY_N ? -1 : 0);
+  });
+  byId('cal-close').addEventListener('click', () => dialog.close());
+
+  // ---------- Initial paint ----------
+  syncThemeButton();
+  renderAll();
+})();
+</script>
+</body>
+</html>
