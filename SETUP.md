@@ -51,13 +51,19 @@ iOS-конфигурация изменена только в исходных �
 
 ### Публикация Android APK в GitHub Releases
 
-**Android Release** запускается только вручную и только из основной ветки. Он собирает release APK для `arm64-v8a`, проверяет, что пакет, подпись и номер версии позволяют обновить предыдущую сборку, и публикует APK в новом релизе `vX.Y.Z`. Обычный push релиз не создаёт.
+**Android Release** запускается только вручную и только из основной ветки. Он собирает release APK для `arm64-v8a` и проверяет пакет, номер версии и сертификат. Обычный push релиз не создаёт.
 
 Перед первым запуском:
 
-1. В **Settings → Environments** создайте `android-release`. В его разделе **Environment secrets** добавьте `ANDROID_SIGNING_KEYSTORE_BASE64` — содержимое **того же** `debug.keystore`, которым подписан предыдущий APK, в Base64 без переносов строк. Новый ключ не подойдёт. Base64 не шифрует ключ: не сохраняйте его в Git, логах или артефактах.
-2. Убедитесь, что в последнем опубликованном GitHub-релизе есть ровно один файл `*arm64-v8a.apk` — предыдущая выпущенная сборка. Если релизов в GitHub ещё нет, сначала вручную добавьте уже выпущенный APK в релиз его версии.
+1. В **Settings → Environments → android-release → Environment secrets** добавьте `ANDROID_RELEASE_KEYSTORE_BASE64` — файл `goodmood-release.p12` (PKCS12, алиас `goodmood`) в Base64 без переносов — и `ANDROID_RELEASE_KEYSTORE_PASSWORD` — пароль этого файла. На Linux можно скопировать Base64 без вывода на экран: `base64 -w0 -- "$HOME/goodmood-release.p12" | wl-copy` (на X11 — `xclip -selection clipboard` вместо `wl-copy`). Base64 не шифрует ключ. Храните резервную копию ключа отдельно от GitHub; старый GitHub Secret `ANDROID_SIGNING_KEYSTORE_BASE64` больше не используется.
+2. В **Environment variables** того же окружения добавьте `ANDROID_RELEASE_CERT_SHA256` — отпечаток `SHA256` записи `goodmood` из `keytool -list -v -keystore "$HOME/goodmood-release.p12" -alias goodmood`. Из корня проекта `source ../env.sh` добавляет `keytool` в PATH.
+3. Убедитесь, что в последнем опубликованном GitHub-релизе есть ровно один файл `*arm64-v8a.apk` — предыдущая выпущенная сборка. Если релизов в GitHub ещё нет, сначала вручную добавьте уже выпущенный APK в релиз его версии.
 
-Дальше: **Actions → Android Release → Run workflow** → выберите основную ветку и укажите только `version_name` (`X.Y.Z`, без `v`). Тег `vX.Y.Z` не должен существовать. `versionCode` вычисляется автоматически: берётся больший номер из предыдущего APK и `pubspec.yaml`, плюс один. После успешного запуска APK появится в **Releases → Assets**. Установите его поверх предыдущего APK без удаления данных; только после проверки обновите версию в `pubspec.yaml`. Этот процесс не предназначен для Google Play.
+Дальше: **Actions → Android Release → Run workflow** → выберите основную ветку и укажите только `version_name` (`X.Y.Z`, без `v`). Тег `vX.Y.Z` не должен существовать. `versionCode` — больший номер из предыдущего APK и `pubspec.yaml`, плюс один.
+
+- **Подпись изменилась:** APK будет только в черновике **Releases**. Сохраните проверенную `.gmbackup` вне приложения и скачайте APK из черновика, прежде чем удалять старое приложение. Установите новый APK, восстановите копию и проверьте дневник. Только затем опубликуйте черновик как последний релиз.
+- **Подпись совпала:** workflow публикует релиз сразу. Проверьте установку APK поверх предыдущего без удаления данных.
+
+После проверки обновите версию в `pubspec.yaml`. Этот процесс не предназначен для Google Play.
 
 Устройство не устанавливать и лицензии не принимать без согласования. При наличии доступного Android: `flutter devices`, затем `flutter test integration_test/app_smoke_test.dart -d <android-device-id>` (создание записи через UI и чтение из SQLite) и `integration_test/entry_repository_test.dart` (миграции, корзина, архив, бэкап). Полный перезапуск процесса офлайн — `integration_test/app_restart_test.dart` в две фазы с `--dart-define=restartPhase=seed|read` и `--no-uninstall` между ними; подробности и ограничения — [verification.md](openspec/verification.md). Реальное устройство, iOS и CI в GitHub этим не проверяются.

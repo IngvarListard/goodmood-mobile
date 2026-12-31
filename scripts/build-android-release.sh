@@ -8,6 +8,11 @@ fail() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 previous=$(realpath -- "$1")
 version_name=$2
 [[ $version_name =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'versionName must be X.Y.Z'
+expected_cert=${ANDROID_RELEASE_CERT_SHA256:-}
+expected_cert=${expected_cert//:/}
+expected_cert=${expected_cert,,}
+[[ -z $expected_cert || $expected_cert =~ ^[0-9a-f]{64}$ ]] ||
+  fail 'ANDROID_RELEASE_CERT_SHA256 must be a SHA-256 certificate fingerprint'
 if [[ $# == 3 ]]; then
   version_code=$3
   [[ $version_code =~ ^[1-9][0-9]{0,9}$ ]] && (( version_code <= 2100000000 )) ||
@@ -66,9 +71,19 @@ package=$(sed -nE "s/^package: name='([^']+)'.*/\1/p" <<< "$metadata")
 if grep -q '^application-debuggable' <<< "$metadata"; then
   fail 'APK must not be debuggable'
 fi
-certs=$(certificates "$apk") || fail 'Generated APK signature verification failed'
-[[ $certs == "$previous_certs" ]] || fail 'APK signer differs from previous APK'
+certs=$(certificates "$apk") && [[ -n $certs ]] || fail 'Generated APK signature verification failed'
+[[ -z $expected_cert || $certs == "$expected_cert" ]] ||
+  fail 'APK signer differs from ANDROID_RELEASE_CERT_SHA256'
+signer_changed=false
+if [[ $certs != "$previous_certs" ]]; then
+  [[ -n $expected_cert ]] || fail 'APK signer differs from previous APK'
+  signer_changed=true
+  printf '%s\n' 'Signing key changed: this APK requires reinstalling the app.'
+fi
 
 mkdir -p -- "$(dirname -- "$destination")"
 cp -- "$apk" "$destination"
+if [[ -n ${GITHUB_OUTPUT:-} ]]; then
+  printf 'signer_changed=%s\n' "$signer_changed" >> "$GITHUB_OUTPUT"
+fi
 printf 'Verified APK: %s (%s → %s)\n' "$destination" "$previous_code" "$version_code"

@@ -48,7 +48,7 @@ flutter build apk --release --split-per-abi   # отдельные APK по ABI,
 
 **Примечание о проекте:**
 
-- Release сейчас подписан debug-ключом (`android/app/build.gradle.kts`; `android/key.properties` нет): APK ставится вручную, но не годится для Google Play и зависит от debug-ключа машины. Для распространения нужен отдельный keystore — решение о секретах и подписи вне этой инструкции.
+- Для локальной release-сборки задайте `ANDROID_RELEASE_KEYSTORE` (абсолютный путь к PKCS12 с алиасом `goodmood`) и `ANDROID_RELEASE_KEYSTORE_PASSWORD`. Без релизного ключа сборка завершается ошибкой; debug-сборки его не требуют. Для GitHub Releases см. [настройку публикации](SETUP.md#публикация-android-apk-в-github-releases).
 - Версия берётся из `pubspec.yaml` (`version: 1.0.0+1` → `versionName=1.0.0`, `versionCode=1`); для обновления установленного APK увеличивайте `+N`.
 - Android проверялся только debug-сборкой (JDK 25, установка на AVD `goodmood_api36`); release-сборка не проверялась.
 

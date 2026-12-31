@@ -4,6 +4,11 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val releaseKeystore = providers.environmentVariable("ANDROID_RELEASE_KEYSTORE")
+val releasePassword = providers.environmentVariable("ANDROID_RELEASE_KEYSTORE_PASSWORD")
+val releaseSigningConfigured = !releaseKeystore.orNull.isNullOrBlank() &&
+    !releasePassword.orNull.isNullOrEmpty()
+
 android {
     namespace = "dev.goodmood.app"
     compileSdk = flutter.compileSdkVersion
@@ -29,13 +34,33 @@ android {
         versionName = flutter.versionName
     }
 
-    buildTypes {
-        release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+    signingConfigs {
+        create("release") {
+            storeType = "PKCS12"
+            storeFile = releaseKeystore.orNull?.let { file(it) }
+            storePassword = releasePassword.orNull
+            keyAlias = "goodmood"
+            keyPassword = storePassword
         }
     }
+
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
+}
+
+val verifyReleaseSigning by tasks.registering {
+    doLast {
+        check(releaseSigningConfigured) {
+            "Set ANDROID_RELEASE_KEYSTORE and ANDROID_RELEASE_KEYSTORE_PASSWORD to build a release."
+        }
+    }
+}
+
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    dependsOn(verifyReleaseSigning)
 }
 
 kotlin {
