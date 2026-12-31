@@ -47,6 +47,17 @@ iOS-конфигурация изменена только в исходных �
 
 ## CI и интеграционный тест
 
-`.flutter-version` закрепляет Flutter 3.50.0 (Dart входит в SDK); GitHub Actions использует тот же файл. Основной workflow проверяет формат, analyze, тесты и OpenSpec. Android debug build запускается только вручную через workflow_dispatch: hosted runner может потребовать установки Android-компонентов и принятия лицензий; это не выполнялось локально в рамках настройки. Сборка и CI в GitHub пока не проверены. Никаких публикаций, подписей, секретов или загрузки артефактов.
+`.flutter-version` закрепляет Flutter 3.50.0 (Dart входит в SDK); GitHub Actions использует тот же файл. **Checks** проверяет формат, analyze, тесты и OpenSpec; debug APK собирает только по ручному запуску, не публикует его.
+
+### Публикация Android APK в GitHub Releases
+
+**Android Release** запускается только вручную и только из основной ветки. Он собирает release APK для `arm64-v8a`, проверяет, что пакет, подпись и номер версии позволяют обновить предыдущую сборку, и публикует APK в новом релизе `vX.Y.Z`. Обычный push релиз не создаёт.
+
+Перед первым запуском:
+
+1. В **Settings → Environments** создайте `android-release`. В его разделе **Environment secrets** добавьте `ANDROID_SIGNING_KEYSTORE_BASE64` — содержимое **того же** `debug.keystore`, которым подписан предыдущий APK, в Base64 без переносов строк. Новый ключ не подойдёт. Base64 не шифрует ключ: не сохраняйте его в Git, логах или артефактах.
+2. Убедитесь, что в последнем опубликованном GitHub-релизе есть ровно один файл `*arm64-v8a.apk` — предыдущая выпущенная сборка. Если релизов в GitHub ещё нет, сначала вручную добавьте уже выпущенный APK в релиз его версии.
+
+Дальше: **Actions → Android Release → Run workflow** → выберите основную ветку, укажите `version_name` (`X.Y.Z`, без `v`) и `version_code` (целое число больше предыдущего APK и значения в `pubspec.yaml`). Тег `vX.Y.Z` не должен существовать. После успешного запуска APK появится в **Releases → Assets**. Установите его поверх предыдущего APK без удаления данных; только после проверки обновите версию в `pubspec.yaml`. Этот процесс не предназначен для Google Play.
 
 Устройство не устанавливать и лицензии не принимать без согласования. При наличии доступного Android: `flutter devices`, затем `flutter test integration_test/app_smoke_test.dart -d <android-device-id>` (создание записи через UI и чтение из SQLite) и `integration_test/entry_repository_test.dart` (миграции, корзина, архив, бэкап). Полный перезапуск процесса офлайн — `integration_test/app_restart_test.dart` в две фазы с `--dart-define=restartPhase=seed|read` и `--no-uninstall` между ними; подробности и ограничения — [verification.md](openspec/verification.md). Реальное устройство, iOS и CI в GitHub этим не проверяются.
