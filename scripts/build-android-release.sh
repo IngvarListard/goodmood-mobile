@@ -38,7 +38,9 @@ badging() { LC_ALL=C "$build_tools/aapt" dump badging "$1"; }
 attribute() { sed -nE "s/^package:.*[[:blank:]]$1='([^']+)'.*/\1/p"; }
 certificates() {
   LC_ALL=C "$build_tools/apksigner" verify --print-certs "$1" |
-    sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-f]{64})$/\1/p' |
+    sed -nE \
+      -e 's/^Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-f]{64})$/\1/p' \
+      -e 's/^V[0-9]+(\.[0-9]+)? Signer( #[0-9]+)?: certificate SHA-256 digest: ([0-9a-f]{64})$/\3/p' |
     sort -u
 }
 
