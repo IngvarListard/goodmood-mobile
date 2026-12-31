@@ -3,22 +3,21 @@ set -euo pipefail
 
 fail() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 
-[[ $# == 3 ]] || fail "Usage: bash $0 <previous.apk> <versionName> <versionCode>"
+[[ $# == 2 || $# == 3 ]] || fail "Usage: bash $0 <previous.apk> <versionName> [versionCode]"
 [[ -f $1 ]] || fail "Previous APK not found: $1"
 previous=$(realpath -- "$1")
 version_name=$2
-version_code=$3
 [[ $version_name =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'versionName must be X.Y.Z'
-[[ $version_code =~ ^[1-9][0-9]{0,9}$ ]] && (( version_code <= 2100000000 )) ||
-  fail 'versionCode must be in 1..2100000000 without leading zeroes'
+if [[ $# == 3 ]]; then
+  version_code=$3
+  [[ $version_code =~ ^[1-9][0-9]{0,9}$ ]] && (( version_code <= 2100000000 )) ||
+    fail 'versionCode must be in 1..2100000000 without leading zeroes'
+fi
 
 cd -- "$(dirname -- "$0")/.."
 manifest_code=$(sed -nE 's/^version:[[:blank:]]+[0-9]+\.[0-9]+\.[0-9]+\+([1-9][0-9]{0,9})[[:blank:]]*$/\1/p' pubspec.yaml)
 [[ $manifest_code =~ ^[1-9][0-9]{0,9}$ ]] || fail 'Cannot read release versionCode from pubspec.yaml'
-(( version_code > manifest_code )) || fail "versionCode $version_code must exceed pubspec.yaml release $manifest_code"
 
-destination="build/releases/goodmood-$version_name-$version_code-arm64-v8a.apk"
-[[ ! -e $destination ]] || fail "Release artifact already exists: $destination"
 command -v flutter >/dev/null || fail 'Flutter not found; source ../env.sh first'
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
 [[ -n $sdk ]] || fail 'Android SDK not found; set ANDROID_HOME'
@@ -42,7 +41,16 @@ previous_badging=$(badging "$previous") || fail 'Cannot read previous APK'
 previous_package=$(sed -nE "s/^package: name='([^']+)'.*/\1/p" <<< "$previous_badging")
 previous_code=$(attribute versionCode <<< "$previous_badging")
 [[ -n $previous_package && $previous_code =~ ^[1-9][0-9]{0,9}$ ]] || fail 'Invalid package or versionCode in previous APK'
-(( version_code > previous_code )) || fail "versionCode $version_code must exceed previous APK $previous_code"
+if [[ $# == 2 ]]; then
+  version_code=$(( (manifest_code > previous_code ? manifest_code : previous_code) + 1 ))
+  (( version_code <= 2100000000 )) || fail 'The next versionCode exceeds the Android limit of 2100000000'
+else
+  (( version_code > manifest_code )) || fail "versionCode $version_code must exceed pubspec.yaml release $manifest_code"
+  (( version_code > previous_code )) || fail "versionCode $version_code must exceed previous APK $previous_code"
+fi
+
+destination="build/releases/goodmood-$version_name-$version_code-arm64-v8a.apk"
+[[ ! -e $destination ]] || fail "Release artifact already exists: $destination"
 previous_certs=$(certificates "$previous") && [[ -n $previous_certs ]] || fail 'Previous APK signature verification failed'
 
 flutter build apk --release --target-platform android-arm64 \

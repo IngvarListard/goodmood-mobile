@@ -7,10 +7,6 @@ on:
         description: 'Android versionName (X.Y.Z), e.g. 1.0.7'
         required: true
         type: string
-      version_code:
-        description: 'Android versionCode (greater than the last release), e.g. 6008'
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -60,14 +56,13 @@ jobs:
       - name: Build and verify APK
         env:
           VERSION_NAME: ${{ inputs.version_name }}
-          VERSION_CODE: ${{ inputs.version_code }}
         run: |
           previous=("$RUNNER_TEMP"/previous-release/*arm64-v8a.apk)
           if [[ ${#previous[@]} != 1 || ! -f "${previous[0]}" ]]; then
             echo '::error::The latest published release must contain exactly one *arm64-v8a.apk asset.'
             exit 1
           fi
-          bash scripts/build-android-release.sh "${previous[0]}" "$VERSION_NAME" "$VERSION_CODE"
+          bash scripts/build-android-release.sh "${previous[0]}" "$VERSION_NAME"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: android-release-apk
@@ -87,14 +82,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION_NAME: ${{ inputs.version_name }}
-          VERSION_CODE: ${{ inputs.version_code }}
         run: |
           tag="v$VERSION_NAME"
-          apk="goodmood-$VERSION_NAME-$VERSION_CODE-arm64-v8a.apk"
+          apk=(goodmood-"$VERSION_NAME"-*-arm64-v8a.apk)
+          if [[ ${#apk[@]} != 1 || ! -f "${apk[0]}" ]]; then
+            echo '::error::Expected exactly one verified APK for this version.'
+            exit 1
+          fi
           refs=$(gh api --jq '.[].ref' "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag")
           if grep -Fxq "refs/tags/$tag" <<< "$refs"; then
             echo "::error::Tag $tag already exists. Use a new versionName."
             exit 1
           fi
-          gh release create "$tag" "$apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+          gh release create "$tag" "${apk[0]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "GoodMood $VERSION_NAME" --generate-notes --latest
