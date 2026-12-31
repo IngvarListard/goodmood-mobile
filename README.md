@@ -32,25 +32,16 @@ python3 scripts/check-dart-mcp.py
 
 ## Сборка APK
 
-Из каталога `goodmood-mobile`:
-
-**Сборка release и integration_test:** `flutter build apk --release` падает с ошибкой `package dev.flutter.plugins.integration_test does not exist` — плагин попадает в сгенерированный `GeneratedPluginRegistrant.java`, но отсутствует в release-classpath. Обход: временно закомментировать `integration_test` в `dev_dependencies`, выполнить `flutter pub get`, собрать, вернуть зависимость и снова `flutter pub get`. Тестовые файлы в APK не входят.
+Для отладочного APK из корня проекта:
 
 ```bash
-source ../env.sh                         # Flutter, JDK и Android SDK в PATH
-flutter pub get
-flutter build apk --debug                # для проверки, крупнее и медленнее
-flutter build apk --release              # один универсальный APK
-flutter build apk --release --split-per-abi   # отдельные APK по ABI, меньше размер
+source ../env.sh
+flutter build apk --debug
 ```
 
-Готовые файлы — в `build/app/outputs/flutter-apk/`: `app-debug.apk`, `app-release.apk` или `app-arm64-v8a-release.apk` и другие ABI. Установка на подключённое устройство: `flutter devices`, затем `adb install -r build/app/outputs/flutter-apk/app-arm64-v8a-release.apk`.
+Результат: `build/app/outputs/flutter-apk/app-debug.apk`. Релизный ключ не требуется.
 
-**Примечание о проекте:**
-
-- Для локальной release-сборки задайте `ANDROID_RELEASE_KEYSTORE` (абсолютный путь к PKCS12 с алиасом `goodmood`) и `ANDROID_RELEASE_KEYSTORE_PASSWORD`. Без релизного ключа сборка завершается ошибкой; debug-сборки его не требуют. Для GitHub Releases см. [настройку публикации](SETUP.md#публикация-android-apk-в-github-releases).
-- Версия берётся из `pubspec.yaml` (`version: 1.0.0+1` → `versionName=1.0.0`, `versionCode=1`); для обновления установленного APK увеличивайте `+N`.
-- Android проверялся только debug-сборкой (JDK 25, установка на AVD `goodmood_api36`); release-сборка не проверялась.
+Для выпуска используйте [локальную сборку подписанного ARM64 APK](SETUP.md#локальная-сборка-android-apk) или [ручную сборку и публикацию в GitHub Releases](SETUP.md#публикация-android-apk-в-github-releases). Оба варианта проверяют подпись по предыдущему релизу и автоматически назначают следующий `versionCode`.
 
 ## Служебные стенды Android
 

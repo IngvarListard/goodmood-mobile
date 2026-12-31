@@ -45,6 +45,31 @@ iOS-конфигурация изменена только в исходных �
 
 `bash scripts/dart-mcp.sh` запускает официальный `dart mcp-server`: использует Dart из PATH, иначе доверенный `../env.sh`; рабочий каталог — корень мобильного проекта. Проверка протокола без сохранения трафика: `python3 scripts/check-dart-mcp.py`. Оставлены analyze_files, run_tests, lsp и управление запуском/остановкой, устройствами и hot reload/restart. Прочие инструменты, включая pub, сеть поиска пакетов, логи, создание проекта и инспектор, отключены через поддерживаемые `--disable all`/`--enable`. Runtime — только с синтетическими данными. Не включать полный protocol/app logging и не передавать реальные данные или секреты. Каталог и roots не являются песочницей; техническая изоляция — отдельный будущий gate. Подключение именно в новой Pi-сессии ещё нужно проверить.
 
+## Локальная сборка Android APK
+
+Нужны `goodmood-release.p12` с алиасом `goodmood` и APK из [последнего опубликованного релиза](https://github.com/IngvarListard/goodmood-mobile/releases/latest). `.p12` содержит приватный ключ и его сертификат, поэтому отдельный файл сертификата для сборки не нужен. Если ключ лежит в корне проекта, проверьте `git check-ignore -q -- goodmood-release.p12`. Если команда возвращает ошибку, добавьте `/goodmood-release.p12` в локальный `.git/info/exclude` до работы с Git. Не коммитьте ключ и не передавайте пароль в аргументе команды.
+
+Из корня проекта, в Bash или Zsh (замените путь к предыдущему APK и имя новой версии на актуальные):
+
+```bash
+(
+  set -e
+  source ../env.sh
+  export ANDROID_RELEASE_KEYSTORE="$PWD/goodmood-release.p12"
+  printf 'Пароль от .p12: ' >&2
+  IFS= read -rs ANDROID_RELEASE_KEYSTORE_PASSWORD
+  printf '\n' >&2
+  export ANDROID_RELEASE_KEYSTORE_PASSWORD
+
+  bash scripts/build-android-release.sh \
+    "$HOME/Downloads/goodmood-1.0.7-6008-arm64-v8a.apk" 1.0.8
+)
+```
+
+Пароль не отображается и остаётся в окружении только на время команды. Скрипт берёт больший `versionCode` из предыдущего APK и `pubspec.yaml` и прибавляет один. Он проверяет пакет, версию, ABI и совпадение подписи. Для примера выше результат — `build/releases/goodmood-1.0.8-6009-arm64-v8a.apk`.
+
+Проверьте установку поверх предыдущей версии без удаления данных: `adb install -r build/releases/goodmood-1.0.8-6009-arm64-v8a.apk` (подставьте фактический путь из вывода скрипта). Локальная сборка ничего не публикует; обновите `pubspec.yaml` только после выпуска проверенного APK.
+
 ## CI и интеграционный тест
 
 `.flutter-version` закрепляет Flutter 3.50.0 (Dart входит в SDK); GitHub Actions использует тот же файл. **Checks** проверяет формат, analyze, тесты и OpenSpec; debug APK собирает только по ручному запуску, не публикует его.
@@ -55,8 +80,8 @@ iOS-конфигурация изменена только в исходных �
 
 Перед первым запуском:
 
-1. В **Settings → Environments → android-release → Environment secrets** добавьте `ANDROID_RELEASE_KEYSTORE_BASE64` — файл `goodmood-release.p12` (PKCS12, алиас `goodmood`) в Base64 без переносов — и `ANDROID_RELEASE_KEYSTORE_PASSWORD` — пароль этого файла. На Linux можно скопировать Base64 без вывода на экран: `base64 -w0 -- "$HOME/goodmood-release.p12" | wl-copy` (на X11 — `xclip -selection clipboard` вместо `wl-copy`). Base64 не шифрует ключ. Храните резервную копию ключа отдельно от GitHub; старый GitHub Secret `ANDROID_SIGNING_KEYSTORE_BASE64` больше не используется.
-2. В **Environment variables** того же окружения добавьте `ANDROID_RELEASE_CERT_SHA256` — отпечаток `SHA256` записи `goodmood` из `keytool -list -v -keystore "$HOME/goodmood-release.p12" -alias goodmood`. Из корня проекта `source ../env.sh` добавляет `keytool` в PATH.
+1. В **Settings → Environments → android-release → Environment secrets** добавьте `ANDROID_RELEASE_KEYSTORE_BASE64` — файл `goodmood-release.p12` (PKCS12, алиас `goodmood`) в Base64 без переносов — и `ANDROID_RELEASE_KEYSTORE_PASSWORD` — пароль этого файла. Из корня проекта на Linux: `base64 -w0 -- ./goodmood-release.p12 | wl-copy` (на X11 — `xclip -selection clipboard` вместо `wl-copy`). Base64 не шифрует ключ. Храните резервную копию ключа отдельно от GitHub.
+2. В **Environment variables** того же окружения добавьте `ANDROID_RELEASE_CERT_SHA256` — отпечаток `SHA256` записи `goodmood` из `keytool -list -v -keystore ./goodmood-release.p12 -alias goodmood`. Из корня проекта `source ../env.sh` добавляет `keytool` в PATH.
 3. Убедитесь, что в последнем опубликованном GitHub-релизе есть ровно один файл `*arm64-v8a.apk` — предыдущая выпущенная сборка. Если релизов в GitHub ещё нет, сначала вручную добавьте уже выпущенный APK в релиз его версии.
 
 Дальше: **Actions → Android Release → Run workflow** → выберите основную ветку и укажите только `version_name` (`X.Y.Z`, без `v`). Тег `vX.Y.Z` не должен существовать. `versionCode` — больший номер из предыдущего APK и `pubspec.yaml`, плюс один.
